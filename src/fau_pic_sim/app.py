@@ -55,6 +55,42 @@ def generate(data, noise, max_points):
     return out, counts, len(p.unverified())
 
 
+def analyse(data, noise, max_points):
+    """Run surface analysis on every part; return stats and downsampled per-point fields."""
+    from . import analysis
+
+    p = Params(data)
+    rng = np.random.default_rng(p.value("sampling", "seed"))
+    density = p.value("sampling", "points_per_um2")
+    group = {"group_pitch_um": p.value("mla", "lens_pitch_um"), "group_count": p.value("mla", "lens_count")}
+    builders = {"pic": geometry.pic_cloud, "fau": geometry.fau_cloud, "mla": geometry.mla_cloud}
+    report, parts = {}, {}
+    sub_rng = np.random.default_rng(0)
+    for name, fn in builders.items():
+        pts, nrm, lab = fn(p, rng, density, noise=noise)
+        cfg = analysis.AnalysisConfig(extra=dict(group))
+        if name == "mla":
+            cfg.label_methods = {"mla_lens": "sphere_fit"}
+        res = analysis.analyse_cloud(pts, nrm, lab, geometry.LABEL_NAMES, cfg)
+        report[name] = {
+            "metrics": res["metrics"],
+            "roughness": res["roughness"],
+            "methods": res["methods"],
+        }
+        n = len(pts)
+        idx = sub_rng.choice(n, min(n, max_points), replace=False)
+        err = np.degrees(np.arccos(np.clip(np.abs(np.einsum("ni,ni->n", res["normals"][idx], nrm[idx])), 0, 1)))
+        parts[name] = {
+            "x": np.round(pts[idx, 0], 2).tolist(),
+            "y": np.round(pts[idx, 1], 2).tolist(),
+            "z": np.round(pts[idx, 2], 2).tolist(),
+            "label": lab[idx].astype(int).tolist(),
+            "edge": res["edge_pred"][idx].astype(int).tolist(),
+            "normal_err": np.round(err, 2).tolist(),
+        }
+    return {"report": report, "parts": parts}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # keep console quiet
         pass
@@ -92,6 +128,9 @@ class Handler(BaseHTTPRequestHandler):
                     body["params"], bool(body.get("noise", True)), int(body.get("max_points", 12000))
                 )
                 self._json(200, {"parts": out, "counts": counts, "unverified": unverified})
+            elif self.path == "/api/analyze":
+                body = self._body()
+                self._json(200, analyse(body["params"], bool(body.get("noise", True)), int(body.get("max_points", 12000))))
             elif self.path == "/api/save":
                 data = self._body()
                 data.pop("_source", None)

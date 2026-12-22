@@ -1,44 +1,205 @@
 {
   "_README": "Every value has value, unit, source, tag. tag = sourced (CPO vault or a cited primary/manufacturer source), verify (value taken from a cited source but not re-checked against the original paper/datasheet), guess (my assumption, change freely), unknown (no value found; value null, not used by the code). Edit values here or in the app.",
-  "wavelength_nm": {"value": 1310, "unit": "nm", "source": "CPO vault, CPO_Shared_Memory.md Sec 1 (O-band coarse DHM)", "tag": "sourced"},
+  "wavelength_nm": {
+    "value": 1310,
+    "unit": "nm",
+    "source": "CPO vault, CPO_Shared_Memory.md Sec 1 (O-band coarse DHM)",
+    "tag": "sourced"
+  },
   "materials": {
-    "silicon_n_1310": {"value": 3.5020, "unit": "", "source": "M. A. Green, Sol. Energ. Mat. Sol. Cells 92, 1305 (2008), data at 1.31 um from refractiveindex.info database file Si/nk/Green-2008.yml (k = 2.8e-10)", "tag": "sourced"},
-    "sio2_n_1310": {"value": 1.4468, "unit": "", "source": "I. H. Malitson, J. Opt. Soc. Am. 55, 1205 (1965); Sellmeier formula as published on refractiveindex.info (SiO2/Malitson), evaluated at 1.31 um by me", "tag": "sourced"},
-    "si3n4_n_1310": {"value": 2.0031, "unit": "", "source": "K. Luke et al., Opt. Lett. 40, 4823 (2015); Sellmeier formula as published on refractiveindex.info (Si3N4/Luke), evaluated at 1.31 um by me. Vault value 1.995 is the 1.55 um value", "tag": "sourced"},
-    "smf28_neff_1310": {"value": 1.4677, "unit": "", "source": "Corning SMF-28 optical fiber datasheet, effective group index at 1310 nm, nominal MFD (SMF-28 ULL datasheet: 1.4606). This is a group index, NOT a core or cladding index", "tag": "sourced"},
-    "smf28_core_n_1310": {"value": null, "unit": "", "source": "not found in Corning datasheets; earlier vault value 1.4504 has no primary source yet", "tag": "unknown"},
-    "smf28_clad_n_1310": {"value": 1.4468, "unit": "", "source": "approximated by fused silica (SiO2, Malitson 1965); Corning cladding index not published in datasheet. Check against fiber spec", "tag": "verify"},
-    "epoxy_bonded_n": {"value": 1.47, "unit": "", "source": "CPO vault, CPO_Shared_Memory.md Sec 1 (bonded state)", "tag": "sourced"}
+    "silicon_n_1310": {
+      "value": 3.502,
+      "unit": "",
+      "source": "M. A. Green, Sol. Energ. Mat. Sol. Cells 92, 1305 (2008), data at 1.31 um from refractiveindex.info database file Si/nk/Green-2008.yml (k = 2.8e-10)",
+      "tag": "sourced"
+    },
+    "sio2_n_1310": {
+      "value": 1.4468,
+      "unit": "",
+      "source": "I. H. Malitson, J. Opt. Soc. Am. 55, 1205 (1965); Sellmeier formula as published on refractiveindex.info (SiO2/Malitson), evaluated at 1.31 um by me",
+      "tag": "sourced"
+    },
+    "si3n4_n_1310": {
+      "value": 2.0031,
+      "unit": "",
+      "source": "K. Luke et al., Opt. Lett. 40, 4823 (2015); Sellmeier formula as published on refractiveindex.info (Si3N4/Luke), evaluated at 1.31 um by me. Vault value 1.995 is the 1.55 um value",
+      "tag": "sourced"
+    },
+    "smf28_neff_1310": {
+      "value": 1.4677,
+      "unit": "",
+      "source": "Corning SMF-28 optical fiber datasheet, effective group index at 1310 nm, nominal MFD (SMF-28 ULL datasheet: 1.4606). This is a group index, NOT a core or cladding index",
+      "tag": "sourced"
+    },
+    "smf28_core_n_1310": {
+      "value": null,
+      "unit": "",
+      "source": "not found in Corning datasheets; earlier vault value 1.4504 has no primary source yet",
+      "tag": "unknown"
+    },
+    "smf28_clad_n_1310": {
+      "value": 1.4468,
+      "unit": "",
+      "source": "approximated by fused silica (SiO2, Malitson 1965); Corning cladding index not published in datasheet. Check against fiber spec",
+      "tag": "verify"
+    },
+    "epoxy_bonded_n": {
+      "value": 1.47,
+      "unit": "",
+      "source": "CPO vault, CPO_Shared_Memory.md Sec 1 (bonded state)",
+      "tag": "sourced"
+    }
   },
   "pic": {
-    "chip_thickness_um": {"value": 300, "unit": "um", "source": "guess; PDK not received", "tag": "guess"},
-    "facet_length_um": {"value": 200, "unit": "um", "source": "guess; sampled region of facet", "tag": "guess"},
-    "facet_angle_deg": {"value": 0.0, "unit": "deg", "source": "guess; PDK facet angle not received", "tag": "guess"},
-    "waveguide_count": {"value": 16, "unit": "", "source": "CPO vault, handoff report v5 (16 ch)", "tag": "sourced"},
-    "channel_pitch_um": {"value": 127, "unit": "um", "source": "CPO vault, handoff report v5 (127 um)", "tag": "sourced"},
-    "core_height_um": {"value": 2.0, "unit": "um", "source": "guess; typical SOI cladding height not received", "tag": "guess"},
-    "roughness_Sq_nm": {"value": 1.9, "unit": "nm", "source": "CPO vault, handoff report v6 slide 5 (PIC Sq = 1.9 nm)", "tag": "sourced"},
-    "ledge_width_um": {"value": 20, "unit": "um", "source": "guess; ledge after dicing not received", "tag": "guess"}
+    "chip_thickness_um": {
+      "value": 300,
+      "unit": "um",
+      "source": "guess; PDK not received",
+      "tag": "guess"
+    },
+    "facet_length_um": {
+      "value": 200,
+      "unit": "um",
+      "source": "guess; sampled region of facet",
+      "tag": "guess"
+    },
+    "facet_angle_deg": {
+      "value": 0.0,
+      "unit": "deg",
+      "source": "guess; PDK facet angle not received",
+      "tag": "guess"
+    },
+    "waveguide_count": {
+      "value": 16,
+      "unit": "",
+      "source": "CPO vault, handoff report v5 (16 ch)",
+      "tag": "sourced"
+    },
+    "channel_pitch_um": {
+      "value": 127,
+      "unit": "um",
+      "source": "CPO vault, handoff report v5 (127 um)",
+      "tag": "sourced"
+    },
+    "core_height_um": {
+      "value": 2.0,
+      "unit": "um",
+      "source": "guess; typical SOI cladding height not received",
+      "tag": "guess"
+    },
+    "roughness_Sq_nm": {
+      "value": 1.9,
+      "unit": "nm",
+      "source": "CPO vault, handoff report v6 slide 5 (PIC Sq = 1.9 nm)",
+      "tag": "sourced"
+    },
+    "ledge_width_um": {
+      "value": 20,
+      "unit": "um",
+      "source": "guess; ledge after dicing not received",
+      "tag": "guess"
+    }
   },
   "mla": {
-    "lens_count": {"value": 16, "unit": "", "source": "guess; MLA not defined by CD yet, 1D row assumed", "tag": "guess"},
-    "lens_pitch_um": {"value": 127, "unit": "um", "source": "guess; set equal to channel pitch", "tag": "guess"},
-    "lens_radius_um": {"value": 60, "unit": "um", "source": "guess; MLA radius of curvature not received", "tag": "guess"},
-    "lens_base_diameter_um": {"value": 110, "unit": "um", "source": "guess; slightly less than pitch", "tag": "guess"},
-    "substrate_thickness_um": {"value": 100, "unit": "um", "source": "guess", "tag": "guess"},
-    "roughness_Sq_nm": {"value": 1.9, "unit": "nm", "source": "guess; assumed equal to PIC Sq (no MLA value in vault)", "tag": "guess"}
+    "lens_count": {
+      "value": 16,
+      "unit": "",
+      "source": "guess; 1D row at 127 um pitch to match FAU (Corning OEM-039-AEN FAU sheet); MLA count not published",
+      "tag": "guess"
+    },
+    "lens_pitch_um": {
+      "value": 127,
+      "unit": "um",
+      "source": "guess; set equal to channel pitch",
+      "tag": "guess"
+    },
+    "lens_radius_um": {
+      "value": 60,
+      "unit": "um",
+      "source": "guess; radius / focal length, sag, conic and 1310 nm coating not published by vendors found so far",
+      "tag": "guess"
+    },
+    "lens_base_diameter_um": {
+      "value": 110,
+      "unit": "um",
+      "source": "guess; slightly less than pitch",
+      "tag": "guess"
+    },
+    "substrate_thickness_um": {
+      "value": 1200,
+      "unit": "um",
+      "source": "Thorlabs 10x10 microlens array substrate, 1.2 mm fused silica (not a 127 um product); coordinator note 2026-12-22, see Articles\\Overall\\MLA\\2026-12-22-MLA_Spec_Search.md",
+      "tag": "verify"
+    },
+    "roughness_Sq_nm": {
+      "value": 2.0,
+      "unit": "nm",
+      "source": "Axetris MLA: roughness typically below 2 nm RMS, 5 nm max (coordinator note 2026-12-22); not checked against the vendor PDF",
+      "tag": "verify"
+    },
+    "lens_pitch_unc_um": {
+      "value": 0.25,
+      "unit": "um",
+      "source": "Axetris MLA pitch accuracy typically below 0.25 um (coordinator note 2026-12-22)",
+      "tag": "verify"
+    }
   },
   "fau": {
-    "fiber_count": {"value": 16, "unit": "", "source": "CPO vault, handoff report v5 (16 ch)", "tag": "sourced"},
-    "pitch_um": {"value": 127, "unit": "um", "source": "CPO vault, handoff report v5 (127 um)", "tag": "sourced"},
-    "cladding_diameter_um": {"value": 125, "unit": "um", "source": "SMF-28 class fiber, standard", "tag": "verify"},
-    "end_face_angle_deg": {"value": 0.0, "unit": "deg", "source": "vendor spec +/-0.3 deg in vault; nominal 0 is a guess", "tag": "guess"},
-    "lid_height_um": {"value": 60, "unit": "um", "source": "guess; lid height not received", "tag": "guess"},
-    "block_margin_um": {"value": 200, "unit": "um", "source": "guess", "tag": "guess"},
-    "roughness_Ra_nm": {"value": 3.5, "unit": "nm", "source": "CPO vault, handoff report v6 slide 5 (FAU Ra 1.9-5.2 nm); midpoint chosen by me", "tag": "guess"}
+    "fiber_count": {
+      "value": 16,
+      "unit": "",
+      "source": "CPO vault, handoff report v5 (16 ch)",
+      "tag": "sourced"
+    },
+    "pitch_um": {
+      "value": 127,
+      "unit": "um",
+      "source": "CPO vault, handoff report v5 (127 um)",
+      "tag": "sourced"
+    },
+    "cladding_diameter_um": {
+      "value": 125,
+      "unit": "um",
+      "source": "SMF-28 class fiber, standard",
+      "tag": "verify"
+    },
+    "end_face_angle_deg": {
+      "value": 0.0,
+      "unit": "deg",
+      "source": "vendor spec +/-0.3 deg in vault; nominal 0 is a guess",
+      "tag": "guess"
+    },
+    "lid_height_um": {
+      "value": 60,
+      "unit": "um",
+      "source": "guess; lid height not received",
+      "tag": "guess"
+    },
+    "block_margin_um": {
+      "value": 200,
+      "unit": "um",
+      "source": "guess",
+      "tag": "guess"
+    },
+    "roughness_Ra_nm": {
+      "value": 3.5,
+      "unit": "nm",
+      "source": "CPO vault, handoff report v6 slide 5 (FAU Ra 1.9-5.2 nm); midpoint chosen by me",
+      "tag": "guess"
+    }
   },
   "sampling": {
-    "points_per_um2": {"value": 0.05, "unit": "1/um2", "source": "software setting", "tag": "guess"},
-    "seed": {"value": 1, "unit": "", "source": "software setting", "tag": "guess"}
+    "points_per_um2": {
+      "value": 0.05,
+      "unit": "1/um2",
+      "source": "software setting",
+      "tag": "guess"
+    },
+    "seed": {
+      "value": 1,
+      "unit": "",
+      "source": "software setting",
+      "tag": "guess"
+    }
   }
 }

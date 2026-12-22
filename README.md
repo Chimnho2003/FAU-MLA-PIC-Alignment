@@ -26,6 +26,13 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 
 Roughness: Gaussian height noise. PIC uses Sq directly. FAU uses Ra, converted with Rq = sqrt(pi/2) * Ra.
 
+## Stage 2 (in progress): surface analysis
+
+- `src/fau_pic_sim/analysis.py`: normals (PCA on k-NN, oriented toward a viewpoint), roughness (global plane, local patch with unbiased RMS, sphere fit for lenses), edges (surface variation or normal jump). Each method is a name you can swap in `AnalysisConfig`.
+- Validation against simulated truth: normal angle error, edge precision/recall (truth = part-label boundary), roughness vs input.
+- The app's "Analyse surface" button shows the results and colours points by label, edge flag or normal error.
+- Known limits: simulator adds roughness along z, not along the normal, so curved lens roughness reads low. FAU fiber rings are noise-free and count as truth edges with no geometric edge, which caps FAU edge recall.
+
 ## Not yet
 
 - Lab SWIR DHM reader (waiting for data format).

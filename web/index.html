@@ -26,12 +26,20 @@
 <div id="side">
   <h2 style="margin:4px 0 8px;font-size:16px">Parameters</h2>
   <p style="font-size:11px;color:#555;margin:0 0 6px">Tag: <span class="tag sourced">sourced</span> cited source &nbsp;<span class="tag verify">verify</span> cited value, not re-checked &nbsp;<span class="tag guess">guess</span> my assumption &nbsp;<span class="tag unknown">unknown</span> no value</p>
+  <h3>Analysis results</h3>
+  <pre id="results">Click "Analyse surface" to run normals, roughness and edge detection on the simulated clouds.</pre>
   <div id="form"></div>
 </div>
 <div id="main">
   <div id="bar">
     <button id="gen">Generate and view</button>
     <label><input type="checkbox" id="noise" checked> roughness noise</label>
+    <button id="analyse">Analyse surface</button>
+    <select id="mode">
+      <option value="label">colour: part / label</option>
+      <option value="edge">colour: detected edges</option>
+      <option value="nerr">colour: normal error (deg)</option>
+    </select>
     <button id="save">Save to params/user.json</button>
     <button id="reset">Reset to default</button>
     <span id="status"></span>
@@ -132,12 +140,20 @@ function draw() {
     const pts = [];
     for (let i = 0; i < c.x.length; i++) {
       const q = project(c.x[i], c.y[i], c.z[i], cx, cy, s);
-      pts.push([q[0], q[1], q[2], c.label[i]]);
+      pts.push([q[0], q[1], q[2], c.label[i], i]);
     }
     pts.sort((a, b) => a[2] - b[2]); // draw far to near
-    for (const [px, py, depth, lab] of pts) {
+    const mode = document.getElementById('mode').value;
+    for (const [px, py, depth, lab, j] of pts) {
       const sh = labelShade[lab] ?? 1.0; const col = colors[p];
-      ctx.fillStyle = `rgb(${col[0] * sh | 0},${col[1] * sh | 0},${col[2] * sh | 0})`;
+      let fill = `rgb(${col[0] * sh | 0},${col[1] * sh | 0},${col[2] * sh | 0})`;
+      if (mode === 'edge' && c.edge) {
+        fill = c.edge[j] ? '#ff3030' : 'rgb(60,60,60)';
+      } else if (mode === 'nerr' && c.normal_err) {
+        const t = Math.min(1, c.normal_err[j] / 10);
+        fill = `rgb(${255 * t | 0},${80},${255 * (1 - t) | 0})`;
+      }
+      ctx.fillStyle = fill;
       ctx.fillRect(px, py, 1.6, 1.6);
     }
   }
@@ -156,6 +172,32 @@ cvEl.addEventListener('wheel', e => { e.preventDefault(); view.zoom *= e.deltaY 
 document.querySelectorAll('.part').forEach(c => c.addEventListener('change', draw));
 window.addEventListener('resize', draw);
 
+let report = null;
+
+async function analyse() {
+  const st = document.getElementById('status'); st.textContent = 'Analysing...';
+  const body = { params, noise: document.getElementById('noise').checked, max_points: 12000 };
+  const r = await fetch('/api/analyze', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (j.error) { st.textContent = 'Error: ' + j.error; return; }
+  cloud = j.parts; report = j.report;
+  st.textContent = 'Analysis done. Results in the panel.';
+  const lines = [];
+  for (const [part, d] of Object.entries(report)) {
+    const m = d.metrics;
+    lines.push(part.toUpperCase() + ' methods: ' + Object.entries(d.methods).map(([k, v]) => k + '=' + v).join(', '));
+    lines.push('  normal err vs truth: median ' + m.normals.median_deg.toFixed(2) + ' deg, p95 ' + m.normals.p95_deg.toFixed(2) + ' deg');
+    lines.push('  edges vs label-boundary truth: precision ' + m.edges.precision.toFixed(3) + ', recall ' + m.edges.recall.toFixed(3) + ', F1 ' + m.edges.f1.toFixed(3));
+    for (const [lname, r] of Object.entries(d.roughness)) {
+      lines.push('  ' + lname + ': Sq ' + r.Sq_nm.toFixed(2) + ' nm, Sa ' + r.Sa_nm.toFixed(2) + ' nm (' + r.points + ' pts)');
+    }
+  }
+  document.getElementById('results').textContent = lines.join('\n');
+  draw();
+}
+
+document.getElementById('analyse').addEventListener('click', analyse);
+document.getElementById('mode').addEventListener('change', draw);
 document.getElementById('gen').addEventListener('click', generate);
 document.getElementById('save').addEventListener('click', async () => {
   const r = await fetch('/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) });

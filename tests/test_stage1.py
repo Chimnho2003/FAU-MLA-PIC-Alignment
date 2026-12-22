@@ -69,6 +69,45 @@ class Stage1(unittest.TestCase):
         self.assertTrue(all(len(out[k]["x"]) <= 500 for k in out))
         self.assertGreater(n_unver, 0)
 
+    def test_analysis_normals_flat_plane_exact(self):
+        from fau_pic_sim import analysis
+        pts, nrm, lab = geometry.pic_cloud(self.p, self.rng, density=0.05, noise=False)
+        top = pts[lab == geometry.LABEL_PIC_TOP]
+        est = analysis.normals_pca_knn(top, k=20)
+        self.assertLess(np.degrees(np.arccos(np.clip(np.abs(est[:, 2]), 0, 1))).max(), 0.5)
+
+    def test_analysis_local_roughness_unbiased(self):
+        from fau_pic_sim import analysis
+        sigma = 0.002  # 2 nm
+        pts = np.column_stack([self.rng.uniform(0, 300, 40000), self.rng.uniform(0, 300, 40000),
+                               self.rng.normal(0, sigma, 40000)])
+        sq, sa, _ = analysis.roughness_local_patch(pts, k=20)
+        self.assertAlmostEqual(sq, sigma, delta=0.1 * sigma)
+
+    def test_analysis_sphere_fit_noise_free(self):
+        from fau_pic_sim import analysis
+        pts, nrm, lab = geometry.mla_cloud(self.p, self.rng, density=0.05, noise=False)
+        lens = pts[lab == geometry.LABEL_MLA_LENS]
+        y0 = -7.5 * self.p.value("mla", "lens_pitch_um")  # first lens centre
+        one = lens[np.abs(lens[:, 1] - y0) < 40]
+        sq, _, _ = analysis.roughness_sphere_fit(one)
+        self.assertLess(sq, 1e-4)  # sub-0.1 nm on an ideal cap
+
+    def test_analysis_surface_variation_flags_corner(self):
+        from fau_pic_sim import analysis
+        pts, nrm, lab = geometry.pic_cloud(self.p, self.rng, density=0.05, noise=False)
+        edge = analysis.edges_surface_variation(pts, k=12, variation=0.02)
+        truth = analysis.truth_edges_label_boundary(pts, lab)
+        m = analysis.validate_edges(edge, truth, pts, tol_um=3.0)
+        self.assertGreater(m["recall"], 0.8)
+
+    def test_app_analyse_returns_parts(self):
+        from fau_pic_sim.app import analyse
+        from fau_pic_sim.params import Params as P
+        out = analyse(P.load().to_dict(), noise=False, max_points=300)
+        self.assertEqual(set(out["parts"]), {"pic", "fau", "mla"})
+        self.assertIn("edge", out["parts"]["pic"])
+
     def test_unverified_list_not_empty(self):
         # Guessed/verify entries must be listed so the user sees what to check
         self.assertTrue(len(self.p.unverified()) > 0)
