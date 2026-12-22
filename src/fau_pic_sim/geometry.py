@@ -182,7 +182,9 @@ def mla_cloud(p, rng, density, noise=True):
     pitch = p.value("mla", "lens_pitch_um")
     R = p.value("mla", "lens_radius_um")
     D = p.value("mla", "lens_base_diameter_um")
-    margin = p.value("mla", "substrate_thickness_um")
+    # lateral half-width of the simulated substrate patch = half the plate height (plate_height_um).
+    # substrate_thickness_um is the optical-axis thickness and is not a lateral size (fixed 2026-12-22).
+    half_x = p.value("mla", "plate_height_um") / 2.0
     # lens surface: catalogue gives Ra (arithmetic mean), converted to Rq for a Gaussian surface
     sigma = sigma_from_ra(p.value("mla", "lens_roughness_Ra_nm")) if noise else 0.0
     sigma_sub = sigma_from_sq(p.value("mla", "substrate_roughness_Sq_nm")) if noise else 0.0
@@ -199,8 +201,8 @@ def mla_cloud(p, rng, density, noise=True):
     pts, nrm, lab = [], [], []
 
     # Substrate flat region between lenses, z = 0
-    n_sub = _count(margin * 2 * half_y, density)
-    x_s, y_s = _sample_rect(rng, n_sub, (-margin, 0.0), (-half_y, half_y))
+    n_sub = _count(2 * half_x * 2 * half_y, density)
+    x_s, y_s = _sample_rect(rng, n_sub, (-half_x, half_x), (-half_y, half_y))
     # the substrate top under a lens is hidden by the lens: drop samples inside any footprint
     yc_all = (np.arange(N) - (N - 1) / 2.0) * pitch
     inside = np.zeros(n_sub, dtype=bool)

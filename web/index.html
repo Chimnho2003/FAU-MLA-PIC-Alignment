@@ -47,6 +47,8 @@
   #status { font-size: 12px; color: var(--ink3); margin-left: auto; }
   #results { position: absolute; left: 12px; top: 12px; max-width: 460px; max-height: 45%; overflow: auto; background: rgba(255,255,255,0.96); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 11.5px/1.4 ui-monospace, Consolas, monospace; color: var(--ink2); white-space: pre-wrap; display: none; }
   #results.open { display: block; }
+  .ctl label { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--ink2); margin: 4px 0; }
+  .ctl .btn { margin: 6px 6px 0 0; }
   .hint { font-size: 11px; color: var(--ink3); margin: 2px 0 6px; }
   .muted { color: var(--ink3); font-size: 12px; }
   h3.grp { font-size: 11px; color: var(--ink2); margin: 10px 0 2px; text-transform: uppercase; letter-spacing: .04em; }
@@ -61,15 +63,15 @@
   <aside id="side">
     <details class="part" open>
       <summary>PIC</summary>
-      <div class="body"><label class="show"><input type="checkbox" id="show-pic" checked> show PIC</label><div id="form-pic"></div></div>
+      <div class="body"><div id="form-pic"></div></div>
     </details>
     <details class="part" open>
       <summary>MLA</summary>
-      <div class="body"><label class="show"><input type="checkbox" id="show-mla" checked> show MLA</label><div id="form-mla"></div></div>
+      <div class="body"><div id="form-mla"></div></div>
     </details>
     <details class="part">
       <summary>FAU (off by default)</summary>
-      <div class="body"><label class="show"><input type="checkbox" id="show-fau"> show FAU</label><div id="form-fau"></div></div>
+      <div class="body"><div id="form-fau"></div></div>
     </details>
     <details class="part" open>
       <summary>DHM optics</summary>
@@ -77,42 +79,51 @@
     </details>
     <details class="part">
       <summary>Display and simulation</summary>
-      <div class="body"><div id="form-display"></div><div id="form-sim"></div></div>
+      <div class="body">
+        <div class="ctl">
+          <label>DOF from <select id="lay-dofsrc">
+            <option value="direct">direct input (assumed)</option>
+            <option value="na">effective NA (paper 161)</option>
+          </select></label>
+          <label>spacing <select id="lay-mode">
+            <option value="dof_gap">DOF + 2 um gap</option>
+            <option value="step">2 um focus step</option>
+          </select></label>
+          <label><input type="checkbox" id="lay-focus" checked> in-focus points only (PIC and MLA)</label>
+          <label><input type="checkbox" id="lay-exag" checked> display exaggeration (gap, lens sag)</label>
+          <label><input type="checkbox" id="lay-explode"> layers exploded (no DOF)</label>
+          <label><input type="checkbox" id="lay-wg" checked> waveguides</label>
+          <label><input type="checkbox" id="lay-lens" checked> MLA lenses</label>
+          <label><input type="checkbox" id="lay-cloud"> point cloud</label>
+          <label><input type="checkbox" id="lay-light"> light path (illustration)</label>
+          <label>colour <select id="mode">
+            <option value="label">part / layer</option>
+            <option value="edge">detected edges</option>
+            <option value="nerr">normal error</option>
+          </select></label>
+          <div>
+            <button class="btn" id="fit">fit view</button>
+            <button class="btn" id="rot">rotate 90</button>
+            <button class="btn" id="analyse">analyse surface</button>
+            <button class="btn" id="save">save settings</button>
+            <button class="btn" id="reset">reset to defaults</button>
+          </div>
+        </div>
+        <div id="form-display"></div><div id="form-sim"></div>
+      </div>
     </details>
   </aside>
   <div class="right">
     <div class="toolbar">
       <label><input type="checkbox" id="lay-dof" checked> DOF focus layers</label>
-      <label>DOF from <select id="lay-dofsrc">
-        <option value="direct">direct input (assumed)</option>
-        <option value="na">effective NA (paper 161)</option>
-      </select></label>
-      <label>spacing <select id="lay-mode">
-        <option value="dof_gap">DOF + 2 um gap</option>
-        <option value="step">2 um focus step</option>
-      </select></label>
       <label>layer <input type="range" id="lay-k" min="0" max="0" value="0"></label>
       <span id="lay-kv" class="muted"></span>
-      <label><input type="checkbox" id="lay-focus" checked> in-focus points only</label>
       <div class="sep"></div>
-      <label><input type="checkbox" id="lay-exag" checked> display exaggeration</label>
-      <label><input type="checkbox" id="lay-explode"> layers exploded (no DOF)</label>
-      <label><input type="checkbox" id="lay-wg" checked> waveguides</label>
-      <label><input type="checkbox" id="lay-lens" checked> MLA lenses</label>
-      <label><input type="checkbox" id="lay-cloud"> point cloud</label>
-      <label><input type="checkbox" id="lay-light"> light path (illustration)</label>
-      <label>colour <select id="mode">
-        <option value="label">part / layer</option>
-        <option value="edge">detected edges</option>
-        <option value="nerr">normal error</option>
-      </select></label>
+      <label><input type="checkbox" id="show-pic" checked> PIC</label>
+      <label><input type="checkbox" id="show-mla" checked> MLA</label>
+      <label><input type="checkbox" id="show-fau"> FAU</label>
       <div class="sep"></div>
-      <button class="btn" id="fit">fit view</button>
-      <button class="btn" id="rot">rotate 90</button>
       <button class="btn primary" id="gen">generate points</button>
-      <button class="btn" id="analyse">analyse surface</button>
-      <button class="btn" id="save">save settings</button>
-      <button class="btn" id="reset">reset to defaults</button>
       <span id="status"></span>
     </div>
     <div id="stage">
@@ -280,7 +291,8 @@ function lensFaces(yc, G, rings = 6, seg = 16) {
   const { lensR: R, lensA: a, sag } = G;
   const Cx = G.Gp - sag + R;
   const faces = [];
-  const pt = (r, phi) => [Cx - Math.sqrt(Math.max(0, R * R - r * r)), yc + r * Math.cos(phi), r * Math.sin(phi)];
+  const zAx = G.zAxis || 0;   // lens axis at waveguide height
+  const pt = (r, phi) => [Cx - Math.sqrt(Math.max(0, R * R - r * r)), yc + r * Math.cos(phi), zAx + r * Math.sin(phi)];
   for (let k = 1; k <= rings; k++) {
     const r0 = a * (k - 1) / rings, r1 = a * k / rings;
     for (let j = 0; j < seg; j++) {
@@ -357,6 +369,9 @@ function layerMap(d, st) {
   return { k, v: zd + (d - zf) * (st.dispT / st.dof) };
 }
 
+const SEP_EXAG = 100;      // display only: extra PIC-to-MLA separation along the optical axis
+let sceneG = null;          // geometry used by the current scene (with separation applied)
+
 function buildScene(minPx, scale) {
   const G0 = geom();
   const dofOn = document.getElementById('lay-dof').checked;
@@ -364,9 +379,12 @@ function buildScene(minPx, scale) {
   const exag = document.getElementById('lay-exag').checked;
   const minWorld = minPx / scale;
   const G = exag ? withSag(G0, G0.sag * LENS_EXAG) : G0;
+  const sep = exag ? SEP_EXAG : 0;
+  const GS = { ...G, Gp: G.Gp + sep, XF: G.XF + sep, zAxis: -G.coreDepth };
+  sceneG = GS;
   const gap = explode ? (exag ? Math.max(num(params.display, 'layer_gap_um', 2), minWorld) : num(params.display, 'layer_gap_um', 2)) : 0;
   const minT = exag ? minWorld : 0;
-  const L = layerSheets(G, gap, minT);
+  const L = layerSheets(GS, gap, minT);
   const solids = [], wg = [], lens = [], light = [];
   const showPic = document.getElementById('show-pic').checked;
   const showMla = document.getElementById('show-mla').checked;
@@ -379,39 +397,46 @@ function buildScene(minPx, scale) {
 
   if (dofOn) {
     const D = dofInfo(G0);
+    const ext = G0.plateH / 2;                          // MLA lateral half-height = point extent
+    const ZT = Math.max(0, GS.zAxis + ext + 1);         // shared stack top (z)
+    const K = Math.floor((ZT + D.depth) / D.pitch) + 1; // shared stack: PIC and MLA at the same focus positions
+    D.K = K; D.Km = K;
     const slider = document.getElementById('lay-k');
-    slider.max = D.K - 1;
-    if (+slider.value > D.K - 1) slider.value = D.K - 1;
+    slider.max = K - 1;
+    if (+slider.value > K - 1) slider.value = K - 1;
     const sel = +slider.value;
     const dispT = D.mode === 'step' ? (exag ? minWorld : D.dof) : (exag ? Math.max(D.dof, minWorld) : D.dof);
     const dispGap = D.mode === 'step' ? 0 : (exag ? Math.max(D.gap, minWorld) : D.gap);
     const dispPitch = D.mode === 'step' ? (exag ? 2 * minWorld : D.pitch) : dispT + dispGap;
-    const picSt = { ref: 0, dir: -1, pitch: D.pitch, dispPitch, dispT, dof: D.dof, nK: D.K };
-    const mlaSt = { ref: G0.Gp, dir: -1, pitch: D.pitch, dispPitch, dispT, dof: D.dof, nK: D.Km };
-    dofMap = { pic: picSt, mla: mlaSt, sel, K: D.K, Km: D.Km, dispT, dispGap, dispPitch, D };
+    const st = { ref: ZT, dir: -1, pitch: D.pitch, dispPitch, dispT, dof: D.dof, nK: K };
+    dofMap = { pic: st, mla: st, sel, K, Km: K, dispT, dispGap, dispPitch, D, ZT };
     dispInfo = dofMap;
-    const zt = -sel * D.pitch;
-    const zlo = Math.max(zt - D.dof / 2, -D.depth), zhi = Math.min(zt + D.dof / 2, 0);
+    const zt = ZT - sel * D.pitch;
+    const zlo = zt - D.dof / 2, zhi = zt + D.dof / 2;
     document.getElementById('lay-kv').textContent =
-      `layer ${sel + 1}/${D.K}: true z ${zhi.toFixed(1)} to ${zlo.toFixed(1)} um`;
+      `layer ${sel + 1}/${K}: true z ${zhi.toFixed(1)} to ${zlo.toFixed(1)} um`;
 
     if (showPic) {
-      for (let k = 0; k < D.K; k++) {
-        const zd = -k * dispPitch, on = k === sel;
-        solids.push(...boxFaces(-G.chipL, 0, -G.halfY, G.halfY, zd - dispT / 2, zd + dispT / 2,
-          on ? '#0E7490' : '#94A3B8', on ? 0.6 : 0.16, on ? 'dof-sel' : 'dof'));
+      for (let k = 0; k < K; k++) {
+        const zf = ZT - k * D.pitch;
+        if (zf < -D.depth - D.pitch / 2 || zf > D.pitch / 2) continue;   // only layers crossing the PIC
+        const zd = ZT - k * dispPitch, on = k === sel;
+        solids.push(...boxFaces(-GS.chipL, 0, -G.halfY, G.halfY, zd - dispT / 2, zd + dispT / 2,
+          on ? '#0E7490' : '#94A3B8', on ? 0.75 : 0.05, on ? 'dof-sel' : 'dof'));
       }
       if (showWg) {
         const core = L.pic.find(s => s.key === 'core');
-        const zcD = layerMap((core.z0 + core.z1) / 2, picSt).v;
+        const zcD = layerMap((core.z0 + core.z1) / 2, st).v;
         for (let i = 0; i < G.N; i++) wg.push(...waveguideFaces((i - (G.N - 1) / 2) * G.pitch, zcD, minWorld, minWorld, G));
       }
     }
     if (showMla) {
-      for (let k = 0; k < D.Km; k++) {
-        const xd = G0.Gp - k * dispPitch;
-        solids.push(...boxFaces(xd - dispT / 2, xd + dispT / 2, -G.halfY, G.halfY, -G.plateH / 2, G.plateH / 2,
-          '#00b894', 0.2, 'mla-dof'));
+      for (let k = 0; k < K; k++) {
+        const zf = ZT - k * D.pitch;
+        if (Math.abs(zf - GS.zAxis) > ext + D.pitch / 2) continue;      // only layers crossing the MLA
+        const zd = ZT - k * dispPitch, on = k === sel;
+        solids.push(...boxFaces(GS.Gp - GS.sag - 2, GS.Gp + 2, -G.halfY, G.halfY, zd - dispT / 2, zd + dispT / 2,
+          on ? '#00b894' : '#6ee7b7', on ? 0.6 : 0.04, on ? 'mla-dof-sel' : 'mla-dof'));
       }
     }
   } else {
@@ -422,7 +447,7 @@ function buildScene(minPx, scale) {
       for (const s of L.pic) {
         if (s.key === 'core') continue;
         const alpha = s.key === 'sub' ? 0.92 : 0.5;
-        solids.push(...boxFaces(-G.chipL, 0, y0, y1, s.z0, s.z1, cols[s.key], alpha, 'pic-' + s.key));
+        solids.push(...boxFaces(-GS.chipL, 0, y0, y1, s.z0, s.z1, cols[s.key], alpha, 'pic-' + s.key));
       }
       if (showWg) {
         const core = L.pic.find(s => s.key === 'core');
@@ -434,17 +459,19 @@ function buildScene(minPx, scale) {
       const hz = G.plateH / 2;
       for (const s of L.mla) {
         const col = s.key === 'lens' ? '#99f6e4' : '#A7F3D0';
-        solids.push(...boxFaces(s.x0, s.x1, -G.halfY, G.halfY, -hz, hz, col, s.key === 'lens' ? 0.25 : 0.6, 'mla-' + s.key));
+        solids.push(...boxFaces(s.x0, s.x1, -G.halfY, G.halfY, GS.zAxis - hz, GS.zAxis + hz, col, s.key === 'lens' ? 0.25 : 0.6, 'mla-' + s.key));
       }
     }
   }
-  if (showMla) {
-    if (showLens) {
-      for (let i = 0; i < G.N; i++) lens.push(...lensFaces((i - (G.N - 1) / 2) * G.pitch, G));
+  if (showMla && showLens) {
+    for (let i = 0; i < G.N; i++) {
+      const faces = lensFaces((i - (G.N - 1) / 2) * G.pitch, GS);
+      if (dofOn) for (const f of faces) f.pts = f.pts.map(q => [q[0], q[1], layerMap(q[2], dofMap.mla).v]);
+      lens.push(...faces);
     }
   }
   if (showFau) {
-    const hz = G.fauH, x0 = G.XF, x1 = G.XF + G.blockL;
+    const hz = G.fauH, x0 = GS.XF, x1 = GS.XF + G.blockL;
     solids.push(...boxFaces(x0, x1, -G.halfY, G.halfY, -hz, hz, C.fau, 0.5, 'fau'));
   }
   if (showLight && showPic && showMla && !dofOn) {
@@ -453,11 +480,14 @@ function buildScene(minPx, scale) {
       const y = (i - (G.N - 1) / 2) * G.pitch;
       const core = L.pic.find(s => s.key === 'core');
       const zc = (core.z0 + core.z1) / 2;
-      light.push([[G.XF, y, 0], [apexX, y, 0], [0, y, zc]]);
+      light.push([[GS.XF, y, 0], [apexX, y, 0], [0, y, zc]]);
     }
   }
-  const bounds = sceneBounds(G, L, showPic, showMla, showFau);
-  if (dispInfo) bounds.zmin = Math.min(bounds.zmin, -(dispInfo.K - 1) * dispInfo.dispPitch - dispInfo.dispT);
+  const bounds = sceneBounds(GS, L, showPic, showMla, showFau);
+  if (dispInfo) {
+    bounds.zmin = Math.min(bounds.zmin, dispInfo.ZT - (dispInfo.K - 1) * dispInfo.dispPitch - dispInfo.dispT);
+    bounds.zmax = Math.max(bounds.zmax, dispInfo.ZT + dispInfo.dispT);
+  }
   return { solids, wg, lens, light, bounds };
 }
 
@@ -540,16 +570,15 @@ function drawFaces(ctx, faces, W, H) {
 
 // Display position of cloud point i. In DOF mode the depth axis is squeezed into its layer.
 function pointDisplay(name, c, i) {
-  const G = geom();
+  const G = sceneG || geom();
   let P;
   if (name === 'pic') P = [c.x[i], c.y[i], c.z[i]];
-  else if (name === 'mla') P = [G.Gp - c.z[i], c.y[i], c.x[i]];
+  else if (name === 'mla') P = [G.Gp - c.z[i], c.y[i], c.x[i] + G.zAxis];   // optical axis = x; plate lateral = z
   else P = [G.XF - c.x[i], c.y[i], c.z[i]];
   let k = -1;
   if (dofMap && name !== 'fau') {
-    const idx = name === 'pic' ? 2 : 0;
-    const r = layerMap(P[idx], name === 'pic' ? dofMap.pic : dofMap.mla);
-    P[idx] = r.v; k = r.k;
+    const r = layerMap(P[2], dofMap.pic);     // same focus stack for PIC and MLA
+    P[2] = r.v; k = r.k;
   }
   return { P, k };
 }
@@ -566,7 +595,7 @@ function drawPoints(ctx, W, H) {
     const c = clouds[name];
     for (let i = 0; i < c.x.length; i++) {
       const { P, k } = pointDisplay(name, c, i);
-      if (focusOnly && name === 'pic' && k !== dofMap.sel) continue;   // PIC: only the selected layer
+      if (focusOnly && k !== dofMap.sel) continue;   // in-focus only: selected layer (PIC and MLA)
       const [sx, sy] = proj(P); const [X, Y] = toScreen(sx, sy, W, H);
       let col = name === 'pic' ? '#334155' : name === 'mla' ? '#0f766e' : '#64748B';
       if (dofMap && name === 'pic' && c.label[i] === 2) col = C.wg;      // waveguide channel points
@@ -618,9 +647,9 @@ function legend() {
   if (dofMap) {
     const D = dofMap.D;
     const dofTxt = D.src === 'na' ? `DOF = 2 lambda/NA_eff^2 = ${D.dof.toFixed(1)} um (NA_eff ${D.NA}, assumed from paper 161 Eq. 1)` : `DOF = ${D.dof.toFixed(1)} um (direct input, assumed)`;
-    rows.push(`<div class="note">${dofTxt}. Spacing: ${D.mode === 'step' ? '2 um focus step' : 'DOF + 2 um gap'}. PIC ${D.K} layers, MLA ${D.Km} along optical axis (guess).</div>`);
+    rows.push(`<div class="note">${dofTxt}. Spacing: ${D.mode === 'step' ? '2 um focus step' : 'DOF + 2 um gap'}. ${D.K} shared layers along z for PIC and MLA (same focus positions).</div>`);
     rows.push(`<div class="note">Setup (CD): IR source below, transmission up to the lensless DHM sensor, top view. Not applied yet: depth in glass or Si is apparent depth x n; transmission phase = 2 pi (n-1) t / lambda.</div>`);
-    rows.push(`<div class="note">Display only: layer gap ${dofMap.dispGap.toFixed(1)} um (true ${D.gap} um), layer thickness ${dofMap.dispT.toFixed(1)} um. ${document.getElementById('lay-exag').checked ? 'Lens sag x' + LENS_EXAG + ' for visibility.' : 'No exaggeration.'}</div>`);
+    rows.push(`<div class="note">Display only: layer gap ${dofMap.dispGap.toFixed(1)} um (true ${D.gap} um), layer thickness ${dofMap.dispT.toFixed(1)} um, PIC-MLA separation ${document.getElementById('lay-exag').checked ? SEP_EXAG + ' um extra' : 'true'}. ${document.getElementById('lay-exag').checked ? 'Lens sag x' + LENS_EXAG + '.' : 'No exaggeration.'} True PIC-MLA gap ${(params.mla.gap_to_pic_um.value)} um.</div>`);
   }
   rows.push(`<div class="note">Units um. Axes in the corner: x = optical axis, y, z up.</div>`);
   document.getElementById('legend').innerHTML = rows.join('');
