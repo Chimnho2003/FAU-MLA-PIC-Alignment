@@ -397,5 +397,37 @@
       "source": "CD 2026-12-22: layer = DOF; spacing = DOF + 2 um gap. 'step' = 2 um focus step",
       "tag": "sourced"
     }
+  },
+  "dhm": {
+    "fov_x_um": {
+      "value": 400,
+      "unit": "um",
+      "source": "ASSUMED field: facet region from the facet back along x (CD: field covers facing edges). Not from lab.",
+      "tag": "assumed"
+    },
+    "pixel_um": {
+      "value": 1.1,
+      "unit": "um",
+      "source": "ASSUMED: pixel of the paper's sensor (APL 129, 011101 Sec. Setup). Our sensor not chosen.",
+      "tag": "assumed"
+    },
+    "sensor_distance_um": {
+      "value": 1000,
+      "unit": "um",
+      "source": "ASSUMED: object-to-sensor distance above PIC top. Not from CD or lab. Lensless setup has no lens.",
+      "tag": "assumed"
+    },
+    "noise_frac": {
+      "value": 0.01,
+      "unit": "",
+      "source": "ASSUMED: additive Gaussian noise, std = fraction of mean intensity. Paper 161 phase noise is in its Fig. 2, not read.",
+      "tag": "assumed"
+    },
+    "alpha_per_cm": {
+      "value": 0.0,
+      "unit": "1/cm",
+      "source": "ASSUMED zero absorption: undoped Si and SiO2 near 1310 nm. Verify against refractiveindex.info k-data.",
+      "tag": "verify"
+    }
   }
 }
