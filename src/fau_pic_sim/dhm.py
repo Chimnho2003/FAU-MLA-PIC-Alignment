@@ -199,6 +199,32 @@ def to_png_gray(path, arr):
     Image.fromarray(img[::-1]).save(path)   # y up
 
 
+def alias_mask(p, x, y, dx, lam):
+    """True where the MLA phase changes by more than pi across one sample (unresolved, aliased).
+    Gradient of the OPD is sampled at 5 x 5 points inside each sample (same as a finer grid, locally)."""
+    Gp = p.value("mla", "gap_to_pic_um"); sag = p.value("mla", "lens_sag_um")
+    ny, nx = len(y), len(x)
+    mask = np.zeros((ny, nx), bool)
+    cols = np.where((x > Gp - sag - 2) & (x < Gp + 2))[0]
+    if cols.size == 0:
+        return mask
+    xc = np.broadcast_to(x[cols][None, :], (ny, cols.size))
+    yc = np.broadcast_to(y[:, None], (ny, cols.size))
+    h = 0.05
+    gmax = np.zeros((ny, cols.size))
+    sub = np.linspace(-0.5, 0.5, 5) * dx
+    for sx in sub:
+        for sy in sub:
+            X = xc + sx
+            Y = yc + sy
+            gx = (_mla_opd(p, X + h, Y) - _mla_opd(p, X - h, Y)) / (2 * h)
+            gy = (_mla_opd(p, X, Y + h) - _mla_opd(p, X, Y - h)) / (2 * h)
+            gmax = np.maximum(gmax, np.hypot(gx, gy))
+    phase_change = 2 * np.pi / lam * gmax * dx
+    mask[:, cols] = phase_change > np.pi
+    return mask
+
+
 def reconstruct(p, out, seed=None):
     """Assumed reconstructed complex field: blur to resolution, add amplitude and phase noise.
     Outputs: amplitude, wrapped phase, background-referenced wrapped phase (bare PIC = 0) and
@@ -221,7 +247,9 @@ def reconstruct(p, out, seed=None):
     unwrapped = np.unwrap(rel, axis=0)
     dOPD = (p.value("materials", "silicon_n_1310") - p.value("materials", "sio2_n_1310")) * p.value("pic", "waveguide_height_um")
     step = 2 * np.pi * dOPD / lam
+    alias = alias_mask(p, x, out["y"], dx, lam)
     return {"amp": amp, "phase_wrapped": wrapped, "phase_rel": rel, "phase_unwrapped_rel": unwrapped,
+            "alias": alias, "alias_fraction": float(alias.mean()),
             "resolution_um": R, "sigma_px": sigma_px, "wg_step_rad": step,
             "phase_noise_rad": p.value("dhm", "phase_noise_rad"),
             "snr_wg": step / p.value("dhm", "phase_noise_rad")}
@@ -241,7 +269,15 @@ def export_mat(path, p, out, rec):
     }, do_compression=True)
 
 
-def readback(path, x_col_um=-100.0, thr_rad=1.0):
+def true_width_um(p, x_um):
+    """Waveguide width at x (x<=0): 3 um at the facet, linear taper over taper length, 0.5 um channel."""
+    w1, w2 = p.value("pic", "waveguide_facet_width_um"), p.value("pic", "waveguide_width_um")
+    L = p.value("pic", "waveguide_taper_length_um")
+    t = min(1.0, max(0.0, -x_um / L))
+    return w1 + (w2 - w1) * t
+
+
+def readback(path, x_col_um=-100.0, thr_rad=0.25):   # 0.25 rad = 5 x phase noise
     """Read the .mat back. Reports waveguides at one PIC column and the limits of one top view."""
     from scipy.io import loadmat
     m = loadmat(path)
@@ -266,7 +302,7 @@ def readback(path, x_col_um=-100.0, thr_rad=1.0):
     widths = np.array([(b - a + 1) * dx for a, b in segs])
     pitch = float(np.median(np.diff(centers))) if len(centers) > 1 else float("nan")
     return {
-        "pixel_um": dx, "wavelength_um": lam,
+        "pixel_um": dx, "wavelength_um": lam, "column_x_um": float(x[col]),
         "waveguides_found": len(segs),
         "pitch_um": pitch,
         "width_um_threshold_segment": float(np.median(widths)) if len(widths) else float("nan"),
@@ -283,7 +319,7 @@ def readback(path, x_col_um=-100.0, thr_rad=1.0):
     }
 
 
-def save_figure(path, arr, title, unit, extent_um):
+def save_figure(path, arr, title, unit, extent_um, mask=None, fmt="PNG"):
     """PNG with title, colour bar (min/max) and a 100 um scale bar. y up."""
     from PIL import Image, ImageDraw, ImageFont
     a = np.asarray(arr, dtype=float)
@@ -296,6 +332,8 @@ def save_figure(path, arr, title, unit, extent_um):
     i0 = np.floor(idx).astype(int).clip(0, len(stops) - 2)
     f = (idx - i0)[..., None]
     rgb = (stops[i0] * (1 - f) + stops[i0 + 1] * f).astype(np.uint8)
+    if mask is not None:
+        rgb[np.asarray(mask, bool)] = (200, 200, 200)   # grey: unresolved (aliased), not trustworthy
     img = Image.fromarray(rgb[::-1])
     W, H = img.size
     k = max(1, int(round(800 / max(W, 1))))
@@ -319,4 +357,31 @@ def save_figure(path, arr, title, unit, extent_um):
     yb = canvas.size[1] - 20
     d.line([(pad, yb), (pad + sb_px, yb)], fill="black", width=3)
     d.text((pad, yb + 6), "100 um", fill="black", font=font)
-    canvas.save(path)
+    if mask is not None and np.any(mask):
+        d.text((pad, 26), "grey = unresolved at this sampling (phase jump > pi per sample): not trustworthy", fill="black", font=font)
+    canvas.save(path, format=fmt)
+
+
+def dhm_bundle(p):
+    """Everything the app panel needs: summary, reconstructed images (PNG bytes, base64) and notes."""
+    import base64
+    import io
+    out = simulate(p)
+    rec = reconstruct(p, out)
+    ext = float(out["x"][-1] - out["x"][0])
+    figs = {}
+    for key, arr, title, unit, mask in [
+        ("amplitude", rec["amp"], "Amplitude (assumed noise)", "a.u.", rec["alias"]),
+        ("phase_wrapped", rec["phase_wrapped"], "Phase, wrapped", "rad", rec["alias"]),
+        ("phase_rel", rec["phase_rel"], "Phase, PIC bare = 0", "rad", rec["alias"]),
+    ]:
+        buf = io.BytesIO()
+        save_figure(buf, arr, title, unit, ext, mask=mask, fmt="PNG")
+        figs[key] = base64.b64encode(buf.getvalue()).decode("ascii")
+    s = summary(p, out)
+    s["wg_step_rad"] = rec["wg_step_rad"]
+    s["snr_wg"] = rec["snr_wg"]
+    s["alias_fraction"] = rec["alias_fraction"]
+    s["noise_rad"] = rec["phase_noise_rad"]
+    s["resolution_um"] = rec["resolution_um"]
+    return {"summary": s, "images": figs}
