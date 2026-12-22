@@ -512,6 +512,8 @@ def mla_outline_pose(path, thr=0.3, ref_x_nom_um=480.0):
     dX = np.zeros(cplx.shape); dX[:, 1:] = np.abs(np.diff(cplx, axis=1))
     dY = np.zeros(cplx.shape); dY[1:, :] = np.abs(np.diff(cplx, axis=0))
     E = (dX > thr) | (dY > thr)            # rows = y, columns = x
+    # convention: dX[:, j] flags the pixel j after a step, so the edge lies on the boundary
+    # between pixel centres j-1 and j (midpoint); used below instead of the pixel centre.
     pp = _load_default_params()
     back0 = pp.value("mla", "gap_to_pic_um") + pp.value("mla", "substrate_thickness_um")
     half = pp.value("mla", "lens_count") * pp.value("mla", "lens_pitch_um") / 2.0
@@ -528,7 +530,8 @@ def mla_outline_pose(path, thr=0.3, ref_x_nom_um=480.0):
     for r in range(0, len(y), 2):
         hit = win[E[r, win]]
         if hit.size:
-            yb.append(y[r]); xb.append(x[hit].max())
+            j = hit.max()
+            yb.append(y[r]); xb.append(0.5 * (x[j - 1] + x[j]))
     kb, ab, nb = robust_line(np.array(yb), np.array(xb))
     # plate ends: Y = e + m * X, one line per side, from the strongest edge row per column
     cols = np.where((x > 200) & (x < back0 - 90))[0][::4]
@@ -539,7 +542,8 @@ def mla_outline_pose(path, thr=0.3, ref_x_nom_um=480.0):
         for c in cols:
             seg = E[rows, c]
             if seg.any():
-                xs.append(x[c]); ys.append(y[rows[np.argmax(seg)]])
+                r = rows[np.argmax(seg)]
+                xs.append(x[c]); ys.append(0.5 * (y[r - 1] + y[r]))
         me, ae, ne = robust_line(np.array(xs), np.array(ys))
         ends.append((ae, me, ne))
     (a_u, m_u, n_u), (a_l, m_l, n_l) = ends
@@ -554,3 +558,45 @@ def mla_outline_pose(path, thr=0.3, ref_x_nom_um=480.0):
             "end_points": [n_l, n_u],
             "end_slopes": [float(m_l), float(m_u)],
             "not_resolved_by_one_top_view": ["z", "tilt about x", "tilt about y"]}
+
+
+def mla_lens_centres_rotated(path, pose, thr=None, half_win_um=60.0, x_apex_nom_um=None):
+    """Lens centres along each lens row in the MLA frame, sampled along the rotated lens row
+    (not one image column). pose = dict from mla_outline_pose (reference-point displacement and
+    rotation). Returns per lens the vertex offset in the MLA frame (should be ~0 for a rigid pose)."""
+    from scipy.io import loadmat
+    from scipy.ndimage import map_coordinates
+    m = loadmat(path)
+    x = m["x_um"].squeeze(); y = m["y_um"].squeeze()
+    ph = m["phase_wrapped"]
+    dpx = float(m["pixel_um"].squeeze())
+    pp = _load_default_params()
+    n = int(pp.value("mla", "lens_count")); pitch = pp.value("mla", "lens_pitch_um")
+    Gp = pp.value("mla", "gap_to_pic_um"); sag = pp.value("mla", "lens_sag_um")
+    if x_apex_nom_um is None:
+        x_apex_nom_um = Gp - sag
+    th = np.deg2rad(pose["rot_deg"])
+    s_, c_ = -np.sin(th), np.cos(th)
+    dx = pose["dx_ref_um"] - 480.0 * (c_ - 1.0)
+    dy = pose["dy_ref_um"] - s_ * 480.0
+    # image coordinates -> fractional indices of the phase array (rows = y, columns = x)
+    def to_idx(X, Y):
+        return ((Y - y[0]) / dpx, (X - x[0]) / dpx)
+    Yp = (np.arange(n) - (n - 1) / 2.0) * pitch
+    out = []
+    for i in range(n):
+        Xc = c_ * x_apex_nom_um - s_ * Yp[i] + dx
+        Yc = s_ * x_apex_nom_um + c_ * Yp[i] + dy
+        t = np.arange(-half_win_um, half_win_um + dpx, dpx)     # along the lens row, in image um
+        X = Xc - s_ / c_ * t
+        Y = Yc + t
+        samp = map_coordinates(ph, np.vstack(to_idx(X, Y)), order=1)
+        q = np.unwrap(samp)
+        c2, c1, c0 = np.polyfit(t, q, 2)
+        if c2 >= 0:
+            out.append(np.nan); continue
+        tv = -c1 / (2 * c2)
+        out.append(Yp[i] + tv / c_ - Yp[i])                      # vertex offset in MLA frame
+    out = np.array(out)
+    return {"offset_um": out, "mean_um": float(np.nanmean(out)), "sd_um": float(np.nanstd(out)),
+            "lens_found": int(np.sum(np.isfinite(out)))}

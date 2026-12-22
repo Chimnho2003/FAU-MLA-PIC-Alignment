@@ -1,7 +1,7 @@
 """Random-pose study of MLA read-back (simulated transmission DHM, default noise).
 
-Usage: python scripts/mla_pose_study.py START COUNT OUT_CSV
-Poses drawn from a fixed seed (2026), uniform dx, dy in +-20 um and rotation in +-1 deg.
+Usage: python scripts/mla_pose_study.py START COUNT OUT_CSV [SEED]
+Poses drawn from a fixed seed (default 2026), uniform dx, dy in +-20 um and rotation in +-1 deg.
 Truth at the reference point (nominal plate centre, x = 480 um): dX = dx, dY = -480*sin(rot) + dy.
 """
 import csv
@@ -36,7 +36,8 @@ def simulate_pose(dx, dy, rot):
 
 def main():
     start, count, out_csv = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
-    rng = np.random.default_rng(2026)
+    seed = int(sys.argv[4]) if len(sys.argv) > 4 else 2026
+    rng = np.random.default_rng(seed)
     poses = [(rng.uniform(-20, 20), rng.uniform(-20, 20), rng.uniform(-1, 1)) for _ in range(50)]
     rows = []
     for i in range(start, min(start + count, 50)):
