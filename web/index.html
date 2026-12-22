@@ -9,93 +9,104 @@
     --bg: #F8FAFC; --panel: #FFFFFF; --line: #E2E8F0; --line2: #CBD5E1;
     --ink: #0F172A; --ink2: #334155; --ink3: #64748B;
     --accent: #0E7490; --wg: #F97316; --mla: #00b894; --fau: #94A3B8; --edge: #e24d8b;
-    --pic: #475569;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); height: 100vh; display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header { display: flex; align-items: baseline; gap: 12px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
   header h1 { font-size: 15px; margin: 0; font-weight: 600; }
   header .sub { color: var(--ink3); font-size: 12px; }
   .main { flex: 1; display: flex; min-height: 0; }
-  aside { width: 340px; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 8px 12px 24px; }
-  section.part { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 8px 10px; }
-  section.part > header { padding: 0; border: 0; background: none; margin-bottom: 4px; }
-  section.part h2 { font-size: 13px; margin: 0; font-weight: 600; flex: 1; }
-  .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
-  label.show { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink2); }
-  .row { display: grid; grid-template-columns: minmax(0,1fr) 84px 58px; gap: 4px; align-items: center; margin: 4px 0 0; font-size: 12px; }
-  .row small { grid-column: 1 / -1; color: var(--ink3); font-size: 10.5px; line-height: 1.25; }
+  aside { width: 320px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 6px 10px 24px; }
+  details.part { border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; background: #fff; }
+  details.part > summary { cursor: pointer; padding: 7px 10px; font-weight: 600; font-size: 13px; list-style: none; }
+  details.part > summary::-webkit-details-marker { display: none; }
+  details.part > summary::before { content: '\25B8'; display: inline-block; width: 14px; color: var(--ink3); }
+  details.part[open] > summary::before { content: '\25BE'; }
+  details.part > .body { padding: 2px 10px 10px; }
+  label.show { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink2); margin: 4px 0; }
+  .row { display: grid; grid-template-columns: minmax(0,1fr) 80px 62px; gap: 4px; align-items: center; margin: 4px 0; font-size: 12px; }
   input[type=number] { width: 100%; padding: 2px 4px; border: 1px solid var(--line2); border-radius: 4px; font: inherit; }
-  .tag { font-size: 10px; padding: 1px 5px; border-radius: 3px; color: #fff; text-align: center; }
-  .sourced { background: #15803d; } .verify { background: #b45309; } .guess { background: #b91c1c; } .unknown { background: #64748B; }
-  .btn { font: inherit; padding: 5px 10px; border: 1px solid var(--line2); border-radius: 6px; background: #fff; color: var(--ink); cursor: pointer; }
+  .tag { font-size: 10px; color: var(--ink3); white-space: nowrap; }
+  .tag::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; background: var(--ink3); }
+  .tag.sourced::before { background: #15803d; } .tag.assumed::before { background: #7c3aed; } .tag.verify::before { background: #b45309; } .tag.guess::before { background: #dc2626; } .tag.unknown::before { background: #94A3B8; }
+  .btn { font: inherit; padding: 4px 9px; border: 1px solid var(--line2); border-radius: 6px; background: #fff; color: var(--ink); cursor: pointer; }
   .btn:hover { background: #F1F5F9; }
   .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .right { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
   .toolbar label { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink2); }
   .toolbar .sep { width: 1px; height: 20px; background: var(--line2); }
   select { font: inherit; padding: 3px 6px; border: 1px solid var(--line2); border-radius: 6px; background: #fff; }
-  #stage { flex: 1; position: relative; min-width: 0; }
+  #stage { flex: 1; position: relative; min-height: 0; min-width: 0; }
   canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
-  #legend { position: absolute; left: 12px; bottom: 12px; background: rgba(255,255,255,0.94); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--ink2); }
-  #legend div { display: flex; align-items: center; gap: 7px; margin: 2px 0; }
-  #note { position: absolute; right: 12px; bottom: 12px; max-width: 420px; background: rgba(255,255,255,0.94); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 11.5px; color: var(--ink2); }
+  #foot { flex-shrink: 0; background: var(--panel); border-top: 1px solid var(--line); padding: 8px 12px; max-height: 150px; overflow-y: auto; }
+  #legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 3px 16px; font-size: 12px; color: var(--ink2); }
+  #legend div { display: flex; align-items: center; gap: 7px; }
+  #legend .note { grid-column: 1 / -1; color: var(--ink3); font-size: 11.5px; }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex-shrink: 0; }
   #status { font-size: 12px; color: var(--ink3); margin-left: auto; }
   #results { position: absolute; left: 12px; top: 12px; max-width: 460px; max-height: 45%; overflow: auto; background: rgba(255,255,255,0.96); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 11.5px/1.4 ui-monospace, Consolas, monospace; color: var(--ink2); white-space: pre-wrap; display: none; }
   #results.open { display: block; }
-  .hint { font-size: 11px; color: var(--ink3); margin: 6px 0 0; }
-  h3.grp { font-size: 12px; color: var(--ink2); margin: 10px 0 2px; text-transform: uppercase; letter-spacing: .04em; }
+  .hint { font-size: 11px; color: var(--ink3); margin: 2px 0 6px; }
+  .muted { color: var(--ink3); font-size: 12px; }
+  h3.grp { font-size: 11px; color: var(--ink2); margin: 10px 0 2px; text-transform: uppercase; letter-spacing: .04em; }
 </style>
 </head>
 <body>
 <header>
   <h1>FAU / MLA / PIC: 2.5D layer view</h1>
-  <span class="sub">synthetic geometry, units um. Layers and channels are display-scaled as stated in the legend.</span>
+  <span class="sub">synthetic geometry, units um. Examples and guesses are labelled.</span>
 </header>
 <div class="main">
   <aside id="side">
-    <section class="part" data-part="pic">
-      <header><span class="swatch" style="background:var(--pic)"></span><h2>PIC</h2><label class="show"><input type="checkbox" id="show-pic" checked> show</label></header>
-      <div id="form-pic"></div>
-    </section>
-    <section class="part" data-part="mla">
-      <header><span class="swatch" style="background:var(--mla)"></span><h2>MLA</h2><label class="show"><input type="checkbox" id="show-mla" checked> show</label></header>
-      <div id="form-mla"></div>
-    </section>
-    <section class="part" data-part="fau">
-      <header><span class="swatch" style="background:var(--fau)"></span><h2>FAU</h2><label class="show"><input type="checkbox" id="show-fau"> show</label></header>
-      <div id="form-fau"></div>
-    </section>
-    <section class="part" data-part="display">
-      <header><h2>Display and simulation</h2></header>
-      <div id="form-display"></div>
-      <div id="form-sim"></div>
-    </section>
+    <details class="part" open>
+      <summary>PIC</summary>
+      <div class="body"><label class="show"><input type="checkbox" id="show-pic" checked> show PIC</label><div id="form-pic"></div></div>
+    </details>
+    <details class="part" open>
+      <summary>MLA</summary>
+      <div class="body"><label class="show"><input type="checkbox" id="show-mla" checked> show MLA</label><div id="form-mla"></div></div>
+    </details>
+    <details class="part">
+      <summary>FAU (off by default)</summary>
+      <div class="body"><label class="show"><input type="checkbox" id="show-fau"> show FAU</label><div id="form-fau"></div></div>
+    </details>
+    <details class="part" open>
+      <summary>DHM optics</summary>
+      <div class="body"><div class="hint">Lab values not received. Unknown values stay empty.</div><div id="form-optics"></div></div>
+    </details>
+    <details class="part">
+      <summary>Display and simulation</summary>
+      <div class="body"><div id="form-display"></div><div id="form-sim"></div></div>
+    </details>
   </aside>
-  <div style="flex:1; display:flex; flex-direction:column; min-width:0;">
+  <div class="right">
     <div class="toolbar">
-      <label><input type="checkbox" id="lay-explode" checked> layers exploded (gap)</label>
-      <label><input type="checkbox" id="lay-exag" checked> exaggerate gap and thin layers for display</label>
-      <div class="sep"></div>
-      <label><input type="checkbox" id="lay-wg" checked> waveguides</label>
-      <label><input type="checkbox" id="lay-lens" checked> MLA lenses</label>
-      <label><input type="checkbox" id="lay-light"> light path (illustration)</label>
-      <label><input type="checkbox" id="lay-cloud"> point cloud</label>
-      <div class="sep"></div>
-      <label><input type="checkbox" id="lay-dof"> DOF focus layers</label>
+      <label><input type="checkbox" id="lay-dof" checked> DOF focus layers</label>
+      <label>DOF from <select id="lay-dofsrc">
+        <option value="direct">direct input (assumed)</option>
+        <option value="na">effective NA (paper 161)</option>
+      </select></label>
       <label>spacing <select id="lay-mode">
         <option value="dof_gap">DOF + 2 um gap</option>
         <option value="step">2 um focus step</option>
       </select></label>
-      <label>focus layer <input type="range" id="lay-k" min="0" max="0" value="0"></label>
+      <label>layer <input type="range" id="lay-k" min="0" max="0" value="0"></label>
       <span id="lay-kv" class="muted"></span>
-      <label><input type="checkbox" id="lay-focus" checked> PIC points: in-focus only</label>
+      <label><input type="checkbox" id="lay-focus" checked> in-focus points only</label>
       <div class="sep"></div>
+      <label><input type="checkbox" id="lay-exag" checked> display exaggeration</label>
+      <label><input type="checkbox" id="lay-explode"> layers exploded (no DOF)</label>
+      <label><input type="checkbox" id="lay-wg" checked> waveguides</label>
+      <label><input type="checkbox" id="lay-lens" checked> MLA lenses</label>
+      <label><input type="checkbox" id="lay-cloud"> point cloud</label>
+      <label><input type="checkbox" id="lay-light"> light path (illustration)</label>
       <label>colour <select id="mode">
         <option value="label">part / layer</option>
         <option value="edge">detected edges</option>
         <option value="nerr">normal error</option>
       </select></label>
+      <div class="sep"></div>
       <button class="btn" id="fit">fit view</button>
       <button class="btn" id="rot">rotate 90</button>
       <button class="btn primary" id="gen">generate points</button>
@@ -106,12 +117,9 @@
     </div>
     <div id="stage">
       <canvas id="cv"></canvas>
-      <div id="legend"></div>
-      <div id="note">
-        Gap and thin-layer thickness are display only. Point clouds and measured geometry use the true positions. Waveguide width and layer thickness are drawn at least the minimum px size.
-      </div>
       <pre id="results"></pre>
     </div>
+    <div id="foot"><div id="legend"></div></div>
   </div>
 </div>
 <script>
@@ -130,19 +138,49 @@ const C = {
 // ---------- params form ----------
 function isLeaf(o) { return o && typeof o === 'object' && 'value' in o && 'tag' in o; }
 
+const LAB = {
+  waveguide_facet_width_um: 'Waveguide width at facet (um)',
+  waveguide_taper_length_um: 'Taper length, facet to channel (um)',
+  waveguide_width_um: 'Waveguide width in channel (um)',
+  waveguide_height_um: 'Waveguide height (um)',
+  core_height_um: 'Core centre depth below top (um)',
+  lower_cladding_um: 'Lower cladding BOX (um)',
+  chip_length_um: 'Chip length along optical axis (um)',
+  chip_thickness_um: 'Chip thickness (um)',
+  dof_um: 'Depth of field, direct input (um)',
+  na_eff: 'Effective NA (lensless, derived)',
+  sensor_pixel_um: 'Sensor pixel pitch (um)',
+  focus_step_um: 'Focus step, step mode (um)',
+  paper_wavelength_nm: 'Paper 161 wavelength (nm)',
+  paper_resolution_um: 'Paper 161 resolution (um)',
+  paper_si_thickness_um: 'Paper 161 silicon thickness (um)',
+  paper_phase_noise_rad: 'Paper 161 phase noise (rad)',
+  layer_gap_um: 'Layer gap, true (um)',
+  min_visible_px: 'Min drawn size (px)'
+};
+const SKIP_LEAF = new Set(['depth_of_field_formula', 'layer_mode', 'dof_source']);   // text entries, shown elsewhere
+
+function labelFor(k) {
+  if (LAB[k]) return LAB[k];
+  const s = k.replace(/_(um|nm|deg|px|pct)$/, '').replace(/_/g, ' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 function buildForm(node, container, path) {
   for (const k of Object.keys(node)) {
-    if (k.startsWith('_')) continue;
+    if (k.startsWith('_') || SKIP_LEAF.has(k)) continue;
     const v = node[k];
     if (isLeaf(v)) {
+      if (typeof v.value === 'string') continue;
       const row = document.createElement('div'); row.className = 'row';
-      const lab = document.createElement('span'); lab.textContent = k + (v.unit ? ' (' + v.unit + ')' : '');
+      row.title = v.source;                                  // details on hover
+      const lab = document.createElement('span');
+      lab.textContent = labelFor(k) + (LAB[k] || !v.unit ? '' : ' (' + v.unit + ')');
       const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any';
       inp.value = v.value === null ? '' : v.value;
       inp.addEventListener('input', () => { v.value = inp.value === '' ? null : Number(inp.value); onParamChange(); });
       const tag = document.createElement('span'); tag.className = 'tag ' + v.tag; tag.textContent = v.tag;
-      const src = document.createElement('small'); src.textContent = v.source;
-      row.append(lab, inp, tag, src);
+      row.append(lab, inp, tag);
       container.appendChild(row);
     } else if (typeof v === 'object') {
       const h = document.createElement('h3'); h.className = 'grp'; h.textContent = k.replace(/_/g, ' ');
@@ -153,15 +191,11 @@ function buildForm(node, container, path) {
 }
 
 function renderForms() {
-  const sub = (k) => ({ [k]: params[k] });
-  document.getElementById('form-pic').innerHTML = '';
-  buildForm(params.pic, document.getElementById('form-pic'), ['pic']);
-  document.getElementById('form-mla').innerHTML = '';
-  buildForm(params.mla, document.getElementById('form-mla'), ['mla']);
-  document.getElementById('form-fau').innerHTML = '';
-  buildForm(params.fau, document.getElementById('form-fau'), ['fau']);
-  document.getElementById('form-display').innerHTML = '';
-  buildForm(params.display || {}, document.getElementById('form-display'), ['display']);
+  for (const [id, node] of [['form-pic', params.pic], ['form-mla', params.mla], ['form-fau', params.fau],
+                            ['form-optics', params.optics || {}], ['form-display', params.display || {}]]) {
+    document.getElementById(id).innerHTML = '';
+    buildForm(node, document.getElementById(id), []);
+  }
   document.getElementById('form-sim').innerHTML = '';
   buildForm({ materials: params.materials, wavelength_nm: params.wavelength_nm, sampling: params.sampling }, document.getElementById('form-sim'), []);
 }
@@ -244,7 +278,7 @@ function waveguideFaces(yc, zc, minW, minH, G) {
 // Lens cap (dome toward -x), sampled as quads. Apex at x = G - sag.
 function lensFaces(yc, G, rings = 6, seg = 16) {
   const { lensR: R, lensA: a, sag } = G;
-  const Cx = G - sag + R;
+  const Cx = G.Gp - sag + R;
   const faces = [];
   const pt = (r, phi) => [Cx - Math.sqrt(Math.max(0, R * R - r * r)), yc + r * Math.cos(phi), r * Math.sin(phi)];
   for (let k = 1; k <= rings; k++) {
@@ -290,27 +324,46 @@ function layerSheets(G, gap, minT) {
   return { pic: picSheets, mla: mlaSheets, halfY, chipL, plateH, sag, Gp };
 }
 
-let lastFocus = null;   // {zlo, zhi} of the current DOF layer, true depth (um)
+// ---------- DOF focus layers ----------
+// One layer = points in focus at one focus position; thickness = depth of field.
+// DOF = 2 lambda / NA^2 (air), SWIR DHM handoff report v5 Sec. 5.2. Top view assumed (PIC depth = z).
+const LENS_EXAG = 5;        // display only: lens sag multiplier when exaggeration is on
+let dofMap = null;          // set by buildScene while DOF layers are on
 
-// DOF layer model. DOF = 2 lambda / NA^2 (air; SWIR DHM report v5 Sec. 5.2). Top view assumed (depth = z).
+function withSag(G, s) {
+  const a = G.lensA;
+  return { ...G, sag: s, lensR: (a * a + s * s) / (2 * s) };
+}
+
 function dofInfo(G) {
-  const NA = num(params.optics, 'objective_NA', 0.14);
+  const src = document.getElementById('lay-dofsrc').value;
+  const NA = num(params.optics, 'na_eff', 0.486);
   const lam = num(params, 'wavelength_nm', 1310) / 1000;          // um
-  const dof = 2 * lam / (NA * NA);
+  const dof = src === 'na' ? 2 * lam / (NA * NA) : num(params.optics, 'dof_um', 11.1);
   const gap = num(params.display, 'layer_gap_um', 2);
   const mode = document.getElementById('lay-mode').value;
   const pitch = mode === 'step' ? num(params.optics, 'focus_step_um', 2) : dof + gap;
-  const depth = G.chipT + G.lc + G.wgH + G.uc;                     // PIC top (z=0) to bottom
+  const depth = G.chipT + G.lc + G.wgH + G.uc;                    // PIC top (z=0) to bottom
   const K = Math.floor(depth / pitch) + 1;
-  return { NA, lam, dof, gap, mode, pitch, depth, K };
+  const Km = Math.floor(G.sag / pitch) + 1;                       // MLA layers along optical axis within lens sag
+  return { NA, src, lam, dof, gap, mode, pitch, depth, K, Km };
+}
+
+// Layer index k for depth d, and display depth. st: {ref, dir, pitch, dispPitch, dispT, dof, nK}
+function layerIndex(d, st) { return Math.min(st.nK - 1, Math.max(0, Math.round((d - st.ref) / (st.dir * st.pitch)))); }
+function layerMap(d, st) {
+  const k = layerIndex(d, st);
+  const zf = st.ref + st.dir * k * st.pitch, zd = st.ref + st.dir * k * st.dispPitch;
+  return { k, v: zd + (d - zf) * (st.dispT / st.dof) };
 }
 
 function buildScene(minPx, scale) {
-  const G = geom();
+  const G0 = geom();
   const dofOn = document.getElementById('lay-dof').checked;
-  const explode = document.getElementById('lay-explode').checked && !dofOn;   // DOF layers use true depth
+  const explode = document.getElementById('lay-explode').checked && !dofOn;
   const exag = document.getElementById('lay-exag').checked;
   const minWorld = minPx / scale;
+  const G = exag ? withSag(G0, G0.sag * LENS_EXAG) : G0;
   const gap = explode ? (exag ? Math.max(num(params.display, 'layer_gap_um', 2), minWorld) : num(params.display, 'layer_gap_um', 2)) : 0;
   const minT = exag ? minWorld : 0;
   const L = layerSheets(G, gap, minT);
@@ -321,57 +374,81 @@ function buildScene(minPx, scale) {
   const showWg = document.getElementById('lay-wg').checked;
   const showLens = document.getElementById('lay-lens').checked;
   const showLight = document.getElementById('lay-light').checked;
+  dofMap = null;
+  let dispInfo = null;
 
-  lastFocus = null;
   if (dofOn) {
-    const D = dofInfo(G);
+    const D = dofInfo(G0);
     const slider = document.getElementById('lay-k');
     slider.max = D.K - 1;
     if (+slider.value > D.K - 1) slider.value = D.K - 1;
-    const k = +slider.value;
-    const zf = -k * D.pitch;
-    const zlo = Math.max(zf - D.dof / 2, -D.depth), zhi = Math.min(zf + D.dof / 2, 0);
-    lastFocus = { zlo, zhi };
+    const sel = +slider.value;
+    const dispT = D.mode === 'step' ? (exag ? minWorld : D.dof) : (exag ? Math.max(D.dof, minWorld) : D.dof);
+    const dispGap = D.mode === 'step' ? 0 : (exag ? Math.max(D.gap, minWorld) : D.gap);
+    const dispPitch = D.mode === 'step' ? (exag ? 2 * minWorld : D.pitch) : dispT + dispGap;
+    const picSt = { ref: 0, dir: -1, pitch: D.pitch, dispPitch, dispT, dof: D.dof, nK: D.K };
+    const mlaSt = { ref: G0.Gp, dir: -1, pitch: D.pitch, dispPitch, dispT, dof: D.dof, nK: D.Km };
+    dofMap = { pic: picSt, mla: mlaSt, sel, K: D.K, Km: D.Km, dispT, dispGap, dispPitch, D };
+    dispInfo = dofMap;
+    const zt = -sel * D.pitch;
+    const zlo = Math.max(zt - D.dof / 2, -D.depth), zhi = Math.min(zt + D.dof / 2, 0);
     document.getElementById('lay-kv').textContent =
-      `layer ${k + 1}/${D.K}: z ${zhi.toFixed(1)} to ${zlo.toFixed(1)} um; DOF ${D.dof.toFixed(1)} um; pitch ${D.pitch.toFixed(1)} um`;
-    if (showPic) solids.push(...boxFaces(-G.chipL, 0, -G.halfY, G.halfY, zlo, zhi, '#0E7490', 0.45, 'dof'));
-  }
+      `layer ${sel + 1}/${D.K}: true z ${zhi.toFixed(1)} to ${zlo.toFixed(1)} um`;
 
-  if (showPic) {
-    const y0 = -G.halfY, y1 = G.halfY;
-    const cols = { sub: '#94A3B8', lc: '#CBD5E1', uc: '#E2E8F0' };
-    for (const s of L.pic) {
-      if (s.key === 'core') continue;   // waveguides are drawn separately
-      const alpha = s.key === 'sub' ? 0.92 : 0.5;
-      solids.push(...boxFaces(-G.chipL, 0, y0, y1, s.z0, s.z1, cols[s.key], alpha, 'pic-' + s.key));
+    if (showPic) {
+      for (let k = 0; k < D.K; k++) {
+        const zd = -k * dispPitch, on = k === sel;
+        solids.push(...boxFaces(-G.chipL, 0, -G.halfY, G.halfY, zd - dispT / 2, zd + dispT / 2,
+          on ? '#0E7490' : '#94A3B8', on ? 0.6 : 0.16, on ? 'dof-sel' : 'dof'));
+      }
+      if (showWg) {
+        const core = L.pic.find(s => s.key === 'core');
+        const zcD = layerMap((core.z0 + core.z1) / 2, picSt).v;
+        for (let i = 0; i < G.N; i++) wg.push(...waveguideFaces((i - (G.N - 1) / 2) * G.pitch, zcD, minWorld, minWorld, G));
+      }
     }
-    if (showWg) {
-      const core = L.pic.find(s => s.key === 'core');
-      const zc = (core.z0 + core.z1) / 2;
-      const minW = minWorld;
-      for (let i = 0; i < G.N; i++) {
-        const yc = (i - (G.N - 1) / 2) * G.pitch;
-        wg.push(...waveguideFaces(yc, zc, minW, minWorld, G));
+    if (showMla) {
+      for (let k = 0; k < D.Km; k++) {
+        const xd = G0.Gp - k * dispPitch;
+        solids.push(...boxFaces(xd - dispT / 2, xd + dispT / 2, -G.halfY, G.halfY, -G.plateH / 2, G.plateH / 2,
+          '#00b894', 0.2, 'mla-dof'));
+      }
+    }
+  } else {
+    document.getElementById('lay-kv').textContent = '';
+    if (showPic) {
+      const y0 = -G.halfY, y1 = G.halfY;
+      const cols = { sub: '#94A3B8', lc: '#CBD5E1', uc: '#E2E8F0' };
+      for (const s of L.pic) {
+        if (s.key === 'core') continue;
+        const alpha = s.key === 'sub' ? 0.92 : 0.5;
+        solids.push(...boxFaces(-G.chipL, 0, y0, y1, s.z0, s.z1, cols[s.key], alpha, 'pic-' + s.key));
+      }
+      if (showWg) {
+        const core = L.pic.find(s => s.key === 'core');
+        const zc = (core.z0 + core.z1) / 2;
+        for (let i = 0; i < G.N; i++) wg.push(...waveguideFaces((i - (G.N - 1) / 2) * G.pitch, zc, minWorld, minWorld, G));
+      }
+    }
+    if (showMla) {
+      const hz = G.plateH / 2;
+      for (const s of L.mla) {
+        const col = s.key === 'lens' ? '#99f6e4' : '#A7F3D0';
+        solids.push(...boxFaces(s.x0, s.x1, -G.halfY, G.halfY, -hz, hz, col, s.key === 'lens' ? 0.25 : 0.6, 'mla-' + s.key));
       }
     }
   }
   if (showMla) {
-    const hz = G.plateH / 2;
-    const yA = -G.halfY, yB = G.halfY;
-    for (const s of L.mla) {
-      const col = s.key === 'lens' ? '#99f6e4' : '#A7F3D0';
-      solids.push(...boxFaces(s.x0, s.x1, yA, yB, -hz, hz, col, s.key === 'lens' ? 0.25 : 0.6, 'mla-' + s.key));
-    }
     if (showLens) {
-      for (let i = 0; i < G.N; i++) lens.push(...lensFaces((i - (G.N - 1) / 2) * G.pitch, { ...G, Gp: L.mla[0].x1 }));
+      for (let i = 0; i < G.N; i++) lens.push(...lensFaces((i - (G.N - 1) / 2) * G.pitch, G));
     }
   }
   if (showFau) {
     const hz = G.fauH, x0 = G.XF, x1 = G.XF + G.blockL;
     solids.push(...boxFaces(x0, x1, -G.halfY, G.halfY, -hz, hz, C.fau, 0.5, 'fau'));
   }
-  if (showLight && showPic && showMla) {
-    const apexX = L.mla[0].x0; // lens apex
+  if (showLight && showPic && showMla && !dofOn) {
+    const apexX = L.mla[0].x0;
     for (let i = 0; i < G.N; i++) {
       const y = (i - (G.N - 1) / 2) * G.pitch;
       const core = L.pic.find(s => s.key === 'core');
@@ -379,7 +456,9 @@ function buildScene(minPx, scale) {
       light.push([[G.XF, y, 0], [apexX, y, 0], [0, y, zc]]);
     }
   }
-  return { solids, wg, lens, light, bounds: sceneBounds(G, L, showPic, showMla, showFau) };
+  const bounds = sceneBounds(G, L, showPic, showMla, showFau);
+  if (dispInfo) bounds.zmin = Math.min(bounds.zmin, -(dispInfo.K - 1) * dispInfo.dispPitch - dispInfo.dispT);
+  return { solids, wg, lens, light, bounds };
 }
 
 function sceneBounds(G, L, showPic, showMla, showFau) {
@@ -459,25 +538,38 @@ function drawFaces(ctx, faces, W, H) {
   }
 }
 
+// Display position of cloud point i. In DOF mode the depth axis is squeezed into its layer.
+function pointDisplay(name, c, i) {
+  const G = geom();
+  let P;
+  if (name === 'pic') P = [c.x[i], c.y[i], c.z[i]];
+  else if (name === 'mla') P = [G.Gp - c.z[i], c.y[i], c.x[i]];
+  else P = [G.XF - c.x[i], c.y[i], c.z[i]];
+  let k = -1;
+  if (dofMap && name !== 'fau') {
+    const idx = name === 'pic' ? 2 : 0;
+    const r = layerMap(P[idx], name === 'pic' ? dofMap.pic : dofMap.mla);
+    P[idx] = r.v; k = r.k;
+  }
+  return { P, k };
+}
+
 function drawPoints(ctx, W, H) {
   if (!clouds || !document.getElementById('lay-cloud').checked) return;
   const mode = document.getElementById('mode').value;
+  const focusOnly = dofMap && document.getElementById('lay-focus').checked;
   const parts = [];
-  if (document.getElementById('show-pic').checked && clouds.pic) parts.push(['pic', (p) => p]);
-  if (document.getElementById('show-mla').checked && clouds.mla) parts.push(['mla', (p) => p]);
-  if (document.getElementById('show-fau').checked && clouds.fau) parts.push(['fau', (p) => p]);
-  for (const [name] of parts) {
+  if (document.getElementById('show-pic').checked && clouds.pic) parts.push('pic');
+  if (document.getElementById('show-mla').checked && clouds.mla) parts.push('mla');
+  if (!dofMap && document.getElementById('show-fau').checked && clouds.fau) parts.push('fau');
+  for (const name of parts) {
     const c = clouds[name];
-    const focusOnly = name === 'pic' && lastFocus && document.getElementById('lay-focus').checked;
     for (let i = 0; i < c.x.length; i++) {
-      if (focusOnly && (c.z[i] < lastFocus.zlo || c.z[i] > lastFocus.zhi)) continue;
-      // Point clouds use their own frames. Map MLA and FAU into the solid layout.
-      let P;
-      if (name === 'pic') P = [c.x[i], c.y[i], c.z[i]];
-      else if (name === 'mla') P = [geom().Gp - c.z[i], c.y[i], c.x[i]];
-      else P = [geom().XF - c.x[i], c.y[i], c.z[i]];
+      const { P, k } = pointDisplay(name, c, i);
+      if (focusOnly && name === 'pic' && k !== dofMap.sel) continue;   // PIC: only the selected layer
       const [sx, sy] = proj(P); const [X, Y] = toScreen(sx, sy, W, H);
       let col = name === 'pic' ? '#334155' : name === 'mla' ? '#0f766e' : '#64748B';
+      if (dofMap && name === 'pic' && c.label[i] === 2) col = C.wg;      // waveguide channel points
       if (mode === 'edge') col = c.edge[i] ? C.edge : '#94A3B8';
       else if (mode === 'nerr') { const t = Math.min(1, c.normal_err[i] / 10); col = `rgb(${Math.round(14 + t * 230)},${Math.round(116 + (1 - t) * 80)},${Math.round(144 + (1 - t) * 0)})`; }
       ctx.fillStyle = col;
@@ -498,34 +590,39 @@ function drawLight(ctx, scene, W, H) {
   ctx.restore();
 }
 
+// Small axis marker in the bottom-left corner of the view.
 function drawAxes(ctx, W, H) {
   const o = proj([0, 0, 0]);
-  const axes = [[[150, 0, 0], 'x (optical axis)'], [[0, 150, 0], 'y'], [[0, 0, 150], 'z (up)']];
-  ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = C.ink; ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 1;
-  for (const [p, name] of axes) {
-    const [sx, sy] = proj(p); const [X0, Y0] = toScreen(o[0], o[1], W, H); const [X1, Y1] = toScreen(sx, sy, W, H);
-    ctx.beginPath(); ctx.moveTo(X0, Y0); ctx.lineTo(X1, Y1); ctx.stroke();
-    ctx.fillText(name, X1 + 4, Y1);
+  const ox = 40, oy = H - 40, Lp = 26;
+  ctx.font = '11px system-ui, sans-serif'; ctx.lineWidth = 1.2;
+  for (const [p, name] of [[[1, 0, 0], 'x'], [[0, 1, 0], 'y'], [[0, 0, 1], 'z']]) {
+    const q = proj(p);
+    const dx = q[0] - o[0], dy = q[1] - o[1], m = Math.hypot(dx, dy) || 1;
+    const ex = ox + dx / m * Lp, ey = oy + dy / m * Lp;
+    ctx.strokeStyle = '#334155'; ctx.fillStyle = '#334155';
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.fillText(name, ex + 3, ey + 3);
   }
 }
 
-function legend(scene) {
+function legend() {
   const rows = [];
   const showPic = document.getElementById('show-pic').checked, showMla = document.getElementById('show-mla').checked, showFau = document.getElementById('show-fau').checked;
-  if (showPic) rows.push(`<div><span class="swatch" style="background:#94A3B8"></span>PIC substrate, cladding (layers)</div>`);
-  if (showPic && document.getElementById('lay-wg').checked) rows.push(`<div><span class="swatch" style="background:#F97316"></span>waveguides (orange, display width)</div>`);
-  if (showMla) rows.push(`<div><span class="swatch" style="background:#00b894"></span>MLA lens layer and substrate</div>`);
-  if (showFau) rows.push(`<div><span class="swatch" style="background:#94A3B8"></span>FAU block</div>`);
-  if (document.getElementById('lay-light').checked) rows.push(`<div><span class="swatch" style="background:#e24d8b"></span>light path: illustration, not calculated</div>`);
-  if (document.getElementById('lay-cloud').checked) rows.push(`<div><span class="swatch" style="background:#334155"></span>point cloud (simulated, true positions)</div>`);
-  rows.push(`<div style="margin-top:4px;color:#64748B">units um. Axis x = optical axis, z up.</div>`);
-  if (document.getElementById('lay-dof').checked) {
-    const D = dofInfo(geom());
-    rows.push(`<div style="color:#64748B">DOF layers: lambda ${(D.lam * 1000).toFixed(0)} nm, NA ${D.NA} (guess), DOF = 2 lambda/NA^2 = ${D.dof.toFixed(1)} um (air). Spacing: ${D.mode === 'step' ? '2 um focus step' : 'DOF + gap ' + D.gap + ' um'}. Magnification and pixel pitch unknown: DOF detector term not applied. Depth in glass/Si is apparent depth x n (not applied). Top view assumed.</div>`);
-  } else if (document.getElementById('lay-explode').checked) {
-    const g = num(params.display, 'layer_gap_um', 2);
-    rows.push(`<div style="color:#64748B">layer gap ${g} um (display)${document.getElementById('lay-exag').checked ? ', exaggerated for visibility' : ''}</div>`);
+  const sw = (c, t) => `<div><span class="swatch" style="background:${c}"></span>${t}</div>`;
+  if (showPic) rows.push(sw('#94A3B8', 'PIC layers (grey); selected layer teal'));
+  if (showPic && document.getElementById('lay-wg').checked) rows.push(sw('#F97316', 'waveguides (orange, display width)'));
+  if (showMla) rows.push(sw('#00b894', 'MLA lens layers (green); lens caps'));
+  if (showFau) rows.push(sw('#94A3B8', 'FAU block'));
+  if (document.getElementById('lay-light').checked) rows.push(sw('#e24d8b', 'light path: illustration, not calculated'));
+  if (document.getElementById('lay-cloud').checked) rows.push(sw('#334155', 'point cloud (simulated, true positions)'));
+  if (dofMap) {
+    const D = dofMap.D;
+    const dofTxt = D.src === 'na' ? `DOF = 2 lambda/NA_eff^2 = ${D.dof.toFixed(1)} um (NA_eff ${D.NA}, assumed from paper 161 Eq. 1)` : `DOF = ${D.dof.toFixed(1)} um (direct input, assumed)`;
+    rows.push(`<div class="note">${dofTxt}. Spacing: ${D.mode === 'step' ? '2 um focus step' : 'DOF + 2 um gap'}. PIC ${D.K} layers, MLA ${D.Km} along optical axis (guess).</div>`);
+    rows.push(`<div class="note">Setup (CD): IR source below, transmission up to the lensless DHM sensor, top view. Not applied yet: depth in glass or Si is apparent depth x n; transmission phase = 2 pi (n-1) t / lambda.</div>`);
+    rows.push(`<div class="note">Display only: layer gap ${dofMap.dispGap.toFixed(1)} um (true ${D.gap} um), layer thickness ${dofMap.dispT.toFixed(1)} um. ${document.getElementById('lay-exag').checked ? 'Lens sag x' + LENS_EXAG + ' for visibility.' : 'No exaggeration.'}</div>`);
   }
+  rows.push(`<div class="note">Units um. Axes in the corner: x = optical axis, y, z up.</div>`);
   document.getElementById('legend').innerHTML = rows.join('');
 }
 
@@ -549,7 +646,7 @@ function draw() {
   drawLight(ctx, scene, W, H);
   drawPoints(ctx, W, H);
   drawAxes(ctx, W, H);
-  legend(scene);
+  legend();
 }
 
 // ---------- interaction ----------
@@ -572,7 +669,7 @@ window.addEventListener('resize', draw);
 
 document.getElementById('fit').addEventListener('click', () => { fitDone = false; draw(); });
 document.getElementById('rot').addEventListener('click', () => { view.yaw = (view.yaw + 90) % 360; draw(); });
-['show-pic', 'show-mla', 'show-fau', 'lay-explode', 'lay-exag', 'lay-wg', 'lay-lens', 'lay-light', 'lay-cloud', 'mode', 'lay-dof', 'lay-mode', 'lay-focus']
+['show-pic', 'show-mla', 'show-fau', 'lay-explode', 'lay-exag', 'lay-wg', 'lay-lens', 'lay-light', 'lay-cloud', 'mode', 'lay-dof', 'lay-mode', 'lay-focus', 'lay-dofsrc']
   .forEach(id => document.getElementById(id).addEventListener('change', draw));
 document.getElementById('lay-k').addEventListener('input', draw);
 

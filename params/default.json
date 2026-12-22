@@ -331,46 +331,70 @@
     }
   },
   "optics": {
-    "objective_NA": {
-      "value": 0.14,
-      "unit": "",
-      "source": "guess; lab objective NA not received. Candidates in SWIR DHM handoff report v5 Sec. 5: 0.14 (Mitutoyo E14020), 0.080 (PSI 0.64x design), 0.041 (Edmund 26-629)",
-      "tag": "guess"
+    "dof_um": {
+      "value": 11.1,
+      "unit": "um",
+      "source": "ASSUMED direct input. Default = 2 lambda/NA_eff^2 at 1310 nm with NA_eff 0.486 (SWIR DHM report v5 Sec. 5.2 formula). Change freely.",
+      "tag": "assumed"
     },
-    "imaging_medium_n": {
-      "value": 1.0,
+    "na_eff": {
+      "value": 0.486,
       "unit": "",
-      "source": "air above the PIC top surface (standard)",
-      "tag": "verify"
+      "source": "ASSUMED, derived: Abbe R = lambda/NA (APL 129, 011101 (2026), Eq. 1) with R = 2.19 um at 1064 nm (paper Sec. Resolution, Fig. 4). Paper does not state NA; NA = 1.064/2.19 = 0.486.",
+      "tag": "assumed"
+    },
+    "dof_source": {
+      "value": "direct",
+      "unit": "",
+      "source": "direct = use dof_um; na = use 2 lambda/NA_eff^2 (toolbar switch)",
+      "tag": "assumed"
+    },
+    "sensor_pixel_um": {
+      "value": 1.1,
+      "unit": "um",
+      "source": "ASSUMED: pixel of the paper's sensor (See3CAM Cu135M, APL 129, 011101 Sec. Setup). Our sensor not chosen.",
+      "tag": "assumed"
     },
     "focus_step_um": {
       "value": 2.0,
       "unit": "um",
-      "source": "CD message 2026-12-22: layer gap assumed 2 um (use as focus step when the step mode is selected)",
+      "source": "CD message 2026-12-22: gap 2 um",
       "tag": "sourced"
     },
-    "magnification": {
-      "value": null,
-      "unit": "",
-      "source": "unknown: lab DHM magnification not received",
-      "tag": "unknown"
+    "paper_wavelength_nm": {
+      "value": 1064,
+      "unit": "nm",
+      "source": "APL 129, 011101 (2026), Sec. Setup (LD Thorlabs L1064H2); reflection geometry, not our transmission setup",
+      "tag": "sourced"
     },
-    "pixel_pitch_um": {
-      "value": null,
+    "paper_resolution_um": {
+      "value": 2.19,
       "unit": "um",
-      "source": "unknown: lab camera pixel pitch not received (Sony SenSWIR named in shared memory, pitch not given)",
+      "source": "APL 129, 011101 (2026), Sec. Resolution / Fig. 4: USAF-1951 element 228.1 lp/mm, conservative contrast criterion",
+      "tag": "sourced"
+    },
+    "paper_si_thickness_um": {
+      "value": 625,
+      "unit": "um",
+      "source": "APL 129, 011101 (2026), Sec. Results: silicon substrate ~625 um of the test PIC (reference only)",
+      "tag": "sourced"
+    },
+    "paper_phase_noise_rad": {
+      "value": null,
+      "unit": "rad",
+      "source": "UNKNOWN: phase noise std is plotted in paper Fig. 2 (value not read). Read from figure before use.",
       "tag": "unknown"
     },
     "depth_of_field_formula": {
-      "value": "2 lambda / NA^2 (air)",
-      "unit": "um when lambda in um",
-      "source": "SWIR DHM handoff report v5, Sec. 5.2 (focal range 2 lambda/NA^2). Medium index not applied; apparent depth in glass or Si = real depth / n (paraxial), not modelled yet",
+      "value": "DOF = 2 lambda / NA^2 (air, report v5 Sec. 5.2); NA_eff from Abbe R = lambda/NA (paper Eq. 1)",
+      "unit": "",
+      "source": "formulas cited; apparent depth in glass = real depth / n not applied; transmission phase = 2 pi (n-1) t / lambda (for the next stage, not the paper's 2h)",
       "tag": "verify"
     },
     "layer_mode": {
       "value": "dof_gap",
       "unit": "",
-      "source": "CD 2026-12-22: layer = DOF thickness; spacing = DOF + 2 um gap. Alternative 'step' = 2 um focus step (layers overlap when DOF > step). Both kept as settings",
+      "source": "CD 2026-12-22: layer = DOF; spacing = DOF + 2 um gap. 'step' = 2 um focus step",
       "tag": "sourced"
     }
   }
