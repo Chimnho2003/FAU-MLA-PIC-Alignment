@@ -3,7 +3,7 @@
   "wavelength_nm": {
     "value": 1310,
     "unit": "nm",
-    "source": "CPO vault, CPO_Shared_Memory.md Sec 1 (O-band coarse DHM)",
+    "source": "CPO vault, CPO_Shared_Memory.md Sec 1 (O-band coarse DHM); simulator wavelength",
     "tag": "sourced"
   },
   "materials": {
@@ -101,47 +101,107 @@
     }
   },
   "mla": {
+    "design_wavelength_nm": {
+      "value": 1550,
+      "unit": "nm",
+      "source": "Sumita MLA catalogue 202611, https://www.sumita-opt.co.jp/download_files/en/product/202611_microlens_array.pdf (read by MLA thread via coordinator note 2026-12-22): design wavelength of the catalogue values (not the simulator's 1310 nm)",
+      "tag": "sourced"
+    },
     "lens_count": {
       "value": 16,
       "unit": "",
-      "source": "guess; 1D row at 127 um pitch to match FAU (Corning OEM-039-AEN FAU sheet); MLA count not published",
+      "source": "guess; 1D row of 16 lenses at 127 um pitch to match FAU; array size not in catalogue",
       "tag": "guess"
     },
     "lens_pitch_um": {
       "value": 127,
       "unit": "um",
-      "source": "guess; set equal to channel pitch",
-      "tag": "guess"
+      "source": "Sumita MLA catalogue 202611, https://www.sumita-opt.co.jp/download_files/en/product/202611_microlens_array.pdf (read by MLA thread via coordinator note 2026-12-22)",
+      "tag": "sourced"
     },
-    "lens_radius_um": {
-      "value": 60,
+    "lens_pitch_error_um": {
+      "value": 1.0,
       "unit": "um",
-      "source": "guess; radius / focal length, sag, conic and 1310 nm coating not published by vendors found so far",
-      "tag": "guess"
+      "source": "Sumita MLA catalogue 202611, https://www.sumita-opt.co.jp/download_files/en/product/202611_microlens_array.pdf (read by MLA thread via coordinator note 2026-12-22): pitch error below 1 um",
+      "tag": "sourced"
     },
     "lens_base_diameter_um": {
-      "value": 110,
+      "value": 125,
       "unit": "um",
-      "source": "guess; slightly less than pitch",
-      "tag": "guess"
+      "source": "Sumita MLA catalogue 202611, https://www.sumita-opt.co.jp/download_files/en/product/202611_microlens_array.pdf (read by MLA thread via coordinator note 2026-12-22): lens diameter 125 um (must stay below 127 um pitch)",
+      "tag": "sourced"
+    },
+    "lens_sag_um": {
+      "value": 10,
+      "unit": "um",
+      "source": "Sumita MLA catalogue 202611, https://www.sumita-opt.co.jp/download_files/en/product/202611_microlens_array.pdf (read by MLA thread via coordinator note 2026-12-22)",
+      "tag": "sourced"
+    },
+    "lens_radius_um": {
+      "value": 200.3,
+      "unit": "um",
+      "source": "calculated from sag 10 um and diameter 125 um, plano-convex sphere, R = (a^2 + h^2)/(2h). Not vendor data",
+      "tag": "verify"
+    },
+    "lens_focal_length_1550_um": {
+      "value": 350,
+      "unit": "um",
+      "source": "Sumita MLA catalogue 202611, https://www.sumita-opt.co.jp/download_files/en/product/202611_microlens_array.pdf (read by MLA thread via coordinator note 2026-12-22): focal length 0.35 mm at 1550 nm",
+      "tag": "sourced"
+    },
+    "lens_NA_vendor": {
+      "value": 0.14,
+      "unit": "",
+      "source": "Sumita MLA catalogue 202611, https://www.sumita-opt.co.jp/download_files/en/product/202611_microlens_array.pdf (read by MLA thread via coordinator note 2026-12-22): NA 0.14. Note: 125 um / 350 um implies NA about 0.18, so the catalogue values do not fully agree",
+      "tag": "sourced"
+    },
+    "lens_n_1550_calc": {
+      "value": 1.572,
+      "unit": "",
+      "source": "calculated: n = 1 + R/f with R about 200 um and f = 350 um, plano-convex. Not vendor data; design wavelength 1550 nm",
+      "tag": "verify"
+    },
+    "lens_n_1310": {
+      "value": null,
+      "unit": "",
+      "source": "unknown: glass name and index at 1310 nm not published",
+      "tag": "unknown"
+    },
+    "lens_conic": {
+      "value": null,
+      "unit": "",
+      "source": "unknown: lens is aspherical per catalogue; conic constant not published. Sphere used as approximation",
+      "tag": "unknown"
+    },
+    "lens_coating_1310": {
+      "value": null,
+      "unit": "",
+      "source": "unknown: coating not published",
+      "tag": "unknown"
+    },
+    "lens_roughness_Ra_nm": {
+      "value": 30,
+      "unit": "nm",
+      "source": "Sumita MLA catalogue 202611, https://www.sumita-opt.co.jp/download_files/en/product/202611_microlens_array.pdf (read by MLA thread via coordinator note 2026-12-22): roughness Ra 30 nm (Ra, not Sq)",
+      "tag": "sourced"
     },
     "substrate_thickness_um": {
-      "value": 1200,
+      "value": 760,
       "unit": "um",
-      "source": "Thorlabs 10x10 microlens array substrate, 1.2 mm fused silica (not a 127 um product); coordinator note 2026-12-22, see Articles\\Overall\\MLA\\2026-12-22-MLA_Spec_Search.md",
-      "tag": "verify"
+      "source": "Sumita MLA catalogue 202611, https://www.sumita-opt.co.jp/download_files/en/product/202611_microlens_array.pdf (read by MLA thread via coordinator note 2026-12-22): thickness 0.76 mm",
+      "tag": "sourced"
     },
-    "roughness_Sq_nm": {
+    "substrate_n_1310": {
+      "value": null,
+      "unit": "",
+      "source": "unknown: substrate glass not named in catalogue; fused-silica index not used for this set",
+      "tag": "unknown"
+    },
+    "substrate_roughness_Sq_nm": {
       "value": 2.0,
       "unit": "nm",
-      "source": "Axetris MLA: roughness typically below 2 nm RMS, 5 nm max (coordinator note 2026-12-22); not checked against the vendor PDF",
-      "tag": "verify"
-    },
-    "lens_pitch_unc_um": {
-      "value": 0.25,
-      "unit": "um",
-      "source": "Axetris MLA pitch accuracy typically below 0.25 um (coordinator note 2026-12-22)",
-      "tag": "verify"
+      "source": "guess; substrate roughness not in catalogue, kept from earlier default",
+      "tag": "guess"
     }
   },
   "fau": {

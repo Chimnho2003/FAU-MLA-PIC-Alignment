@@ -103,7 +103,7 @@ class Stage1(unittest.TestCase):
 
     def test_mla_lens_roughness_matches_input(self):
         from fau_pic_sim import analysis
-        sigma = geometry.sigma_from_sq(self.p.value("mla", "roughness_Sq_nm"))
+        sigma = geometry.sigma_from_ra(self.p.value("mla", "lens_roughness_Ra_nm"))
         rng = np.random.default_rng(5)
         pts, nrm, lab = geometry.mla_cloud(self.p, rng, density=0.5, noise=True)
         lens = pts[lab == geometry.LABEL_MLA_LENS]
@@ -111,6 +111,8 @@ class Stage1(unittest.TestCase):
         g = np.clip(np.round(lens[:, 1] / pitch + (N - 1) / 2.0), 0, N - 1).astype(int)
         h = np.concatenate([analysis.roughness_sphere_fit(lens[g == i])[2] for i in range(N)])
         self.assertAlmostEqual(np.sqrt(np.mean(h * h)), sigma, delta=0.05 * sigma)
+        # Ra (mean |h|) of a Gaussian surface is sqrt(2/pi) * Rq
+        self.assertAlmostEqual(np.mean(np.abs(h)), 0.030, delta=0.0015)
 
     def test_fau_normals_flat_areas_exact(self):
         from fau_pic_sim import analysis

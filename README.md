@@ -13,6 +13,8 @@ Status: stage 1 only. Synthetic point clouds of a PIC edge and a FAU fiber block
   - `unknown`: no value found (value null, not used).
 - Refractive indices (1310 nm): Si 3.5020 (Green 2008), SiO2 1.4468 (Malitson 1965), Si3N4 2.0031 (Luke 2015). The Si, SiO2 and Si3N4 values were read from the refractiveindex.info database or computed from its Sellmeier formulas. SMF-28 effective group index 1.4677 is from the Corning datasheet, not a core index. SMF-28 core index is unknown.
 - `src/fau_pic_sim/geometry.py`: PIC edge, FAU fiber block, MLA (1D row of spherical lenses). Ground-truth normals and roughness noise.
+- MLA defaults: Sumita catalogue (202611), 127 um pitch, 125 um lens diameter, 10 um sag, 0.76 mm substrate, Ra 30 nm (lens). Radius (about 200 um) and index (about 1.57 at 1550 nm) are calculated, not vendor data. Design wavelength 1550 nm is kept beside the simulator's 1310 nm. Focal length, NA, conic, coating and 1310 nm index are unknown or inconsistent (NA 0.14 vs 0.18 implied) and are marked as such.
+- Lens roughness is Ra (mean |h|), so Rq = sqrt(pi/2) * Ra. The substrate top under each lens is hidden and not sampled.
 - `src/fau_pic_sim/cli.py`: writes `pic.ply`, `fau.ply`, `mla.ply`, CSV copies and `summary.json`.
 - `src/fau_pic_sim/app.py`: local web app on 127.0.0.1. Edit every parameter, generate, view in 3D, save to `params/user.json`.
 
@@ -31,7 +33,8 @@ Roughness: Gaussian height noise. PIC uses Sq directly. FAU uses Ra, converted w
 - `src/fau_pic_sim/analysis.py`: normals (PCA on k-NN, oriented toward a viewpoint), roughness (global plane, local patch with unbiased RMS, sphere fit for lenses), edges (surface variation or normal jump). Each method is a name you can swap in `AnalysisConfig`.
 - Validation against simulated truth: normal angle error, edge precision/recall (truth = part-label boundary), roughness vs input.
 - The app's "Analyse surface" button shows the results and colours points by label, edge flag or normal error.
-- Roughness is now applied along the true surface normal (fixed 2026-12-22). MLA lens roughness reads 1.99 nm against a 2.0 nm input.
+- Roughness is applied along the true surface normal. With the Sumita MLA (Ra 30 nm), lens Ra reads 29.96 nm against a 30 nm input.
+- Edge threshold: surface variation 0.001 (default). 0.02 misses the 18 deg MLA rim.
 - FAU fiber ends are flat disks (not rings), and fiber boundaries are excluded from the edge score (no height step).
 - Known bias: `local_patch` reads about +9% (k=12), +5% (k=20), +2% (k=40) above input on flat noise, because the sqrt(k/(k-3)) correction does not account for noise-dependent neighbour selection. Use k=40 for a closer estimate.
 

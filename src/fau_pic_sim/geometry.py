@@ -183,7 +183,9 @@ def mla_cloud(p, rng, density, noise=True):
     R = p.value("mla", "lens_radius_um")
     D = p.value("mla", "lens_base_diameter_um")
     margin = p.value("mla", "substrate_thickness_um")
-    sigma = sigma_from_sq(p.value("mla", "roughness_Sq_nm")) if noise else 0.0
+    # lens surface: catalogue gives Ra (arithmetic mean), converted to Rq for a Gaussian surface
+    sigma = sigma_from_ra(p.value("mla", "lens_roughness_Ra_nm")) if noise else 0.0
+    sigma_sub = sigma_from_sq(p.value("mla", "substrate_roughness_Sq_nm")) if noise else 0.0
 
     a = D / 2.0
     if R <= a:
@@ -199,7 +201,14 @@ def mla_cloud(p, rng, density, noise=True):
     # Substrate flat region between lenses, z = 0
     n_sub = _count(margin * 2 * half_y, density)
     x_s, y_s = _sample_rect(rng, n_sub, (-margin, 0.0), (-half_y, half_y))
-    z_s = rng.normal(0.0, sigma, n_sub)
+    # the substrate top under a lens is hidden by the lens: drop samples inside any footprint
+    yc_all = (np.arange(N) - (N - 1) / 2.0) * pitch
+    inside = np.zeros(n_sub, dtype=bool)
+    for yc in yc_all:
+        inside |= x_s * x_s + (y_s - yc) ** 2 < a * a
+    x_s, y_s = x_s[~inside], y_s[~inside]
+    n_sub = len(x_s)
+    z_s = rng.normal(0.0, sigma_sub, n_sub)
     pts.append(np.column_stack([x_s, y_s, z_s]))
     nrm.append(np.tile([0.0, 0.0, 1.0], (n_sub, 1)))
     lab.append(np.full(n_sub, LABEL_MLA_SUBSTRATE))

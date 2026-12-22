@@ -189,7 +189,7 @@ async function analyse() {
     lines.push('  normal err vs truth: median ' + m.normals.median_deg.toFixed(2) + ' deg, p95 ' + m.normals.p95_deg.toFixed(2) + ' deg');
     lines.push('  edges vs label-boundary truth: precision ' + m.edges.precision.toFixed(3) + ', recall ' + m.edges.recall.toFixed(3) + ', F1 ' + m.edges.f1.toFixed(3));
     for (const [lname, r] of Object.entries(d.roughness)) {
-      lines.push('  ' + lname + ': Sq ' + r.Sq_nm.toFixed(2) + ' nm, Sa ' + r.Sa_nm.toFixed(2) + ' nm (' + r.points + ' pts)');
+      lines.push('  ' + lname + ': Rq ' + r.Sq_nm.toFixed(2) + ' nm, Ra ' + r.Sa_nm.toFixed(2) + ' nm (' + r.points + ' pts)');
     }
   }
   document.getElementById('results').textContent = lines.join('\n');

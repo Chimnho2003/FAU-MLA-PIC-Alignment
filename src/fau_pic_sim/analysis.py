@@ -115,7 +115,7 @@ def edges_normal_jump(points, normals, k=12, angle_deg=20.0):
     return cosmin < np.cos(np.radians(angle_deg))
 
 
-def edges_surface_variation(points, k=12, variation=0.02):
+def edges_surface_variation(points, k=12, variation=0.001):
     """Flag a point when the local PCA surface variation is high.
 
     Surface variation = lambda_min / (sum of eigenvalues) of the k-NN covariance
@@ -191,6 +191,7 @@ class AnalysisConfig:
     edge_k: int = 12
     edge_angle_deg: float = 20.0
     edge_tol_um: float = 3.0
+    edge_variation: float = 0.001  # surface-variation threshold (0.02 misses the 18 deg MLA rim)
     edge_ignore_labels: tuple = ()  # labels that make no geometric edge (FAU fiber ends)
     extra: dict = field(default_factory=dict)
 
@@ -205,7 +206,7 @@ def analyse_cloud(points, truth_normals, labels, label_names, cfg=None):
     if cfg.edge_method == "normal_jump":
         edge_pred = edges_normal_jump(points, normals, k=cfg.edge_k, angle_deg=cfg.edge_angle_deg)
     else:
-        edge_pred = EDGE_METHODS[cfg.edge_method](points, k=cfg.edge_k, variation=cfg.extra.get("variation", 0.02))
+        edge_pred = EDGE_METHODS[cfg.edge_method](points, k=cfg.edge_k, variation=cfg.edge_variation)
     ignore = tuple(cfg.edge_ignore_labels)
     edge_truth = truth_edges_label_boundary(points, labels, ignore=ignore)
     scored = ~np.isin(labels, list(ignore))  # ignored labels are left out of the edge score
