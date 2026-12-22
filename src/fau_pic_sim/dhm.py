@@ -495,3 +495,62 @@ def mla_lens_centres(path, x_col_um=None):
     pitch = float(np.median(np.diff(centres))) if len(centres) > 1 else float("nan")
     return {"x_col_um": float(x[col]), "lens_found": int(len(centres)), "centres_um": centres,
             "pitch_um": pitch}
+
+
+def mla_outline_pose(path, thr=0.3, ref_x_nom_um=480.0):
+    """Fit the MLA plate outline as a rectangle from one top view and report its pose at a
+    stated reference point: the nominal plate centre at mid-thickness, x = ref_x_nom_um
+    (about half-way between the lens front face and the back face).
+    Model of the simulated pose: X = c*X' - s*Y' + dx, Y = s*X' + c*Y' + dy,
+    with s = -sin(theta_in), so the reference point moves in y by -ref * sin(theta_in) + dy.
+    Returns the measured displacement of the reference point, the in-plane rotation and the
+    back edge and end lines. Not resolved by one top view: z, tilt about x, tilt about y."""
+    from scipy.io import loadmat
+    m = loadmat(path)
+    x = m["x_um"].squeeze(); y = m["y_um"].squeeze()
+    cplx = m["amplitude"] * np.exp(1j * m["phase_wrapped"])
+    dX = np.zeros(cplx.shape); dX[:, 1:] = np.abs(np.diff(cplx, axis=1))
+    dY = np.zeros(cplx.shape); dY[1:, :] = np.abs(np.diff(cplx, axis=0))
+    E = (dX > thr) | (dY > thr)            # rows = y, columns = x
+    pp = _load_default_params()
+    back0 = pp.value("mla", "gap_to_pic_um") + pp.value("mla", "substrate_thickness_um")
+    half = pp.value("mla", "lens_count") * pp.value("mla", "lens_pitch_um") / 2.0
+
+    def robust_line(u, v):
+        k, a = np.polyfit(u, v, 1)
+        keep = np.abs(v - (a + k * u)) < 3.0
+        k, a = np.polyfit(u[keep], v[keep], 1)
+        return k, a, int(keep.sum())
+
+    # back edge: X = a_b + k_b * Y
+    win = np.where((x > back0 - 70) & (x < back0 + 70))[0]
+    yb, xb = [], []
+    for r in range(0, len(y), 2):
+        hit = win[E[r, win]]
+        if hit.size:
+            yb.append(y[r]); xb.append(x[hit].max())
+    kb, ab, nb = robust_line(np.array(yb), np.array(xb))
+    # plate ends: Y = e + m * X, one line per side, from the strongest edge row per column
+    cols = np.where((x > 200) & (x < back0 - 90))[0][::4]
+    ends = []
+    for sgn in (-1, 1):
+        rows = np.where(np.abs(y - sgn * half) < 70)[0]
+        xs, ys = [], []
+        for c in cols:
+            seg = E[rows, c]
+            if seg.any():
+                xs.append(x[c]); ys.append(y[rows[np.argmax(seg)]])
+        me, ae, ne = robust_line(np.array(xs), np.array(ys))
+        ends.append((ae, me, ne))
+    (a_u, m_u, n_u), (a_l, m_l, n_l) = ends
+    theta_b = np.rad2deg(np.arctan(kb))
+    theta_e = -np.rad2deg(np.arctan(0.5 * (m_u + m_l)))
+    rot = 0.5 * (theta_b + theta_e)
+    y_ref = 0.5 * ((a_u + m_u * ref_x_nom_um) + (a_l + m_l * ref_x_nom_um))
+    x_ref = (ab + kb * y_ref) - back0
+    return {"dx_ref_um": float(x_ref), "dy_ref_um": float(y_ref), "rot_deg": float(rot),
+            "rot_from_back_edge_deg": float(theta_b), "rot_from_ends_deg": float(theta_e),
+            "ref_x_nom_um": ref_x_nom_um, "back_edge_points": nb,
+            "end_points": [n_l, n_u],
+            "end_slopes": [float(m_l), float(m_u)],
+            "not_resolved_by_one_top_view": ["z", "tilt about x", "tilt about y"]}
