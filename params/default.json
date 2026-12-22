@@ -98,6 +98,42 @@
       "unit": "um",
       "source": "guess; ledge after dicing not received",
       "tag": "guess"
+    },
+    "chip_length_um": {
+      "value": 2000,
+      "unit": "um",
+      "source": "guess; chip length along the optical axis, PDK not received",
+      "tag": "guess"
+    },
+    "waveguide_width_um": {
+      "value": 0.5,
+      "unit": "um",
+      "source": "guess; typical 500 nm SOI strip waveguide, not from PDK",
+      "tag": "guess"
+    },
+    "waveguide_height_um": {
+      "value": 0.22,
+      "unit": "um",
+      "source": "guess; typical 220 nm SOI core, not from PDK",
+      "tag": "guess"
+    },
+    "waveguide_facet_width_um": {
+      "value": 3.0,
+      "unit": "um",
+      "source": "guess; spot-size converter width at the facet, not from PDK",
+      "tag": "guess"
+    },
+    "waveguide_taper_length_um": {
+      "value": 200,
+      "unit": "um",
+      "source": "guess; taper from facet width to channel width, not from PDK",
+      "tag": "guess"
+    },
+    "lower_cladding_um": {
+      "value": 2.0,
+      "unit": "um",
+      "source": "guess; buried oxide (BOX) thickness, PDK not received",
+      "tag": "guess"
     }
   },
   "mla": {
@@ -202,6 +238,18 @@
       "unit": "nm",
       "source": "guess; substrate roughness not in catalogue, kept from earlier default",
       "tag": "guess"
+    },
+    "gap_to_pic_um": {
+      "value": 100,
+      "unit": "um",
+      "source": "guess; MLA lens apex to PIC facet, assembly gap not received",
+      "tag": "guess"
+    },
+    "plate_height_um": {
+      "value": 140,
+      "unit": "um",
+      "source": "guess; plate strip height around the lens row, not from catalogue",
+      "tag": "guess"
     }
   },
   "fau": {
@@ -246,6 +294,12 @@
       "unit": "nm",
       "source": "CPO vault, handoff report v6 slide 5 (FAU Ra 1.9-5.2 nm); midpoint chosen by me",
       "tag": "guess"
+    },
+    "gap_to_mla_um": {
+      "value": 100,
+      "unit": "um",
+      "source": "guess; MLA back face to FAU end face, assembly gap not received",
+      "tag": "guess"
     }
   },
   "sampling": {
@@ -260,6 +314,64 @@
       "unit": "",
       "source": "software setting",
       "tag": "guess"
+    }
+  },
+  "display": {
+    "layer_gap_um": {
+      "value": 2.0,
+      "unit": "um",
+      "source": "CD message 2026-12-22: 2.5D layers assumed 2 um apart",
+      "tag": "sourced"
+    },
+    "min_visible_px": {
+      "value": 3,
+      "unit": "px",
+      "source": "display setting: thin layers and channels are drawn at least this thick on screen (not to scale)",
+      "tag": "guess"
+    }
+  },
+  "optics": {
+    "objective_NA": {
+      "value": 0.14,
+      "unit": "",
+      "source": "guess; lab objective NA not received. Candidates in SWIR DHM handoff report v5 Sec. 5: 0.14 (Mitutoyo E14020), 0.080 (PSI 0.64x design), 0.041 (Edmund 26-629)",
+      "tag": "guess"
+    },
+    "imaging_medium_n": {
+      "value": 1.0,
+      "unit": "",
+      "source": "air above the PIC top surface (standard)",
+      "tag": "verify"
+    },
+    "focus_step_um": {
+      "value": 2.0,
+      "unit": "um",
+      "source": "CD message 2026-12-22: layer gap assumed 2 um (use as focus step when the step mode is selected)",
+      "tag": "sourced"
+    },
+    "magnification": {
+      "value": null,
+      "unit": "",
+      "source": "unknown: lab DHM magnification not received",
+      "tag": "unknown"
+    },
+    "pixel_pitch_um": {
+      "value": null,
+      "unit": "um",
+      "source": "unknown: lab camera pixel pitch not received (Sony SenSWIR named in shared memory, pitch not given)",
+      "tag": "unknown"
+    },
+    "depth_of_field_formula": {
+      "value": "2 lambda / NA^2 (air)",
+      "unit": "um when lambda in um",
+      "source": "SWIR DHM handoff report v5, Sec. 5.2 (focal range 2 lambda/NA^2). Medium index not applied; apparent depth in glass or Si = real depth / n (paraxial), not modelled yet",
+      "tag": "verify"
+    },
+    "layer_mode": {
+      "value": "dof_gap",
+      "unit": "",
+      "source": "CD 2026-12-22: layer = DOF thickness; spacing = DOF + 2 um gap. Alternative 'step' = 2 um focus step (layers overlap when DOF > step). Both kept as settings",
+      "tag": "sourced"
     }
   }
 }
