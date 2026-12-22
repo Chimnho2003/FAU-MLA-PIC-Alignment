@@ -46,6 +46,13 @@ def sigma_from_sq(sq_nm):
     return sq_nm / 1000.0
 
 
+def _displace(points, normals, rng, sigma):
+    """Roughness as height error along the true surface normal (Gaussian, sigma um)."""
+    if sigma == 0.0:
+        return points
+    return points + normals * rng.normal(0.0, sigma, len(points))[:, None]
+
+
 def _sample_rect(rng, n, u_range, v_range):
     u = rng.uniform(u_range[0], u_range[1], n)
     v = rng.uniform(v_range[0], v_range[1], n)
@@ -86,10 +93,10 @@ def pic_cloud(p, rng, density, noise=True):
     # Facet x = z*tan(a), z in [-t, 0]; ideal normal (1, 0, -tan a) normalised
     n_facet = _count(t * 2 * half_y, density)
     z_f, y_f = _sample_rect(rng, n_facet, (-t, 0.0), (-half_y, half_y))
-    x_f = z_f * math.tan(a) + rng.normal(0.0, sigma, n_facet)
-    pts.append(np.column_stack([x_f, y_f, z_f]))
+    x_f = z_f * math.tan(a)
     ideal = np.array([1.0, 0.0, -math.tan(a)])
     ideal /= np.linalg.norm(ideal)
+    pts.append(_displace(np.column_stack([x_f, y_f, z_f]), np.tile(ideal, (n_facet, 1)), rng, sigma))
     nrm.append(np.tile(ideal, (n_facet, 1)))
     lab.append(np.full(n_facet, LABEL_PIC_FACET))
 
@@ -129,32 +136,36 @@ def fau_cloud(p, rng, density, noise=True):
     z_top = lid
     n_face = _count((2 * half_y) * (z_top + half_z), density)
     z_f, y_f = _sample_rect(rng, n_face, (-half_z, z_top), (-half_y, half_y))
-    x_f = z_f * math.tan(theta) + rng.normal(0.0, sigma, n_face)
-    pts.append(np.column_stack([x_f, y_f, z_f]))
+    x_f = z_f * math.tan(theta)
     ideal = np.array([1.0, 0.0, -math.tan(theta)])
     ideal /= np.linalg.norm(ideal)
+    pts.append(_displace(np.column_stack([x_f, y_f, z_f]), np.tile(ideal, (n_face, 1)), rng, sigma))
     nrm.append(np.tile(ideal, (n_face, 1)))
     lab.append(np.full(n_face, LABEL_FAU_FACE))
 
     # Lid top at z = lid
     n_lid = _count(depth * 2 * half_y, density)
     x_l, y_l = _sample_rect(rng, n_lid, (-depth, 0.0), (-half_y, half_y))
-    z_l = np.full(n_lid, z_top) + rng.normal(0.0, sigma, n_lid)
-    pts.append(np.column_stack([x_l, y_l, z_l]))
+    z_l = np.full(n_lid, z_top)
+    up = np.tile([0.0, 0.0, 1.0], (n_lid, 1))
+    pts.append(_displace(np.column_stack([x_l, y_l, z_l]), up, rng, sigma))
     nrm.append(np.tile([0.0, 0.0, 1.0], (n_lid, 1)))
     lab.append(np.full(n_lid, LABEL_FAU_LID))
 
-    # Fiber end rings on the face
-    ring_n = 64
-    ang = np.linspace(0, 2 * math.pi, ring_n, endpoint=False)
+    # Fiber end faces: flat disks of cladding diameter, coplanar with the end face.
+    # Sampled as disks (not rings) so the local normal is well-defined.
+    rad = clad / 2.0
     for i in range(N):
         yc = (i - (N - 1) / 2.0) * pitch
-        zr = (clad / 2.0) * np.cos(ang)
-        yr = yc + (clad / 2.0) * np.sin(ang)
-        xr = zr * math.tan(theta)
-        pts.append(np.column_stack([xr, yr, zr]))
-        nrm.append(np.tile(ideal, (ring_n, 1)))
-        lab.append(np.full(ring_n, LABEL_FAU_FIBER))
+        n_fib = _count(math.pi * rad * rad, density)
+        r = rad * np.sqrt(rng.uniform(0.0, 1.0, n_fib))
+        th = rng.uniform(0.0, 2 * math.pi, n_fib)
+        yd = yc + r * np.sin(th)
+        zd = r * np.cos(th)
+        xd = zd * math.tan(theta)
+        pts.append(_displace(np.column_stack([xd, yd, zd]), np.tile(ideal, (n_fib, 1)), rng, sigma))
+        nrm.append(np.tile(ideal, (n_fib, 1)))
+        lab.append(np.full(n_fib, LABEL_FAU_FIBER))
 
     return _stack(pts, nrm, lab)
 
@@ -201,9 +212,9 @@ def mla_cloud(p, rng, density, noise=True):
         th = rng.uniform(0.0, 2 * math.pi, n_lens)
         x_l = r * np.cos(th)
         y_l = yc + r * np.sin(th)
-        z_l = zc + np.sqrt(R * R - r * r) + rng.normal(0.0, sigma, n_lens)
-        pts.append(np.column_stack([x_l, y_l, z_l]))
+        z_l = zc + np.sqrt(R * R - r * r)
         n_vec = np.column_stack([x_l, y_l - yc, z_l - zc]) / R
+        pts.append(_displace(np.column_stack([x_l, y_l, z_l]), n_vec, rng, sigma))
         nrm.append(n_vec)
         lab.append(np.full(n_lens, LABEL_MLA_LENS))
 

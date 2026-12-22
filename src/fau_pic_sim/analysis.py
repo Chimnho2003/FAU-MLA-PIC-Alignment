@@ -134,11 +134,17 @@ def edges_surface_variation(points, k=12, variation=0.02):
 EDGE_METHODS = {"normal_jump": edges_normal_jump, "surface_variation": edges_surface_variation}
 
 
-def truth_edges_label_boundary(points, labels, k=8):
-    """Truth edge = a point with a different-label neighbour among its k nearest."""
+def truth_edges_label_boundary(points, labels, k=8, ignore=()):
+    """Truth edge = a point with a different-label neighbour among its k nearest.
+
+    Labels in `ignore` do not create edges (e.g. fiber end faces: a material
+    boundary with no height step, so no geometric edge).
+    """
     tree = cKDTree(points)
     _, idx = tree.query(points, k=k)
     other = labels[idx] != labels[:, None]
+    ign = np.isin(labels, list(ignore))
+    other = other & ~ign[idx] & ~ign[:, None]
     return np.any(other[:, 1:], axis=1)
 
 
@@ -185,6 +191,7 @@ class AnalysisConfig:
     edge_k: int = 12
     edge_angle_deg: float = 20.0
     edge_tol_um: float = 3.0
+    edge_ignore_labels: tuple = ()  # labels that make no geometric edge (FAU fiber ends)
     extra: dict = field(default_factory=dict)
 
 
@@ -199,7 +206,9 @@ def analyse_cloud(points, truth_normals, labels, label_names, cfg=None):
         edge_pred = edges_normal_jump(points, normals, k=cfg.edge_k, angle_deg=cfg.edge_angle_deg)
     else:
         edge_pred = EDGE_METHODS[cfg.edge_method](points, k=cfg.edge_k, variation=cfg.extra.get("variation", 0.02))
-    edge_truth = truth_edges_label_boundary(points, labels)
+    ignore = tuple(cfg.edge_ignore_labels)
+    edge_truth = truth_edges_label_boundary(points, labels, ignore=ignore)
+    scored = ~np.isin(labels, list(ignore))  # ignored labels are left out of the edge score
     rough_fn = ROUGHNESS_METHODS[cfg.roughness_method]
 
     rough = {}
@@ -235,9 +244,9 @@ def analyse_cloud(points, truth_normals, labels, label_names, cfg=None):
         "roughness": rough,
         "metrics": {
             "normals": validate_normals(normals, truth_normals),
-            "edges": validate_edges(edge_pred, edge_truth, points, tol_um=cfg.edge_tol_um),
-            "edge_truth_points": int(edge_truth.sum()),
-            "edge_pred_points": int(edge_pred.sum()),
+            "edges": validate_edges(edge_pred[scored], edge_truth[scored], points[scored], tol_um=cfg.edge_tol_um),
+            "edge_truth_points": int(edge_truth[scored].sum()),
+            "edge_pred_points": int(edge_pred[scored].sum()),
         },
         "methods": {
             "normals": cfg.normal_method,

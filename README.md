@@ -31,7 +31,9 @@ Roughness: Gaussian height noise. PIC uses Sq directly. FAU uses Ra, converted w
 - `src/fau_pic_sim/analysis.py`: normals (PCA on k-NN, oriented toward a viewpoint), roughness (global plane, local patch with unbiased RMS, sphere fit for lenses), edges (surface variation or normal jump). Each method is a name you can swap in `AnalysisConfig`.
 - Validation against simulated truth: normal angle error, edge precision/recall (truth = part-label boundary), roughness vs input.
 - The app's "Analyse surface" button shows the results and colours points by label, edge flag or normal error.
-- Known limits: simulator adds roughness along z, not along the normal, so curved lens roughness reads low. FAU fiber rings are noise-free and count as truth edges with no geometric edge, which caps FAU edge recall.
+- Roughness is now applied along the true surface normal (fixed 2026-12-22). MLA lens roughness reads 1.99 nm against a 2.0 nm input.
+- FAU fiber ends are flat disks (not rings), and fiber boundaries are excluded from the edge score (no height step).
+- Known bias: `local_patch` reads about +9% (k=12), +5% (k=20), +2% (k=40) above input on flat noise, because the sqrt(k/(k-3)) correction does not account for noise-dependent neighbour selection. Use k=40 for a closer estimate.
 
 ## Not yet
 

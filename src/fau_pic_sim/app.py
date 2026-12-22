@@ -71,6 +71,8 @@ def analyse(data, noise, max_points):
         cfg = analysis.AnalysisConfig(extra=dict(group))
         if name == "mla":
             cfg.label_methods = {"mla_lens": "sphere_fit"}
+        if name == "fau":
+            cfg.edge_ignore_labels = (geometry.LABEL_FAU_FIBER,)  # fiber ends: no geometric edge
         res = analysis.analyse_cloud(pts, nrm, lab, geometry.LABEL_NAMES, cfg)
         report[name] = {
             "metrics": res["metrics"],

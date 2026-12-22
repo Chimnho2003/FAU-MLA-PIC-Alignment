@@ -101,6 +101,26 @@ class Stage1(unittest.TestCase):
         m = analysis.validate_edges(edge, truth, pts, tol_um=3.0)
         self.assertGreater(m["recall"], 0.8)
 
+    def test_mla_lens_roughness_matches_input(self):
+        from fau_pic_sim import analysis
+        sigma = geometry.sigma_from_sq(self.p.value("mla", "roughness_Sq_nm"))
+        rng = np.random.default_rng(5)
+        pts, nrm, lab = geometry.mla_cloud(self.p, rng, density=0.5, noise=True)
+        lens = pts[lab == geometry.LABEL_MLA_LENS]
+        pitch, N = self.p.value("mla", "lens_pitch_um"), self.p.value("mla", "lens_count")
+        g = np.clip(np.round(lens[:, 1] / pitch + (N - 1) / 2.0), 0, N - 1).astype(int)
+        h = np.concatenate([analysis.roughness_sphere_fit(lens[g == i])[2] for i in range(N)])
+        self.assertAlmostEqual(np.sqrt(np.mean(h * h)), sigma, delta=0.05 * sigma)
+
+    def test_fau_normals_flat_areas_exact(self):
+        from fau_pic_sim import analysis
+        pts, nrm, lab = geometry.fau_cloud(self.p, self.rng, density=0.05, noise=False)
+        est = analysis.normals_pca_knn(pts, k=20)
+        truth_b = analysis.truth_edges_label_boundary(pts, lab, ignore=(geometry.LABEL_FAU_FIBER,))
+        flat = ~truth_b
+        err = np.degrees(np.arccos(np.clip(np.abs(np.einsum("ni,ni->n", est, nrm)), 0, 1)))
+        self.assertLess(np.percentile(err[flat], 95), 0.5)
+
     def test_app_analyse_returns_parts(self):
         from fau_pic_sim.app import analyse
         from fau_pic_sim.params import Params as P
