@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FAU/MLA/PIC synthetic point clouds</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; display: flex; height: 100vh; color: #222; }
+  #side { width: 380px; overflow-y: auto; padding: 10px 12px; border-right: 1px solid #ccc; background: #fafafa; }
+  #main { flex: 1; display: flex; flex-direction: column; }
+  #bar { padding: 8px 12px; border-bottom: 1px solid #ccc; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #view { flex: 1; position: relative; background: #111; }
+  canvas { width: 100%; height: 100%; display: block; }
+  h3 { margin: 14px 0 4px; font-size: 14px; border-bottom: 1px solid #ddd; }
+  .row { display: grid; grid-template-columns: 1fr 90px 60px; gap: 4px; align-items: center; margin: 3px 0; font-size: 12px; }
+  .row small { color: #666; grid-column: 1 / -1; font-size: 10px; margin-top: -2px; }
+  input[type=number] { width: 100%; box-sizing: border-box; }
+  .tag { font-size: 10px; padding: 1px 4px; border-radius: 3px; color: #fff; text-align: center; }
+  .sourced { background: #2e7d32; } .verify { background: #ef6c00; } .guess { background: #c62828; } .unknown { background: #6d6d6d; }
+  #status { font-size: 12px; color: #444; padding: 0 12px; }
+  #legend { font-size: 12px; color: #ddd; position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,0.5); padding: 6px; border-radius: 4px; }
+  #legend label { display: block; }
+  pre { font-size: 11px; background: #eee; padding: 6px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="side">
+  <h2 style="margin:4px 0 8px;font-size:16px">Parameters</h2>
+  <p style="font-size:11px;color:#555;margin:0 0 6px">Tag: <span class="tag sourced">sourced</span> cited source &nbsp;<span class="tag verify">verify</span> cited value, not re-checked &nbsp;<span class="tag guess">guess</span> my assumption &nbsp;<span class="tag unknown">unknown</span> no value</p>
+  <div id="form"></div>
+</div>
+<div id="main">
+  <div id="bar">
+    <button id="gen">Generate and view</button>
+    <label><input type="checkbox" id="noise" checked> roughness noise</label>
+    <button id="save">Save to params/user.json</button>
+    <button id="reset">Reset to default</button>
+    <span id="status"></span>
+  </div>
+  <div id="view">
+    <canvas id="cv"></canvas>
+    <div id="legend">
+      <label><input type="checkbox" class="part" value="pic" checked> PIC</label>
+      <label><input type="checkbox" class="part" value="fau" checked> FAU</label>
+      <label><input type="checkbox" class="part" value="mla" checked> MLA</label>
+      <div style="margin-top:4px">Drag to rotate. Wheel to zoom. Units: um.</div>
+    </div>
+  </div>
+</div>
+<script>
+let params = null;
+let cloud = null;
+let view = { rx: -0.6, ry: 0.5, zoom: 1.0 };
+const colors = { pic: [120, 200, 255], fau: [255, 180, 90], mla: [140, 255, 140] };
+const labelShade = { 0: 1.0, 1: 0.8, 2: 1.0, 3: 0.9, 4: 0.7, 5: 1.0, 6: 0.9, 7: 0.7 };
+
+function isLeaf(o) { return o && typeof o === 'object' && 'value' in o && 'tag' in o; }
+
+function buildForm(node, path, container) {
+  for (const k of Object.keys(node)) {
+    if (k.startsWith('_')) continue;
+    const v = node[k];
+    if (isLeaf(v)) {
+      const row = document.createElement('div'); row.className = 'row';
+      const lab = document.createElement('span'); lab.textContent = k + (v.unit ? ' (' + v.unit + ')' : '');
+      const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any';
+      inp.value = v.value === null ? '' : v.value;
+      inp.addEventListener('input', () => { v.value = inp.value === '' ? null : Number(inp.value); });
+      const tag = document.createElement('span'); tag.className = 'tag ' + v.tag; tag.textContent = v.tag;
+      const src = document.createElement('small'); src.textContent = v.source;
+      row.append(lab, inp, tag, src);
+      container.appendChild(row);
+    } else if (typeof v === 'object') {
+      const h = document.createElement('h3'); h.textContent = path.concat(k).join(' / ');
+      container.appendChild(h);
+      buildForm(v, path.concat(k), container);
+    }
+  }
+}
+
+function renderForm() {
+  const f = document.getElementById('form'); f.innerHTML = '';
+  buildForm(params, [], f);
+}
+
+async function loadParams() {
+  const r = await fetch('/api/params'); params = await r.json(); renderForm();
+  document.getElementById('status').textContent = 'Loaded ' + (params._source || 'defaults');
+}
+
+async function generate() {
+  const st = document.getElementById('status'); st.textContent = 'Generating...';
+  const body = { params, noise: document.getElementById('noise').checked, max_points: 12000 };
+  const r = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (j.error) { st.textContent = 'Error: ' + j.error; return; }
+  cloud = j.parts;
+  st.textContent = 'Points generated: ' +Object.entries(j.counts).map(([k, v]) => k + ' ' + v).join(', ') + ' | unverified inputs: ' + j.unverified;
+  draw();
+}
+
+function project(x, y, z, cx, cy, s) {
+  const cosy = Math.cos(view.ry), siny = Math.sin(view.ry), cosx = Math.cos(view.rx), sinx = Math.sin(view.rx);
+  // rotate about z (ry) then about x (rx); orthographic
+  let x1 = x * cosy - y * siny, y1 = x * siny + y * cosy, z1 = z;
+  let y2 = y1 * cosx - z1 * sinx, z2 = y1 * sinx + z1 * cosx;
+  return [cx + x1 * s, cy - z2 * s, y2]; // screen x, screen y, depth
+}
+
+function draw() {
+  const cv = document.getElementById('cv');
+  cv.width = cv.clientWidth * devicePixelRatio; cv.height = cv.clientHeight * devicePixelRatio;
+  const ctx = cv.getContext('2d'); ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  const W = cv.clientWidth, H = cv.clientHeight;
+  ctx.fillStyle = '#111'; ctx.fillRect(0, 0, W, H);
+  if (!cloud) return;
+  const shown = [...document.querySelectorAll('.part')].filter(c => c.checked).map(c => c.value);
+  // scale from all shown points
+  let maxR = 1;
+  for (const p of shown) if (cloud[p]) for (let i = 0; i < cloud[p].x.length; i++) maxR = Math.max(maxR, Math.hypot(cloud[p].x[i], cloud[p].y[i], cloud[p].z[i]));
+  const s = Math.min(W, H) * 0.42 / maxR * view.zoom;
+  const cx = W / 2, cy = H / 2;
+  // axes
+  ctx.strokeStyle = '#555'; ctx.fillStyle = '#aaa'; ctx.font = '12px sans-serif';
+  const axes = [[maxR * 0.5, 0, 0, 'x'], [0, maxR * 0.5, 0, 'y'], [0, 0, maxR * 0.5, 'z']];
+  for (const [ax, ay, az, name] of axes) {
+    const a = project(0, 0, 0, cx, cy, s), b = project(ax, ay, az, cx, cy, s);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    ctx.fillText(name, b[0] + 4, b[1]);
+  }
+  for (const p of shown) {
+    const c = cloud[p]; if (!c) continue;
+    const pts = [];
+    for (let i = 0; i < c.x.length; i++) {
+      const q = project(c.x[i], c.y[i], c.z[i], cx, cy, s);
+      pts.push([q[0], q[1], q[2], c.label[i]]);
+    }
+    pts.sort((a, b) => a[2] - b[2]); // draw far to near
+    for (const [px, py, depth, lab] of pts) {
+      const sh = labelShade[lab] ?? 1.0; const col = colors[p];
+      ctx.fillStyle = `rgb(${col[0] * sh | 0},${col[1] * sh | 0},${col[2] * sh | 0})`;
+      ctx.fillRect(px, py, 1.6, 1.6);
+    }
+  }
+}
+
+let drag = null;
+const cvEl = document.getElementById('cv');
+cvEl.addEventListener('mousedown', e => { drag = [e.clientX, e.clientY]; });
+window.addEventListener('mouseup', () => { drag = null; });
+window.addEventListener('mousemove', e => {
+  if (!drag) return;
+  view.ry += (e.clientX - drag[0]) * 0.01; view.rx += (e.clientY - drag[1]) * 0.01;
+  drag = [e.clientX, e.clientY]; draw();
+});
+cvEl.addEventListener('wheel', e => { e.preventDefault(); view.zoom *= e.deltaY < 0 ? 1.1 : 0.9; draw(); }, { passive: false });
+document.querySelectorAll('.part').forEach(c => c.addEventListener('change', draw));
+window.addEventListener('resize', draw);
+
+document.getElementById('gen').addEventListener('click', generate);
+document.getElementById('save').addEventListener('click', async () => {
+  const r = await fetch('/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) });
+  const j = await r.json();
+  document.getElementById('status').textContent = j.error ? 'Save failed: ' + j.error : 'Saved to ' + j.path;
+});
+document.getElementById('reset').addEventListener('click', async () => {
+  await fetch('/api/reset', { method: 'POST' }); await loadParams();
+});
+
+loadParams();
+</script>
+</body>
+</html>

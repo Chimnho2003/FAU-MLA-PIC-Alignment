@@ -21,6 +21,8 @@ LABEL_PIC_CHANNEL = 2
 LABEL_FAU_FACE = 3
 LABEL_FAU_LID = 4
 LABEL_FAU_FIBER = 5
+LABEL_MLA_LENS = 6
+LABEL_MLA_SUBSTRATE = 7
 
 LABEL_NAMES = {
     LABEL_PIC_TOP: "pic_top",
@@ -29,6 +31,8 @@ LABEL_NAMES = {
     LABEL_FAU_FACE: "fau_face",
     LABEL_FAU_LID: "fau_lid",
     LABEL_FAU_FIBER: "fau_fiber",
+    LABEL_MLA_LENS: "mla_lens",
+    LABEL_MLA_SUBSTRATE: "mla_substrate",
 }
 
 
@@ -151,6 +155,57 @@ def fau_cloud(p, rng, density, noise=True):
         pts.append(np.column_stack([xr, yr, zr]))
         nrm.append(np.tile(ideal, (ring_n, 1)))
         lab.append(np.full(ring_n, LABEL_FAU_FIBER))
+
+    return _stack(pts, nrm, lab)
+
+
+def mla_cloud(p, rng, density, noise=True):
+    """MLA: 1D row of spherical lenses on a flat substrate (assumption, CD not defined yet).
+
+    Substrate top at z = 0 (flat, x in [-substrate margin, 0]); each lens is a
+    spherical cap centred on the axis x = 0 at y_i, base diameter D, radius R.
+    Cap surface: z = zc + sqrt(R^2 - r^2), zc = h - R, sag h = R - sqrt(R^2 - (D/2)^2).
+    Ideal normal = (x, y, z - zc) / R (outward).
+    """
+    N = p.value("mla", "lens_count")
+    pitch = p.value("mla", "lens_pitch_um")
+    R = p.value("mla", "lens_radius_um")
+    D = p.value("mla", "lens_base_diameter_um")
+    margin = p.value("mla", "substrate_thickness_um")
+    sigma = sigma_from_sq(p.value("mla", "roughness_Sq_nm")) if noise else 0.0
+
+    a = D / 2.0
+    if R <= a:
+        raise ValueError("lens_radius_um must exceed half the base diameter")
+    h = R - math.sqrt(R * R - a * a)  # sag
+    zc = h - R
+
+    Y = (N - 1) * pitch
+    half_y = Y / 2.0 + pitch / 2.0
+
+    pts, nrm, lab = [], [], []
+
+    # Substrate flat region between lenses, z = 0
+    n_sub = _count(margin * 2 * half_y, density)
+    x_s, y_s = _sample_rect(rng, n_sub, (-margin, 0.0), (-half_y, half_y))
+    z_s = rng.normal(0.0, sigma, n_sub)
+    pts.append(np.column_stack([x_s, y_s, z_s]))
+    nrm.append(np.tile([0.0, 0.0, 1.0], (n_sub, 1)))
+    lab.append(np.full(n_sub, LABEL_MLA_SUBSTRATE))
+
+    # Lens caps: uniform in disk of radius a (area-uniform via sqrt)
+    for i in range(N):
+        yc = (i - (N - 1) / 2.0) * pitch
+        n_lens = _count(math.pi * a * a, density)
+        r = a * np.sqrt(rng.uniform(0.0, 1.0, n_lens))
+        th = rng.uniform(0.0, 2 * math.pi, n_lens)
+        x_l = r * np.cos(th)
+        y_l = yc + r * np.sin(th)
+        z_l = zc + np.sqrt(R * R - r * r) + rng.normal(0.0, sigma, n_lens)
+        pts.append(np.column_stack([x_l, y_l, z_l]))
+        n_vec = np.column_stack([x_l, y_l - yc, z_l - zc]) / R
+        nrm.append(n_vec)
+        lab.append(np.full(n_lens, LABEL_MLA_LENS))
 
     return _stack(pts, nrm, lab)
 

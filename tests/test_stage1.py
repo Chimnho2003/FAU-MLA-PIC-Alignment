@@ -48,6 +48,27 @@ class Stage1(unittest.TestCase):
         self.assertEqual(len(ch), 16)
         self.assertAlmostEqual(np.diff(ch[:, 1]).mean(), 127.0, places=6)
 
+    def test_mla_lens_sag_and_normals(self):
+        p = self.p
+        pts, nrm, lab = geometry.mla_cloud(p, self.rng, density=0.02, noise=False)
+        lens = pts[lab == geometry.LABEL_MLA_LENS]
+        R = p.value("mla", "lens_radius_um")
+        a = p.value("mla", "lens_base_diameter_um") / 2.0
+        sag = R - math.sqrt(R * R - a * a)
+        # Random samples never hit the apex exactly; top sample must sit just under the sag
+        self.assertLessEqual(lens[:, 2].max(), sag + 1e-9)
+        self.assertGreater(lens[:, 2].max(), sag - 0.5)
+        self.assertTrue(np.allclose(np.linalg.norm(nrm[lab == geometry.LABEL_MLA_LENS], axis=1), 1.0))
+        self.assertEqual(len(np.unique(np.round(lens[:, 1]))) > 16, True)
+
+    def test_app_generate_returns_three_parts(self):
+        from fau_pic_sim.app import generate
+        from fau_pic_sim.params import Params as P
+        out, counts, n_unver = generate(P.load().to_dict(), noise=False, max_points=500)
+        self.assertEqual(set(out), {"pic", "fau", "mla"})
+        self.assertTrue(all(len(out[k]["x"]) <= 500 for k in out))
+        self.assertGreater(n_unver, 0)
+
     def test_unverified_list_not_empty(self):
         # Guessed/verify entries must be listed so the user sees what to check
         self.assertTrue(len(self.p.unverified()) > 0)

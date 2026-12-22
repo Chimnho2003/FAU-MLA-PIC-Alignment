@@ -31,17 +31,19 @@ def main(argv=None):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    pic = geometry.pic_cloud(p, rng, density, noise=noise)
-    fau = geometry.fau_cloud(p, rng, density, noise=noise)
+    parts = {
+        "pic": geometry.pic_cloud(p, rng, density, noise=noise),
+        "fau": geometry.fau_cloud(p, rng, density, noise=noise),
+        "mla": geometry.mla_cloud(p, rng, density, noise=noise),
+    }
 
-    for name, (pts, nrm, lab) in (("pic", pic), ("fau", fau)):
+    for name, (pts, nrm, lab) in parts.items():
         write_ply(out / f"{name}.ply", pts, nrm, lab)
         write_csv(out / f"{name}.csv", pts, nrm, lab)
 
     summary = {
         "noise": noise,
-        "pic_points": int(len(pic[0])),
-        "fau_points": int(len(fau[0])),
+        "points": {name: int(len(c[0])) for name, c in parts.items()},
         "unverified_inputs": [
             {"key": k, "value": v, "tag": t, "source": s} for k, v, t, s in p.unverified()
         ],
@@ -49,7 +51,7 @@ def main(argv=None):
     with open(out / "summary.json", "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
 
-    print(f"PIC points: {summary['pic_points']}  FAU points: {summary['fau_points']}")
+    print("Points: " + "  ".join(f"{k}={v}" for k, v in summary["points"].items()))
     print(f"Output: {out.resolve()}")
     print(f"Unverified inputs: {len(summary['unverified_inputs'])} (see summary.json)")
 

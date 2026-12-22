@@ -4,19 +4,23 @@ Software to simulate FAU/MLA-to-PIC alignment in 6 DOF with SWIR DHM and 3D poin
 
 Status: stage 1 only. Synthetic point clouds of a PIC edge and a FAU fiber block, with parameters you can edit.
 
-## Stage 1 (done)
+## Stage 1
 
 - `params/default.json`: every input with value, unit, source and tag.
-  - `sourced`: from the CPO vault.
-  - `verify`: literature value, not yet checked against a primary source.
+  - `sourced`: CPO vault, or a cited primary/manufacturer source.
+  - `verify`: value from a cited source, not re-checked against the original.
   - `guess`: my assumption. Replace with real data.
-- `src/fau_pic_sim/geometry.py`: PIC and FAU surfaces, sampled with ground-truth normals and roughness noise.
-- `src/fau_pic_sim/cli.py`: writes `pic.ply`, `fau.ply`, CSV copies and `summary.json` (lists unverified inputs).
+  - `unknown`: no value found (value null, not used).
+- Refractive indices (1310 nm): Si 3.5020 (Green 2008), SiO2 1.4468 (Malitson 1965), Si3N4 2.0031 (Luke 2015). The Si, SiO2 and Si3N4 values were read from the refractiveindex.info database or computed from its Sellmeier formulas. SMF-28 effective group index 1.4677 is from the Corning datasheet, not a core index. SMF-28 core index is unknown.
+- `src/fau_pic_sim/geometry.py`: PIC edge, FAU fiber block, MLA (1D row of spherical lenses). Ground-truth normals and roughness noise.
+- `src/fau_pic_sim/cli.py`: writes `pic.ply`, `fau.ply`, `mla.ply`, CSV copies and `summary.json`.
+- `src/fau_pic_sim/app.py`: local web app on 127.0.0.1. Edit every parameter, generate, view in 3D, save to `params/user.json`.
 
 Run:
 
 ```bash
 PYTHONPATH=src python -m fau_pic_sim.cli --out out/run1
+PYTHONPATH=src python -m fau_pic_sim.app          # opens http://127.0.0.1:8765
 PYTHONPATH=src python -m unittest discover -s tests -v
 ```
 
@@ -27,3 +31,4 @@ Roughness: Gaussian height noise. PIC uses Sq directly. FAU uses Ra, converted w
 - Lab SWIR DHM reader (waiting for data format).
 - Elmo motion layer (waiting for PLC and drive models).
 - Edge detection, normals from real clouds, pose estimation (later steps).
+- MLA geometry is an assumption (1D row, spherical lens caps). CD has not defined the MLA yet.
