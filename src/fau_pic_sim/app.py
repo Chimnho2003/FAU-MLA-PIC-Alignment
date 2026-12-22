@@ -102,6 +102,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
+        # no caching: a refresh must show the new page after an update
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
         self.end_headers()
         self.wfile.write(data)
 
@@ -115,6 +119,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in ("/", "/index.html"):
             self._send(200, WEB_INDEX.read_bytes(), "text/html; charset=utf-8")
+        elif self.path == "/api/version":
+            status_file = ROOT / "runtime" / "status.json"
+            status = json.loads(status_file.read_text(encoding="utf-8")) if status_file.exists() else None
+            self._json(200, {"running": RUNNING_COMMIT, "started": STARTED, "status": status})
         elif self.path == "/api/params":
             data, src = current_params()
             data["_source"] = src
@@ -150,11 +158,29 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": f"{type(e).__name__}: {e}"})
 
 
+def _git_head():
+    import subprocess
+    try:
+        r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(ROOT), capture_output=True, text=True, timeout=5)
+        return r.stdout.strip() or "unknown"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
+RUNNING_COMMIT = "unknown"
+STARTED = ""
+
+
 def main(argv=None):
+    global RUNNING_COMMIT, STARTED
     ap = argparse.ArgumentParser(description="Local parameter editor and 3D point-cloud viewer.")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--commit", default=None, help="commit this server runs (set by launcher.py)")
     args = ap.parse_args(argv)
+    RUNNING_COMMIT = args.commit or _git_head()
+    import time as _time
+    STARTED = _time.strftime("%Y-%m-%d %H:%M:%S")
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = f"http://127.0.0.1:{args.port}/"
     print(f"Serving {url}  (Ctrl+C to stop)")

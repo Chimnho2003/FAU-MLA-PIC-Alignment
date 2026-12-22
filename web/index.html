@@ -58,6 +58,8 @@
 <header>
   <h1>FAU / MLA / PIC: 2.5D layer view</h1>
   <span class="sub">synthetic geometry, units um. Examples and guesses are labelled.</span>
+  <span class="sub" id="ver" style="margin-left:auto"></span>
+  <span id="newver" style="display:none;background:#FEF3C7;color:#92400E;padding:2px 8px;border-radius:6px;font-size:12px">new version on GitHub: refresh this page</span>
 </header>
 <div class="main">
   <aside id="side">
@@ -213,10 +215,26 @@ function renderForms() {
 
 function onParamChange() { draw(); }
 
+// Version check: shows a note when the server runs a newer commit. Never reloads the page.
+let loadedCommit = null;
+async function checkVersion() {
+  try {
+    const r = await fetch('/api/version', { cache: 'no-store' });
+    const v = await r.json();
+    const st = v.status || {};
+    const upd = st.state ? ' · update: ' + st.state + (st.message ? ' (' + st.message + ')' : '') : '';
+    document.getElementById('ver').textContent = 'version ' + (v.running || '?').slice(0, 7) + ' · started ' + (v.started || '?') + upd;
+    if (loadedCommit === null) loadedCommit = v.running;
+    else if (v.running && v.running !== loadedCommit) document.getElementById('newver').style.display = 'inline';
+  } catch (e) { document.getElementById('ver').textContent = 'server not reachable'; }
+}
+setInterval(checkVersion, 60000);
+
 async function loadParams() {
   const r = await fetch('/api/params'); params = await r.json(); renderForms();
   document.getElementById('status').textContent = 'Loaded ' + (params._source || 'defaults');
   draw();
+  checkVersion();
 }
 
 // ---------- scene geometry (world frame, um) ----------

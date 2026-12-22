@@ -4,3 +4,5 @@ out/
 *.ply
 *.csv
 .venv/
+runtime/
+params/user.json
