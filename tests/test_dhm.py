@@ -44,7 +44,7 @@ class TestDhm(unittest.TestCase):
         p = _params()
         out = dhm.simulate(p, pixel_um=5.0)
         s = dhm.summary(p, out)
-        self.assertGreater(s["phase_cycles_min"], 500)           # hundreds of wraps through the chip
+        self.assertGreater(s["phase_cycles_max"], 500)           # hundreds of wraps through the chip
         self.assertTrue(np.all(out["sensor_I_noisy"] >= 0))
 
 

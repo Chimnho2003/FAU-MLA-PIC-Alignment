@@ -198,10 +198,10 @@
       "tag": "verify"
     },
     "lens_n_1310": {
-      "value": null,
+      "value": 1.572,
       "unit": "",
-      "source": "unknown: glass name and index at 1310 nm not published",
-      "tag": "unknown"
+      "source": "GUESS: 1550 nm value from the Sumita-based calculation (n = 1 + R/f). 1310 nm index unknown; dispersion not applied. Adjust freely.",
+      "tag": "guess"
     },
     "lens_conic": {
       "value": null,
@@ -228,10 +228,10 @@
       "tag": "sourced"
     },
     "substrate_n_1310": {
-      "value": null,
+      "value": 1.45,
       "unit": "",
-      "source": "unknown: substrate glass not named in catalogue; fused-silica index not used for this set",
-      "tag": "unknown"
+      "source": "GUESS: typical glass plate index near 1310 nm; substrate material unknown. Adjust freely.",
+      "tag": "guess"
     },
     "substrate_roughness_Sq_nm": {
       "value": 2.0,
@@ -428,6 +428,30 @@
       "unit": "1/cm",
       "source": "ASSUMED zero absorption: undoped Si and SiO2 near 1310 nm. Verify against refractiveindex.info k-data.",
       "tag": "verify"
+    },
+    "include_mla": {
+      "value": true,
+      "unit": "",
+      "source": "setup: PIC, gap and MLA object (CD figure). FAU off.",
+      "tag": "sourced"
+    },
+    "resolution_um": {
+      "value": 2.19,
+      "unit": "um",
+      "source": "ASSUMED from APL 129, 011101 (2026) Fig. 4 / Sec. Resolution: 228.1 lp/mm = 2.19 um (1064 nm, reflection). Used as Gaussian blur FWHM only.",
+      "tag": "assumed"
+    },
+    "phase_noise_rad": {
+      "value": 0.05,
+      "unit": "rad",
+      "source": "ASSUMED: std of additive phase noise. Paper 161 Fig. 2 holds its measured value; not read yet.",
+      "tag": "assumed"
+    },
+    "amp_noise_frac": {
+      "value": 0.02,
+      "unit": "",
+      "source": "ASSUMED: std of multiplicative amplitude noise.",
+      "tag": "assumed"
     }
   }
 }

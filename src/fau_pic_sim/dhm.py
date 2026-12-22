@@ -33,6 +33,72 @@ def _waveguide_halfwidth(x, G):
     return 0.5 * (w1 + (w2 - w1) * t)
 
 
+def _pic_opd(p, X, Y, dx, G, N, pitch, chipT, lc, wgH, uc):
+    nSi, nOx = _n(p, "silicon_n_1310"), _n(p, "sio2_n_1310")
+    core_cov = np.zeros_like(X)
+    hw = _waveguide_halfwidth(X, G)
+    for i in range(N):
+        yc = (i - (N - 1) / 2) * pitch
+        d = hw - np.abs(Y - yc)
+        core_cov = np.maximum(core_cov, np.clip(d / dx + 0.5, 0.0, 1.0))
+    return ((nSi - 1) * chipT + (nOx - 1) * lc + (nOx - 1) * uc
+            + ((nSi - 1) * core_cov + (nOx - 1) * (1 - core_cov)) * wgH)
+
+
+def _mla_opd(p, X, Y):
+    """MLA side profile seen from the top (light goes along z through the lens and plate).
+    Lens: cap along x, lateral radius in (y, z). Along z through (x, y) the chord is 2*sqrt(rho^2 - dy^2),
+    where rho is the lateral radius of the cap at that x. Plate: thickness plate_height_um along z."""
+    N = p.value("mla", "lens_count")
+    pitch = p.value("mla", "lens_pitch_um")
+    R = p.value("mla", "lens_radius_um")
+    a = p.value("mla", "lens_base_diameter_um") / 2.0
+    sag = p.value("mla", "lens_sag_um")
+    Gp = p.value("mla", "gap_to_pic_um")
+    thk = p.value("mla", "substrate_thickness_um")
+    plateH = p.value("mla", "plate_height_um")
+    halfY = (N - 1) * pitch / 2 + pitch / 2
+    n_l = p.value("mla", "lens_n_1310") or 1.5
+    n_s = p.value("mla", "substrate_n_1310") or 1.45
+    Cx = Gp - sag + R
+    u = Cx - X
+    rho2 = np.where(u >= 0, R * R - u * u, a * a)
+    rho = np.sqrt(np.clip(np.minimum(rho2, a * a), 0.0, None))
+    idx = np.clip(np.round(Y / pitch + (N - 1) / 2), 0, N - 1)
+    dy = Y - ((idx - (N - 1) / 2) * pitch)
+    in_lens = (X >= Gp - sag) & (X <= Gp) & (np.abs(dy) < rho)
+    t_lens = np.where(in_lens, 2.0 * np.sqrt(np.clip(rho * rho - dy * dy, 0.0, None)), 0.0)
+    in_plate = (X > Gp) & (X <= Gp + thk) & (np.abs(Y) <= halfY)
+    t_plate = np.where(in_plate, plateH, 0.0)
+    return (n_l - 1) * t_lens + (n_s - 1) * t_plate
+
+
+def object_opd(p, pixel_um=None, include_mla=True):
+    """Object OPD (um) on the top-view grid: PIC for x<=0, air gap, MLA for x>Gp-sag."""
+    lam = p.value("wavelength_nm") / 1000.0
+    fov = p.value("dhm", "fov_x_um")
+    dx = pixel_um if pixel_um else p.value("dhm", "pixel_um")
+    N = p.value("pic", "waveguide_count")
+    pitch = p.value("pic", "channel_pitch_um")
+    halfY = (N - 1) * pitch / 2 + 2 * pitch
+    G = {"wgF": p.value("pic", "waveguide_facet_width_um"), "wgW": p.value("pic", "waveguide_width_um"),
+         "taperL": p.value("pic", "waveguide_taper_length_um")}
+    chipT = p.value("pic", "chip_thickness_um")
+    lc = p.value("pic", "lower_cladding_um")
+    wgH = p.value("pic", "waveguide_height_um")
+    uc = max(0.05, p.value("pic", "core_height_um") - wgH / 2)
+    xmax = (p.value("mla", "gap_to_pic_um") + p.value("mla", "substrate_thickness_um")) if include_mla else 0.0
+    x = -fov + dx * (np.arange(int(round((fov + xmax) / dx))) + 0.5)
+    y = -halfY + dx * (np.arange(int(round(2 * halfY / dx))) + 0.5)
+    X, Y = np.meshgrid(x, y, indexing="xy")
+    opd = np.where(X <= 0, _pic_opd(p, X, Y, dx, G, N, pitch, chipT, lc, wgH, uc), 0.0)
+    if include_mla:
+        opd = opd + _mla_opd(p, X, Y)
+    alpha = p.value("dhm", "alpha_per_cm") * 1e-4
+    amp = np.exp(-0.5 * alpha * opd / max(1e-12, 1.0)) * np.ones_like(opd)
+    return x, y, opd, amp, lam
+
+
 def pic_object(p, pixel_um=None):
     """Return (x, y, opd_um, amp) for the PIC field of view (facet region, top view)."""
     lam = p.value("wavelength_nm") / 1000.0
@@ -90,7 +156,7 @@ def angular_spectrum(field, dx_um, z_um, lam_um):
 
 def simulate(p, seed=None, pixel_um=None):
     """Return dict with object amplitude/phase and sensor intensity (noisy) on the grid."""
-    x, y, opd, amp, lam = pic_object(p, pixel_um)
+    x, y, opd, amp, lam = object_opd(p, pixel_um, include_mla=bool(p.value("dhm", "include_mla")))
     dx = float(x[1] - x[0])
     field_obj = amp * np.exp(1j * 2 * np.pi * opd / lam)
     z = p.value("dhm", "sensor_distance_um")
@@ -131,3 +197,126 @@ def to_png_gray(path, arr):
     lo, hi = np.nanmin(a), np.nanmax(a)
     img = np.zeros(a.shape, dtype=np.uint8) if hi <= lo else ((a - lo) / (hi - lo) * 255).astype(np.uint8)
     Image.fromarray(img[::-1]).save(path)   # y up
+
+
+def reconstruct(p, out, seed=None):
+    """Assumed reconstructed complex field: blur to resolution, add amplitude and phase noise.
+    Outputs: amplitude, wrapped phase, background-referenced wrapped phase (bare PIC = 0) and
+    phase unwrapped along y. Units: um, rad. Relative map only (no absolute phase reference)."""
+    from scipy.ndimage import gaussian_filter
+    dx, lam, x = out["dx_um"], out["lam_um"], out["x"]
+    R = p.value("dhm", "resolution_um")
+    sigma_px = (R / 2.355) / dx
+    field = out["obj_amp"] * np.exp(1j * 2 * np.pi * out["opd_um"] / lam)
+    blurred = gaussian_filter(field.real, sigma_px) + 1j * gaussian_filter(field.imag, sigma_px)
+    rng = np.random.default_rng(p.value("sampling", "seed") if seed is None else seed)
+    amp = np.abs(blurred) * (1 + rng.normal(0, p.value("dhm", "amp_noise_frac"), blurred.shape))
+    phase = np.angle(blurred) + rng.normal(0, p.value("dhm", "phase_noise_rad"), blurred.shape)
+    wrapped = np.angle(np.exp(1j * phase))
+    opd = out["opd_um"]
+    pic = np.broadcast_to(x[None, :] < 0, opd.shape)
+    bare = pic & (opd - np.min(opd[pic]) < 1e-3)
+    ref = np.angle(np.mean(np.exp(1j * wrapped[bare])))
+    rel = np.angle(np.exp(1j * (wrapped - ref)))
+    unwrapped = np.unwrap(rel, axis=0)
+    dOPD = (p.value("materials", "silicon_n_1310") - p.value("materials", "sio2_n_1310")) * p.value("pic", "waveguide_height_um")
+    step = 2 * np.pi * dOPD / lam
+    return {"amp": amp, "phase_wrapped": wrapped, "phase_rel": rel, "phase_unwrapped_rel": unwrapped,
+            "resolution_um": R, "sigma_px": sigma_px, "wg_step_rad": step,
+            "phase_noise_rad": p.value("dhm", "phase_noise_rad"),
+            "snr_wg": step / p.value("dhm", "phase_noise_rad")}
+
+
+def export_mat(path, p, out, rec):
+    """Matlab .mat with the reconstructed field, pixel size and wavelength (same reader for lab data)."""
+    from scipy.io import savemat
+    savemat(path, {
+        "amplitude": rec["amp"], "phase_wrapped": rec["phase_wrapped"], "phase_rel": rec["phase_rel"],
+        "phase_unwrapped_rel": rec["phase_unwrapped_rel"],
+        "pixel_um": float(out["dx_um"]), "wavelength_um": float(out["lam_um"]),
+        "x_um": out["x"], "y_um": out["y"],
+        "resolution_um": float(rec["resolution_um"]),
+        "phase_noise_rad": float(rec["phase_noise_rad"]),
+        "setup": "transmission, IR from below, lensless sensor on top, top view; PIC + gap + MLA (assumed)",
+    }, do_compression=True)
+
+
+def readback(path, x_col_um=-100.0, thr_rad=1.0):
+    """Read the .mat back. Reports waveguides at one PIC column and the limits of one top view."""
+    from scipy.io import loadmat
+    m = loadmat(path)
+    dx = float(m["pixel_um"].squeeze())
+    lam = float(m["wavelength_um"].squeeze())
+    x = m["x_um"].squeeze()
+    y = m["y_um"].squeeze()
+    rel = m["phase_rel"]
+    col = int(np.argmin(np.abs(x - x_col_um)))
+    prof = rel[:, col]
+    on = prof > thr_rad
+    segs, start = [], None
+    for i, v in enumerate(on):
+        if v and start is None:
+            start = i
+        if (not v) and start is not None:
+            segs.append((start, i - 1))
+            start = None
+    if start is not None:
+        segs.append((start, len(on) - 1))
+    centers = np.array([0.5 * (y[a] + y[b]) for a, b in segs])
+    widths = np.array([(b - a + 1) * dx for a, b in segs])
+    pitch = float(np.median(np.diff(centers))) if len(centers) > 1 else float("nan")
+    return {
+        "pixel_um": dx, "wavelength_um": lam,
+        "waveguides_found": len(segs),
+        "pitch_um": pitch,
+        "width_um_threshold_segment": float(np.median(widths)) if len(widths) else float("nan"),
+        "phase_step_rad": float(np.median(prof[on])) if on.any() else float("nan"),
+        "recoverable": ["waveguide count", "channel pitch (peak centres)",
+                        "waveguide width, broadened by resolution", "phase step above noise"],
+        "not_recoverable_from_one_top_view": [
+            "absolute index and thickness separately (only total OPD)",
+            "which surface is top or bottom (one image is a sum along z)",
+            "absolute phase reference (wrapped; relative only)",
+            "lens shape seen from the front (side profile only)",
+            "waveguide width below the resolution",
+        ],
+    }
+
+
+def save_figure(path, arr, title, unit, extent_um):
+    """PNG with title, colour bar (min/max) and a 100 um scale bar. y up."""
+    from PIL import Image, ImageDraw, ImageFont
+    a = np.asarray(arr, dtype=float)
+    lo, hi = float(np.nanpercentile(a, 0.5)), float(np.nanpercentile(a, 99.5))
+    if hi <= lo:
+        hi = lo + 1e-9
+    t = np.clip((a - lo) / (hi - lo), 0, 1)
+    stops = np.array([[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]], float)
+    idx = t * (len(stops) - 1)
+    i0 = np.floor(idx).astype(int).clip(0, len(stops) - 2)
+    f = (idx - i0)[..., None]
+    rgb = (stops[i0] * (1 - f) + stops[i0 + 1] * f).astype(np.uint8)
+    img = Image.fromarray(rgb[::-1])
+    W, H = img.size
+    k = max(1, int(round(800 / max(W, 1))))
+    img = img.resize((W * k, H * k), Image.NEAREST)
+    pad, bar_w = 60, 24
+    canvas = Image.new("RGB", (img.size[0] + pad * 2 + bar_w + 90, img.size[1] + 90), "white")
+    canvas.paste(img, (pad, 50))
+    d = ImageDraw.Draw(canvas)
+    font = ImageFont.load_default()
+    d.text((pad, 10), f"{title}  [{unit}]", fill="black", font=font)
+    bx0, by0 = img.size[0] + pad + 20, 50
+    for j in range(img.size[1]):
+        v = 1 - j / max(1, img.size[1] - 1)
+        ii = v * (len(stops) - 1)
+        q = min(int(ii), len(stops) - 2)
+        c = stops[q] * (1 - (ii - q)) + stops[q + 1] * (ii - q)
+        d.line([(bx0, by0 + j), (bx0 + bar_w, by0 + j)], fill=tuple(int(z) for z in c))
+    d.text((bx0 + bar_w + 6, by0), f"{hi:.3g}", fill="black", font=font)
+    d.text((bx0 + bar_w + 6, by0 + img.size[1] - 12), f"{lo:.3g}", fill="black", font=font)
+    sb_px = int(round(100.0 / extent_um * img.size[0])) if extent_um > 0 else 0
+    yb = canvas.size[1] - 20
+    d.line([(pad, yb), (pad + sb_px, yb)], fill="black", width=3)
+    d.text((pad, yb + 6), "100 um", fill="black", font=font)
+    canvas.save(path)
