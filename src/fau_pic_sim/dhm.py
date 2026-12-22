@@ -19,7 +19,7 @@ import math
 
 import numpy as np
 
-from .params import Params
+from .params import DEFAULT_PATH, Params
 
 
 def _n(p, key):
@@ -45,6 +45,20 @@ def _pic_opd(p, X, Y, dx, G, N, pitch, chipT, lc, wgH, uc):
             + ((nSi - 1) * core_cov + (nOx - 1) * (1 - core_cov)) * wgH)
 
 
+def _load_default_params():
+    import json
+    with open(DEFAULT_PATH, encoding="utf-8") as fh:
+        return Params(json.load(fh))
+
+
+def _mla_pose_xy(p, X, Y):
+    """Map grid points into the nominal MLA frame: undo the simulated shift and in-plane rotation."""
+    dx = p.value("dhm", "mla_pose_dx_um"); dy = p.value("dhm", "mla_pose_dy_um")
+    th = -np.deg2rad(p.value("dhm", "mla_pose_rot_deg"))  # sign: positive input reads back positive
+    Xs, Ys = X - dx, Y - dy
+    return np.cos(th) * Xs + np.sin(th) * Ys, -np.sin(th) * Xs + np.cos(th) * Ys
+
+
 def _mla_opd(p, X, Y):
     """MLA side profile seen from the top (light goes along z through the lens and plate).
     Lens: cap along x, lateral radius in (y, z). Along z through (x, y) the chord is 2*sqrt(rho^2 - dy^2),
@@ -60,6 +74,7 @@ def _mla_opd(p, X, Y):
     halfY = (N - 1) * pitch / 2 + pitch / 2
     n_l = p.value("mla", "lens_n_1310") or 1.5
     n_s = p.value("mla", "substrate_n_1310") or 1.45
+    X, Y = _mla_pose_xy(p, X, Y)
     Cx = Gp - sag + R
     u = Cx - X
     rho2 = np.where(u >= 0, R * R - u * u, a * a)
@@ -87,7 +102,7 @@ def object_opd(p, pixel_um=None, include_mla=True):
     lc = p.value("pic", "lower_cladding_um")
     wgH = p.value("pic", "waveguide_height_um")
     uc = max(0.05, p.value("pic", "core_height_um") - wgH / 2)
-    xmax = (p.value("mla", "gap_to_pic_um") + p.value("mla", "substrate_thickness_um")) if include_mla else 0.0
+    xmax = (p.value("mla", "gap_to_pic_um") + p.value("mla", "substrate_thickness_um") + 40.0) if include_mla else 0.0
     x = -fov + dx * (np.arange(int(round((fov + xmax) / dx))) + 0.5)
     y = -halfY + dx * (np.arange(int(round(2 * halfY / dx))) + 0.5)
     X, Y = np.meshgrid(x, y, indexing="xy")
@@ -265,6 +280,7 @@ def export_mat(path, p, out, rec):
         "x_um": out["x"], "y_um": out["y"],
         "resolution_um": float(rec["resolution_um"]),
         "phase_noise_rad": float(rec["phase_noise_rad"]),
+        "alias": rec["alias"].astype(np.uint8),
         "setup": "transmission, IR from below, lensless sensor on top, top view; PIC + gap + MLA (assumed)",
     }, do_compression=True)
 
@@ -385,3 +401,97 @@ def dhm_bundle(p):
     s["noise_rad"] = rec["phase_noise_rad"]
     s["resolution_um"] = rec["resolution_um"]
     return {"summary": s, "images": figs}
+
+
+def mla_readback(path, thr=0.3, back_guess_um=None):
+    """MLA pose from one top view, parts that stay resolved (no rim model):
+    - back edge of the plate: per-row x of the strongest edge near the nominal back face,
+      median gives x; linear fit of x against y gives in-plane rotation;
+    - plate ends: rows with the strongest edge line across the plate, one per side of y.
+    The field is flat on both sides of an edge, so |diff of exp(i phase)| marks it whatever the wrap.
+    Not resolved by one top view: z position, tilt about x, tilt about y."""
+    from scipy.io import loadmat
+    m = loadmat(path)
+    x = m["x_um"].squeeze(); y = m["y_um"].squeeze()
+    amp = m["amplitude"]; ph = m["phase_wrapped"]
+    dx = float(m["pixel_um"].squeeze()); lam = float(m["wavelength_um"].squeeze())
+    if back_guess_um is None:
+        pp = _load_default_params()
+        back_guess_um = pp.value("mla", "gap_to_pic_um") + pp.value("mla", "substrate_thickness_um")
+    cplx = amp * np.exp(1j * ph)
+    dX = np.zeros(cplx.shape); dX[:, 1:] = np.abs(np.diff(cplx, axis=1))
+    dY = np.zeros(cplx.shape); dY[1:, :] = np.abs(np.diff(cplx, axis=0))
+    E = (dX > thr) | (dY > thr)
+    # back edge: strongest edge pixel per row, within 40 um of the nominal back face
+    win = np.where((x > back_guess_um - 40) & (x < back_guess_um + 40))[0]
+    rows_x, rows_y = [], []
+    for r in range(0, len(y), 2):
+        hit = win[E[r, win]]
+        if hit.size:
+            rows_x.append(x[hit].max()); rows_y.append(y[r])
+    rows_x = np.array(rows_x); rows_y = np.array(rows_y)
+    x_back = float(np.median(rows_x))
+    k = np.polyfit(rows_y, rows_x, 1)[0]
+    rot_deg = float(np.rad2deg(np.arctan(k)))
+    # plate ends: edge line across the plate, one end per side of y
+    plate = np.where((x > x_back - 300) & (x < x_back - 20))[0]
+    rowsum = E[:, plate].sum(axis=1).astype(float)
+    pp2 = _load_default_params()
+    half = pp2.value("mla", "lens_count") * pp2.value("mla", "lens_pitch_um") / 2.0
+    ends = []
+    for sgn in (-1, 1):
+        sel = np.where((sgn * y > half - 40) & (sgn * y < half + 40))[0]
+        ends.append(float(y[sel[np.argmax(rowsum[sel])]]))
+    return {"pixel_um": dx, "wavelength_um": lam, "x_back_edge_um": x_back,
+            "plate_ends_y_um": ends, "rotation_deg_from_back_edge": rot_deg,
+            "not_resolved_by_one_top_view": ["z position (along the view axis)",
+                                             "tilt about x", "tilt about y"]}
+
+
+def mla_lens_centres(path, x_col_um=None):
+    """Lens centres (y) from the smooth top of each lens on one column (about half the sag).
+    Per segment where the phase step per sample is below pi: unwrap, fit a parabola, take the vertex."""
+    from scipy.io import loadmat
+    m = loadmat(path)
+    x = m["x_um"].squeeze(); y = m["y_um"].squeeze()
+    ph = m["phase_wrapped"]
+    if x_col_um is None:
+        x_col_um = -float("nan")
+    if not np.isfinite(x_col_um):
+        x_col_um = float(x[np.argmin(np.abs(x - 0))])
+    col = int(np.argmin(np.abs(x - x_col_um)))
+    p_col = ph[:, col]
+    # lens model at this column (nominal geometry; the test pose is only used for simulation)
+    pp = _load_default_params()
+    R = pp.value("mla", "lens_radius_um"); sag = pp.value("mla", "lens_sag_um")
+    Gp = pp.value("mla", "gap_to_pic_um"); n_l = pp.value("mla", "lens_n_1310") or 1.5
+    lam = float(m["wavelength_um"].squeeze())
+    Cx = Gp - sag + R
+    rho_col = np.sqrt(max(1e-6, R * R - (Cx - x[col]) ** 2))
+    jump = np.abs(np.angle(np.exp(1j * np.diff(p_col))))
+    breaks = np.where(jump > 0.9 * np.pi)[0]
+    edges = np.concatenate([[0], breaks + 1, [len(p_col)]])
+    segs = []
+    for a, b in zip(edges[:-1], edges[1:]):
+        if b - a >= 25:
+            segs.append((a, b, np.polyfit(y[a:b], np.unwrap(p_col[a:b]), 2)[0]))
+    c2_max = max((-c for _, _, c in segs if c < 0), default=0.0)
+    centres = []
+    for a, b in zip(edges[:-1], edges[1:]):
+        if b - a < 25:
+            continue
+        yy = y[a:b]
+        q = np.unwrap(p_col[a:b])
+        c2, c1, c0 = np.polyfit(yy, q, 2)
+        if c2 >= 0:
+            continue
+        yv = -c1 / (2 * c2)
+        # expected curvature of a lens top at this column: phase = 2 pi (n-1) 2 rho / lam, rho from the lens model
+        if c2 > -0.1 * c2_max:
+            continue
+        if yy[0] < yv < yy[-1] and abs(yv - yy.mean()) < 0.25 * (yy[-1] - yy[0]):
+            centres.append(float(yv))
+    centres = np.array(centres)
+    pitch = float(np.median(np.diff(centres))) if len(centres) > 1 else float("nan")
+    return {"x_col_um": float(x[col]), "lens_found": int(len(centres)), "centres_um": centres,
+            "pitch_um": pitch}
