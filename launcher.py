@@ -166,6 +166,7 @@ def main():
     write_status("starting", "", commit)
     handle = srv.start(commit)
     if srv.healthy(handle):
+        write_status("running", "", commit)
         webbrowser.open(f"http://127.0.0.1:{PORT}/")
         print(f"Serving http://127.0.0.1:{PORT}/ (version {commit[:7]}). Close this window to stop.")
     else:
