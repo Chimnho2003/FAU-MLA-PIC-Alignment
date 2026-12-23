@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FAU / MLA / PIC: 2.5D layer view</title>
+<title>PML CPO: 2.5D layer view</title>
 <style>
   :root {
     --bg: #F8FAFC; --panel: #FFFFFF; --line: #E2E8F0; --line2: #CBD5E1;
@@ -56,7 +56,7 @@
 </head>
 <body>
 <header>
-  <h1>FAU / MLA / PIC: 2.5D layer view</h1>
+  <h1>PML CPO: 2.5D layer view</h1>
   <span class="sub">synthetic geometry, units um. Examples and guesses are labelled.</span>
   <span class="sub" id="ver" style="margin-left:auto"></span>
   <span id="newver" style="display:none;background:#FEF3C7;color:#92400E;padding:2px 8px;border-radius:6px;font-size:12px">new version on GitHub: refresh this page</span>
@@ -92,7 +92,7 @@
             <option value="step">2 um focus step</option>
           </select></label>
           <label><input type="checkbox" id="lay-focus" checked> in-focus points only (PIC and MLA)</label>
-          <label><input type="checkbox" id="lay-exag" checked> display exaggeration (gap, lens sag)</label>
+          <label><input type="checkbox" id="lay-exag"> Enlarge small features (fixed factors, off = true scale)</label>
           <label><input type="checkbox" id="lay-explode"> layers exploded (no DOF)</label>
           <label><input type="checkbox" id="lay-wg" checked> waveguides</label>
           <label><input type="checkbox" id="lay-lens" checked> MLA lenses</label>
@@ -416,7 +416,8 @@ function layerMap(d, st) {
   return { k, v: zd + (d - zf) * (st.dispT / st.dof) };
 }
 
-const SEP_EXAG = 100;      // display only: extra PIC-to-MLA separation along the optical axis
+const SEP_EXAG = 100;      // display only (enlarge on): extra PIC-to-MLA separation along the optical axis
+const GAP_EXAG = 10;       // display only (enlarge on): layer gap factor; true gap 2 um shows as 20 um
 let sceneG = null;          // geometry used by the current scene (with separation applied)
 
 function buildScene(minPx, scale) {
@@ -424,13 +425,14 @@ function buildScene(minPx, scale) {
   const dofOn = document.getElementById('lay-dof').checked;
   const explode = document.getElementById('lay-explode').checked && !dofOn;
   const exag = document.getElementById('lay-exag').checked;
-  const minWorld = minPx / scale;
+  // Geometry is in true micrometres at every zoom. Zoom moves only the camera; `scale` is not used here.
+  const minWorld = 0;
   const G = exag ? withSag(G0, G0.sag * LENS_EXAG) : G0;
   const sep = exag ? SEP_EXAG : 0;
   const GS = { ...G, Gp: G.Gp + sep, XF: G.XF + sep, zAxis: -G.coreDepth };
   sceneG = GS;
-  const gap = explode ? (exag ? Math.max(num(params.display, 'layer_gap_um', 2), minWorld) : num(params.display, 'layer_gap_um', 2)) : 0;
-  const minT = exag ? minWorld : 0;
+  const gap = explode ? num(params.display, 'layer_gap_um', 2) * (exag ? GAP_EXAG : 1) : 0;
+  const minT = 0;
   const L = layerSheets(GS, gap, minT);
   const solids = [], wg = [], lens = [], light = [];
   const showPic = document.getElementById('show-pic').checked;
@@ -452,9 +454,9 @@ function buildScene(minPx, scale) {
     slider.max = K - 1;
     if (+slider.value > K - 1) slider.value = K - 1;
     const sel = +slider.value;
-    const dispT = D.mode === 'step' ? (exag ? minWorld : D.dof) : (exag ? Math.max(D.dof, minWorld) : D.dof);
-    const dispGap = D.mode === 'step' ? 0 : (exag ? Math.max(D.gap, minWorld) : D.gap);
-    const dispPitch = D.mode === 'step' ? (exag ? 2 * minWorld : D.pitch) : dispT + dispGap;
+    const dispT = D.dof;                                            // true layer thickness
+    const dispGap = D.mode === 'step' ? 0 : (exag ? D.gap * GAP_EXAG : D.gap);
+    const dispPitch = D.mode === 'step' ? D.pitch : dispT + dispGap;
     const st = { ref: ZT, dir: -1, pitch: D.pitch, dispPitch, dispT, dof: D.dof, nK: K };
     dofMap = { pic: st, mla: st, sel, K, Km: K, dispT, dispGap, dispPitch, D, ZT };
     dispInfo = dofMap;
@@ -474,7 +476,7 @@ function buildScene(minPx, scale) {
       if (showWg) {
         const core = L.pic.find(s => s.key === 'core');
         const zcD = layerMap((core.z0 + core.z1) / 2, st).v;
-        for (let i = 0; i < G.N; i++) wg.push(...waveguideFaces((i - (G.N - 1) / 2) * G.pitch, zcD, minWorld, minWorld, G));
+        for (let i = 0; i < G.N; i++) wg.push(...waveguideFaces((i - (G.N - 1) / 2) * G.pitch, zcD, 0, 0, G));
       }
     }
     if (showMla) {
@@ -499,7 +501,7 @@ function buildScene(minPx, scale) {
       if (showWg) {
         const core = L.pic.find(s => s.key === 'core');
         const zc = (core.z0 + core.z1) / 2;
-        for (let i = 0; i < G.N; i++) wg.push(...waveguideFaces((i - (G.N - 1) / 2) * G.pitch, zc, minWorld, minWorld, G));
+        for (let i = 0; i < G.N; i++) wg.push(...waveguideFaces((i - (G.N - 1) / 2) * G.pitch, zc, 0, 0, G));
       }
     }
     if (showMla) {
@@ -702,7 +704,8 @@ function legend() {
     const dofTxt = D.src === 'na' ? `DOF = 2 lambda/NA_eff^2 = ${D.dof.toFixed(1)} um (NA_eff ${D.NA}, assumed from paper 161 Eq. 1)` : `DOF = ${D.dof.toFixed(1)} um (direct input, assumed)`;
     rows.push(`<div class="note">${dofTxt}. Spacing: ${D.mode === 'step' ? '2 um focus step' : 'DOF + 2 um gap'}. ${D.K} shared layers along z for PIC and MLA (same focus positions).</div>`);
     rows.push(`<div class="note">Setup (CD): IR source below, transmission up to the lensless DHM sensor, top view. Applied in the DHM: transmission phase 2 pi (n-1) t / lambda through glass and Si. Not applied: apparent depth (depth x n) in the layer view, which shows true depth.</div>`);
-    rows.push(`<div class="note">Display only: layer gap ${dofMap.dispGap.toFixed(1)} um (true ${D.gap} um), layer thickness ${dofMap.dispT.toFixed(1)} um, PIC-MLA separation ${document.getElementById('lay-exag').checked ? SEP_EXAG + ' um extra' : 'true'}. ${document.getElementById('lay-exag').checked ? 'Lens sag x' + LENS_EXAG + '.' : 'No exaggeration.'} True PIC-MLA gap ${(params.mla.gap_to_pic_um.value)} um.</div>`);
+    const enl = document.getElementById('lay-exag').checked;
+    rows.push(`<div class="note">${enl ? `Enlarged (fixed factors): layer gap x${GAP_EXAG} (${dofMap.dispGap.toFixed(1)} um shown for ${D.gap} um), lens sag x${LENS_EXAG}, PIC-MLA +${SEP_EXAG} um extra on screen.` : 'True scale: layer gap ' + D.gap + ' um, layer thickness ' + D.dof.toFixed(1) + ' um, PIC-MLA separation true.'} Layer thickness is true in both modes. True PIC-MLA gap ${(params.mla.gap_to_pic_um.value)} um.</div>`);
   }
   if (!isZero(POSE.pic) || !isZero(POSE.mla) || !isZero(POSE.fau)) rows.push(`<div class="note">Moved parts: the DHM uses the moved PIC and MLA (X, Y, Z, yaw, pitch, roll). FAU is not in the DHM. The analysis read-back is script-only and uses the nominal positions.</div>`);
   rows.push(`<div class="note">Units um. Axes in the corner: x = optical axis, y, z up.</div>`);

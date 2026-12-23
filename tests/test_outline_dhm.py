@@ -18,10 +18,11 @@ def _q(p=0.0, r=0.0):
     return {"x": 0.0, "y": 0.0, "z": 0.0, "p": p, "yw": 0.0, "r": r}
 
 
-def _y_edge(opd, ys):
-    """Largest |y| where the object carries OPD above half its maximum."""
-    thr = 0.5 * np.max(opd)
-    idx = np.nonzero(opd > thr)[0]
+def _y_edge(contrast, ys):
+    """Largest |y| where the object's complex contrast |field - 1| is above half its maximum.
+    Complex contrast, not OPD: a partly covered edge pixel has a wrapped OPD (angle / k)."""
+    thr = 0.5 * np.max(contrast)
+    idx = np.nonzero(contrast > thr)[0]
     return float(np.max(np.abs(ys[idx])))
 
 
@@ -37,9 +38,11 @@ class OutlineTest(unittest.TestCase):
         X = np.full_like(ys, Gp + thk / 2)                # column through the plate, away from the lenses
         X2, Y2 = np.meshgrid(X, ys, indexing="xy")
         expect = dhm._mla_half_y(p)
+        k = 2 * np.pi / (p.value("wavelength_nm") / 1000.0)
         for q in (_q(), _q(p=0.5), _q(r=0.5)):
-            opd = dhm.ray_opd(p, "mla", X2, Y2, q, dz_um=0.5)
-            edge = _y_edge(opd[:, 0], ys)
+            opd, amp = dhm.ray_opd(p, "mla", X2, Y2, q, dz_um=0.5, return_amp=True)
+            contrast = np.abs(amp * np.exp(1j * k * opd) - 1.0)
+            edge = _y_edge(contrast[:, 0], ys)
             self.assertLessEqual(abs(edge - expect), PIX, f"plate edge {edge} vs {expect} at {q}")
 
     def test_pic_chip_outline_y(self):

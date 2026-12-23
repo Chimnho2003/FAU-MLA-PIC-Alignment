@@ -73,6 +73,30 @@ def _channel_half_um(p):
     return (N - 1) * pitch / 2 + pitch / 2
 
 
+_SUB8 = np.linspace(-0.4375, 0.4375, 8)   # 8 sub-samples per pixel side (tilted plate edge)
+
+
+def _overlap(c, dx, lo, hi):
+    """Fraction of each pixel (centre c, width dx) that lies in [lo, hi]."""
+    return np.clip((np.minimum(c + dx / 2, hi) - np.maximum(c - dx / 2, lo)) / dx, 0.0, 1.0)
+
+
+def _complex_plate(lam, O_list):
+    """Pixel transmission of a plate edge: average of exp(i k O) over the sub-samples (complex field,
+    not OPD). Interior pixels (all samples equal) keep their exact OPD. Returns (opd, amp)."""
+    k = 2.0 * np.pi / lam
+    T = np.zeros(O_list[0].shape, dtype=complex)
+    Osum = np.zeros(O_list[0].shape)
+    for O in O_list:
+        T += np.exp(1j * k * O)
+        Osum += O
+    n = len(O_list)
+    T /= n; Osum /= n
+    interior = np.abs(T) > 1.0 - 1e-12
+    opd = np.where(interior, Osum, np.angle(T) / k)
+    return opd, np.abs(T)
+
+
 def _mla_half_y(p):
     """MLA plate half-width in y: outer lens centres plus half a pitch (as in _mla_nm1 and _mla_opd)."""
     N, pitch = p.value("mla", "lens_count"), p.value("mla", "lens_pitch_um")
@@ -184,12 +208,13 @@ def _chord(base, dirv, cons):
     return np.where(ok, np.clip(zh - zl, 0.0, None), 0.0)
 
 
-def ray_opd(p, part, X, Y, q, dz_um=0.05, pitch_dx=None, shift=(0.0, 0.0)):
+def ray_opd(p, part, X, Y, q, dz_um=0.05, pitch_dx=None, shift=(0.0, 0.0), return_amp=False):
     """OPD (um) of a rigid part with full pose q along vertical rays. Flat faces and layers are exact
     (interval chord of each box, no sampling). Only the waveguide core coverage (PIC) and the lens
     (MLA) are sampled, every dz_um. Rigid plain tilt: no ramp. No refraction here (added as a shift)."""
     R = rot_matrix(q)
     Rt = R.T
+    amp_out = np.ones(np.shape(X), dtype=float)
     X = X - shift[0]          # body image moved by the refraction shift: sample the body at X - shift
     Y = Y - shift[1]
     zc = -p.value("pic", "core_height_um")
@@ -240,7 +265,15 @@ def ray_opd(p, part, X, Y, q, dz_um=0.05, pitch_dx=None, shift=(0.0, 0.0)):
         n_l = p.value("mla", "lens_n_1310") or 1.5
         pH = _mla_half_y(p)
         plate = [(0, Gp, Gp + thk), (1, -pH, pH), (2, zc - plateH / 2, zc + plateH / 2)]
-        out += (n_s - 1) * _chord(base, dirv, plate)                 # exact flat plate
+        dpx = pitch_dx if pitch_dx else p.value("dhm", "pixel_um")
+        O_list = []
+        for ou in _SUB8 * dpx:
+            for ov in _SUB8 * dpx:
+                b2 = base.copy(); b2[0] = b2[0] + ou; b2[1] = b2[1] + ov
+                O_list.append((n_s - 1) * _chord(b2, dirv, plate))
+        opd_plate, amp_plate = _complex_plate(p.value("wavelength_nm") / 1000.0, O_list)
+        out += opd_plate                                             # flat plate, complex coverage at edges
+        amp_out = amp_plate
         # lens: sampled (curved), only in its x window
         sel = (base[0] >= Gp - sag - ext - 1) & (base[0] <= Gp + ext + 1)
         if np.any(sel):
@@ -253,7 +286,7 @@ def ray_opd(p, part, X, Y, q, dz_um=0.05, pitch_dx=None, shift=(0.0, 0.0)):
                 Pm = bs + dirv[:, None] * zk
                 acc += _mla_lens_nm1(p, Pm[0], Pm[1], Pm[2] - zc) * dz_um
             out[ii, jj] += acc
-    return out
+    return (out, amp_out) if return_amp else out
 
 
 def _pic_cov(U, V, dx, G, N, pitch):
@@ -348,9 +381,17 @@ def _mla_opd(p, X, Y, pose=None):
     dy = Y - ((idx - (N - 1) / 2) * pitch)
     in_lens = (X >= Gp - sag) & (X <= Gp) & (np.abs(dy) < rho)
     t_lens = np.where(in_lens, 2.0 * np.sqrt(np.clip(rho * rho - dy * dy, 0.0, None)), 0.0)
-    in_plate = (X > Gp) & (X <= Gp + thk) & (np.abs(Y) <= halfY)
-    t_plate = np.where(in_plate, plateH, 0.0)
-    return (n_l - 1) * t_lens + (n_s - 1) * t_plate
+    lam = p.value("wavelength_nm") / 1000.0
+    k = 2.0 * np.pi / lam
+    dxg = float(np.median(np.diff(X[0]))) if X.shape[-1] > 1 else p.value("dhm", "pixel_um")
+    # exact pixel coverage of the plate box (overlap length per axis / pixel): continuous in position
+    cov = _overlap(X, dxg, Gp, Gp + thk) * _overlap(Y, dxg, -halfY, halfY)
+    O = (n_s - 1) * plateH
+    T = 1.0 + cov * (np.exp(1j * k * O) - 1.0)                  # complex transmission of the pixel
+    full = cov >= 1.0 - 1e-12
+    opd_plate = np.where(full, O, np.angle(T) / k)
+    amp_plate = np.abs(T)
+    return (n_l - 1) * t_lens + opd_plate, amp_plate
 
 
 def object_parts(p, pixel_um=None, include_mla=True, pose=None):
@@ -384,17 +425,20 @@ def object_parts(p, pixel_um=None, include_mla=True, pose=None):
     if pic_pose is not None:
         Xp, Yp = _pose_map(X, Y, *pic_pose)
     opd_p = np.where((Xp <= 0) & (np.abs(Yp) <= _pic_half_y(p)), _pic_opd(p, Xp, Yp, dx, G, N, pitch, chipT, lc, wgH, uc), 0.0)
-    opd_m = _mla_opd(p, X, Y, pose=mla_pose) if include_mla else np.zeros_like(opd_p)
+    if include_mla:
+        opd_m, amp_m_fac = _mla_opd(p, X, Y, pose=mla_pose)
+    else:
+        opd_m, amp_m_fac = np.zeros_like(opd_p), np.ones_like(opd_p)
     if pose is not None and "pic" in pose and (abs(pose["pic"]["p"]) > 1e-9 or abs(pose["pic"]["r"]) > 1e-9):
         T_pic = p.value("pic", "chip_thickness_um") + p.value("pic", "core_height_um") + p.value("pic", "waveguide_height_um") / 2
         sh = refraction_shift(pose["pic"], T_pic)
         opd_p = ray_opd(p, "pic", X, Y, pose["pic"], pitch_dx=dx, shift=sh)
     if pose is not None and include_mla and "mla" in pose and (abs(pose["mla"]["p"]) > 1e-9 or abs(pose["mla"]["r"]) > 1e-9):
         sh = refraction_shift(pose["mla"], p.value("mla", "plate_height_um"))
-        opd_m = ray_opd(p, "mla", X, Y, pose["mla"], pitch_dx=dx, shift=sh)
+        opd_m, amp_m_fac = ray_opd(p, "mla", X, Y, pose["mla"], pitch_dx=dx, shift=sh, return_amp=True)
     alpha = p.value("dhm", "alpha_per_cm") * 1e-4
     amp_p = np.exp(-0.5 * alpha * opd_p)
-    amp_m = np.exp(-0.5 * alpha * opd_m)
+    amp_m = amp_m_fac * np.exp(-0.5 * alpha * opd_m)
     z_p = float(pose["pic"].get("z", 0.0)) if pose and "pic" in pose else 0.0
     z_m = float(pose["mla"].get("z", 0.0)) if pose and "mla" in pose else 0.0
     return x, y, opd_p, amp_p, opd_m, amp_m, z_p, z_m
@@ -546,8 +590,8 @@ def alias_mask(p, x, y, dx, lam):
         for sy in sub:
             X = xc + sx
             Y = yc + sy
-            gx = (_mla_opd(p, X + h, Y) - _mla_opd(p, X - h, Y)) / (2 * h)
-            gy = (_mla_opd(p, X, Y + h) - _mla_opd(p, X, Y - h)) / (2 * h)
+            gx = (_mla_opd(p, X + h, Y)[0] - _mla_opd(p, X - h, Y)[0]) / (2 * h)
+            gy = (_mla_opd(p, X, Y + h)[0] - _mla_opd(p, X, Y - h)[0]) / (2 * h)
             gmax = np.maximum(gmax, np.hypot(gx, gy))
     phase_change = 2 * np.pi / lam * gmax * dx
     mask[:, cols] = phase_change > np.pi
@@ -772,49 +816,104 @@ def dhm_bundle(p, pose=None):
     return {"summary": s, "images": figs, "pose_notes": pose_notes(pose), "targets": ACCEPTANCE_V5}
 
 
-def mla_readback(path, thr=0.3, back_guess_um=None):
-    """MLA pose from one top view, parts that stay resolved (no rim model):
-    - back edge of the plate: per-row x of the strongest edge near the nominal back face,
-      median gives x; linear fit of x against y gives in-plane rotation;
-    - plate ends: rows with the strongest edge line across the plate, one per side of y.
-    The field is flat on both sides of an edge, so |diff of exp(i phase)| marks it whatever the wrap.
+def _edge_1d(u, coords, plate_side, contrast_min=0.2, half_w=6):
+    """Sub-pixel edge on the complex field u along coords (uniform step). plate_side = +1 when the plate is
+    at higher coords than the air. Coverage c_i = Re((u_i - a) / (b - a)) is the plate fraction of pixel i,
+    so the edge is x_end - dx * sum(c_i). Returns (edge position, contrast |b - a|), or (nan, contrast) when
+    the plate and air phasors are too close (for example a phase step of 2 pi): not measurable."""
+    if plate_side < 0:
+        u, coords = u[::-1], coords[::-1]
+    dxs = coords[1] - coords[0]
+    d = np.abs(np.diff(u))
+    jm = int(np.argmax(d)) + 1                      # first pixel after the jump, on the air side index jm-1
+    lo, hi = jm - half_w - 1, jm + half_w
+    if lo < 0 or hi >= len(u):
+        return float("nan"), 0.0
+    # reference levels from pixels well outside the blur of the edge (air: first 3 of the window,
+    # plate: last 3). The window itself spans the whole transition.
+    a = np.mean(u[lo:lo + 3])
+    b = np.mean(u[hi - 2:hi + 1])
+    contrast = float(np.abs(b - a))
+    if contrast < contrast_min:
+        return float("nan"), contrast
+    idx = np.arange(lo, hi + 1)
+    c = np.clip(np.real((u[idx] - a) / (b - a)), 0.0, 1.0)
+    x_end = coords[hi] + np.sign(dxs) * abs(dxs) / 2.0
+    e = x_end - dxs * float(np.sum(c))
+    return float(e), contrast
+
+
+def mla_readback(path, back_guess_um=None):
+    """MLA pose from one top view, read on the complex field (amplitude x exp(i phase)).
+    Sub-pixel edges (coverage of each pixel by the plate, complex, no phase unwrapping), straight-line
+    fits through many rows (back face) and columns (plate ends), outliers removed by MAD.
+    Also returns the lens-1 origin offset: the back face lever (x - pivot) is removed from the y reading.
     Not resolved by one top view: z position, tilt about x, tilt about y."""
     from scipy.io import loadmat
     m = loadmat(path)
     x = m["x_um"].squeeze(); y = m["y_um"].squeeze()
-    amp = m["amplitude"]; ph = m["phase_wrapped"]
     dx = float(m["pixel_um"].squeeze()); lam = float(m["wavelength_um"].squeeze())
-    if back_guess_um is None:
-        pp = _load_default_params()
-        back_guess_um = pp.value("mla", "gap_to_pic_um") + pp.value("mla", "substrate_thickness_um")
-    cplx = amp * np.exp(1j * ph)
-    dX = np.zeros(cplx.shape); dX[:, 1:] = np.abs(np.diff(cplx, axis=1))
-    dY = np.zeros(cplx.shape); dY[1:, :] = np.abs(np.diff(cplx, axis=0))
-    E = (dX > thr) | (dY > thr)
-    # back edge: strongest edge pixel per row, within 40 um of the nominal back face
-    win = np.where((x > back_guess_um - 40) & (x < back_guess_um + 40))[0]
-    rows_x, rows_y = [], []
+    cplx = m["amplitude"] * np.exp(1j * m["phase_wrapped"])
+    pp = _load_default_params()
+    Gp = pp.value("mla", "gap_to_pic_um"); thk = pp.value("mla", "substrate_thickness_um")
+    sag = pp.value("mla", "lens_sag_um"); N = pp.value("mla", "lens_count"); pitch = pp.value("mla", "lens_pitch_um")
+    back_nom = back_guess_um if back_guess_um is not None else Gp + thk
+    # back face: plate at x < edge (plate_side -1), search window 40 um around the nominal face
+    win = np.where((x > back_nom - 40) & (x < back_nom + 40))[0]
+    rows_x, rows_y, contr = [], [], []
     for r in range(0, len(y), 2):
-        hit = win[E[r, win]]
-        if hit.size:
-            rows_x.append(x[hit].max()); rows_y.append(y[r])
+        e, cst = _edge_1d(cplx[r, win], x[win], plate_side=-1)
+        if np.isfinite(e):
+            rows_x.append(e); rows_y.append(y[r]); contr.append(cst)
     rows_x = np.array(rows_x); rows_y = np.array(rows_y)
-    x_back = float(np.median(rows_x))
-    k = np.polyfit(rows_y, rows_x, 1)[0]
-    rot_deg = float(np.rad2deg(np.arctan(k)))
-    # plate ends: edge line across the plate, one end per side of y
-    plate = np.where((x > x_back - 300) & (x < x_back - 20))[0]
-    rowsum = E[:, plate].sum(axis=1).astype(float)
-    pp2 = _load_default_params()
-    half = pp2.value("mla", "lens_count") * pp2.value("mla", "lens_pitch_um") / 2.0
+    if rows_x.size < 10:
+        return {"edge_not_measurable": True, "rows_used": int(rows_x.size)}
+    keep = _mad_keep(rows_x - np.median(rows_x)) & _mad_keep(rows_y * 0.0 + rows_x - np.polyval(np.polyfit(rows_y, rows_x, 1), rows_y))
+    kx, ky = np.polyfit(rows_y[keep], rows_x[keep], 1)
+    x_back = float(np.polyval([kx, ky], 0.0))          # edge at y = 0 from the fit
+    rot_deg = float(np.rad2deg(np.arctan(kx)))
+    # plate ends: columns across the plate, one end per side of y (plate inside, so plate_side +1 at the
+    # low end and -1 at the high end)
+    cols = np.where((x > Gp + 20) & (x < back_nom - 20))[0][::2]
+    half = N * pitch / 2.0
     ends = []
-    for sgn in (-1, 1):
-        sel = np.where((sgn * y > half - 40) & (sgn * y < half + 40))[0]
-        ends.append(float(y[sel[np.argmax(rowsum[sel])]]))
+    for sgn, side in ((-1, +1), (1, -1)):
+        yc_list, xc_list = [], []
+        for c in cols:
+            sel = np.where((sgn * y > half - 40) & (sgn * y < half + 40))[0]
+            e, cst = _edge_1d(cplx[sel, c], y[sel], plate_side=side)
+            if np.isfinite(e):
+                yc_list.append(e); xc_list.append(x[c])
+        yc_list = np.array(yc_list); xc_list = np.array(xc_list)
+        if yc_list.size < 10:
+            return {"edge_not_measurable": True, "rows_used": int(yc_list.size)}
+        kk = _mad_keep(yc_list - np.median(yc_list))
+        ends.append(np.polyval(np.polyfit(xc_list[kk], yc_list[kk], 1), back_nom))
+    yc = 0.5 * (ends[0] + ends[1])
+    # The simulated in-plane pose is R(-rot) * nominal + d (rotation about the GRID origin, then shift d).
+    # Nominal back-face centre (back_nom, 0) therefore reads at y = -back_nom*sin(rot) + dy.
+    th = np.deg2rad(rot_deg); c, s_ = np.cos(th), np.sin(th)
+    pose_dx = x_back - back_nom
+    pose_dy = yc + back_nom * s_
+    # lens-1 origin (vertex x = gap - sag, lowest y): its displacement from nominal, same map
+    x_piv = Gp - sag
+    yF = -(N - 1) * pitch / 2.0
+    origin_dx = pose_dx + (c - 1.0) * x_piv + s_ * yF
+    origin_dy = pose_dy - s_ * x_piv + (c - 1.0) * yF
     return {"pixel_um": dx, "wavelength_um": lam, "x_back_edge_um": x_back,
-            "plate_ends_y_um": ends, "rotation_deg_from_back_edge": rot_deg,
+            "plate_ends_y_um": [float(ends[0]), float(ends[1])], "rotation_deg_from_back_edge": rot_deg,
+            "pose_dx_um": float(pose_dx), "pose_dy_um": float(pose_dy),
+            "lens1_origin_dx_um": float(origin_dx), "lens1_origin_dy_um": float(origin_dy),
+            "rows_used": int(keep.sum()), "contrast_median": float(np.median(contr)),
             "not_resolved_by_one_top_view": ["z position (along the view axis)",
                                              "tilt about x", "tilt about y"]}
+
+
+def _mad_keep(v, k=4.0):
+    """Keep values within k robust sigmas (median absolute deviation) of the median."""
+    med = np.median(v)
+    mad = 1.4826 * np.median(np.abs(v - med)) + 1e-12
+    return np.abs(v - med) <= k * mad
 
 
 def mla_lens_centres(path, x_col_um=None):
