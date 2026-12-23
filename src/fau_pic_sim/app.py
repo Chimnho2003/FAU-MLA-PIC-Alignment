@@ -7,6 +7,7 @@ Binds to 127.0.0.1 only. Saves edits to params/user.json (defaults stay in param
 import argparse
 import copy
 import json
+import os
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -18,15 +19,36 @@ from .params import DEFAULT_PATH, Params
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB_INDEX = ROOT / "web" / "index.html"
-USER_PATH = ROOT / "params" / "user.json"
+# the desktop app sets these to a per-user folder (settings and status survive updates)
+USER_PATH = Path(os.environ.get("FAU_PIC_USER_FILE") or ROOT / "params" / "user.json")
+RUNTIME_DIR = Path(os.environ.get("FAU_PIC_RUNTIME_DIR") or ROOT / "runtime")
+
+# Old default values that a saved file may still carry. A saved value equal to one of these was not a
+# choice of the user, so the new default replaces it.
+SUPERSEDED = {("pic", "chip_thickness_um"): 300, ("pic", "chip_length_um"): 2000, ("mla", "plate_height_um"): 140}
+
+
+def merge_saved(defaults, saved, path=()):
+    """Defaults with the saved values put on top. New entries, sources and tags come from the defaults,
+    so a file saved by an older version still works."""
+    for k, node in defaults.items():
+        if not isinstance(node, dict) or not isinstance(saved.get(k), dict):
+            continue
+        if "value" in node and "tag" in node:
+            if "value" in saved[k] and SUPERSEDED.get(path + (k,), object()) != saved[k]["value"]:
+                node["value"] = saved[k]["value"]
+        else:
+            merge_saved(node, saved[k], path + (k,))
+    return defaults
 
 
 def current_params():
-    """User file if saved, else defaults. Returns (dict, source label)."""
+    """Defaults plus the user's saved values, if any. Returns (dict, source label)."""
+    data = Params.load(DEFAULT_PATH).to_dict()
     if USER_PATH.exists():
         with open(USER_PATH, encoding="utf-8") as f:
-            return json.load(f), "params/user.json"
-    return Params.load(DEFAULT_PATH).to_dict(), "params/default.json"
+            return merge_saved(data, json.load(f)), "params/user.json"
+    return data, "params/default.json"
 
 
 def generate(data, noise, max_points):
@@ -34,9 +56,9 @@ def generate(data, noise, max_points):
     rng = np.random.default_rng(p.value("sampling", "seed"))
     density = p.value("sampling", "points_per_um2")
     clouds = {
-        "pic": geometry.pic_cloud(p, rng, density, noise=noise),
+        "pic": geometry.pic_view_cloud(p, rng, noise=noise),
         "fau": geometry.fau_cloud(p, rng, density, noise=noise),
-        "mla": geometry.mla_cloud(p, rng, density, noise=noise),
+        "mla": geometry.mla_view_cloud(p, rng, noise=noise),
     }
     out, counts = {}, {}
     sub_rng = np.random.default_rng(0)
@@ -120,7 +142,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/", "/index.html"):
             self._send(200, WEB_INDEX.read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/api/version":
-            status_file = ROOT / "runtime" / "status.json"
+            status_file = RUNTIME_DIR / "status.json"
             status = json.loads(status_file.read_text(encoding="utf-8")) if status_file.exists() else None
             self._json(200, {"running": RUNNING_COMMIT, "started": STARTED, "status": status})
         elif self.path.startswith("/api/preset/"):

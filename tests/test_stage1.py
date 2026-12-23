@@ -44,8 +44,7 @@ class Stage1(unittest.TestCase):
 
     def test_channel_count_and_pitch(self):
         pts, nrm, lab = geometry.pic_cloud(self.p, self.rng, density=0.02, noise=False)
-        # Label 2 also holds dense waveguide-face points; the one-per-channel markers sit exactly at core height
-        ch = pts[(lab == geometry.LABEL_PIC_CHANNEL) & np.isclose(pts[:, 2], -self.p.value("pic", "core_height_um"))]
+        ch = pts[lab == geometry.LABEL_PIC_CHANNEL]
         self.assertEqual(len(ch), 16)
         self.assertAlmostEqual(np.diff(ch[:, 1]).mean(), 127.0, places=6)
 
@@ -69,6 +68,39 @@ class Stage1(unittest.TestCase):
         self.assertEqual(set(out), {"pic", "fau", "mla"})
         self.assertTrue(all(len(out[k]["x"]) <= 500 for k in out))
         self.assertGreater(n_unver, 0)
+
+    def test_view_cloud_dense_top_bottom_waveguides_sparse_elsewhere(self):
+        """CD 2026-12-23: many points on top, bottom, waveguides; few on sides and in the middle."""
+        g, p = geometry, self.p
+        cnt = lambda lab: {g.LABEL_NAMES[k]: int(n) for k, n in zip(*np.unique(lab, return_counts=True))}
+        pts, nrm, lab = g.pic_view_cloud(p, self.rng, noise=False)
+        c = cnt(lab)
+        self.assertGreater(min(c["pic_top"], c["pic_bottom"], c["pic_channel"]), 10 * max(c["pic_side"], c["pic_middle"]))
+        wg = pts[lab == g.LABEL_PIC_CHANNEL]
+        self.assertAlmostEqual(wg[:, 2].mean(), -p.value("pic", "core_height_um"), delta=0.1)
+        self.assertLessEqual(np.ptp(wg[:, 2]), p.value("pic", "waveguide_height_um") + 1e-9)
+        pts, nrm, lab = g.mla_view_cloud(p, self.rng, noise=False)
+        c = cnt(lab)
+        self.assertGreater(min(c["mla_top"], c["mla_bottom"]), c["mla_lens"])
+        self.assertGreater(c["mla_lens"], 5 * max(c["mla_side"], c["mla_middle"]))
+        # local x is up, local z the optical axis: back face at the substrate thickness
+        self.assertTrue(np.allclose(np.abs(pts[np.isin(lab, [g.LABEL_MLA_TOP, g.LABEL_MLA_BOTTOM]), 0]), p.value("mla", "plate_height_um") / 2))
+        self.assertAlmostEqual(pts[:, 2].min(), -p.value("mla", "substrate_thickness_um"), delta=1.0)
+        lens = lab == g.LABEL_MLA_LENS
+        self.assertAlmostEqual(pts[lens, 2].max(), p.value("mla", "lens_sag_um"), delta=0.1)
+
+    def test_settings_saved_by_an_older_version_still_work(self):
+        from fau_pic_sim.app import merge_saved, generate
+        from fau_pic_sim.params import Params as P
+        new, old = P.load().to_dict(), P.load().to_dict()
+        del old["pic"]["chip_width_um"], old["sampling"]["side_share"]
+        old["mla"]["plate_height_um"]["value"] = 140          # old default: replaced
+        old["pic"]["chip_thickness_um"]["value"] = 420        # user's own choice: kept
+        out = merge_saved(new, old)
+        self.assertEqual(out["mla"]["plate_height_um"]["value"], 2000)
+        self.assertEqual(out["pic"]["chip_thickness_um"]["value"], 420)
+        self.assertEqual(out["pic"]["chip_width_um"]["value"], 5000)
+        generate(out, noise=False, max_points=100)
 
     def test_analysis_normals_flat_plane_exact(self):
         from fau_pic_sim import analysis
@@ -97,11 +129,6 @@ class Stage1(unittest.TestCase):
     def test_analysis_surface_variation_flags_corner(self):
         from fau_pic_sim import analysis
         pts, nrm, lab = geometry.pic_cloud(self.p, self.rng, density=0.05, noise=False)
-        # surface edge test: the volume points (waveguide cores, bulk) add interior label boundaries
-        # that a surface detector cannot see; compare on the surface labels only
-        keep = np.isin(lab, [geometry.LABEL_PIC_TOP, geometry.LABEL_PIC_FACET, geometry.LABEL_PIC_CHANNEL,
-                             geometry.LABEL_PIC_BOTTOM])
-        pts, lab = pts[keep], lab[keep]
         edge = analysis.edges_surface_variation(pts, k=12, variation=0.02)
         truth = analysis.truth_edges_label_boundary(pts, lab)
         m = analysis.validate_edges(edge, truth, pts, tol_um=3.0)

@@ -11,8 +11,12 @@ from fau_pic_sim import dhm
 from fau_pic_sim.params import DEFAULT_PATH, Params
 
 
+PLATE_H = 2001.0   # at exactly 2000 um the plate phase is almost a whole number of cycles: no edge contrast
+
+
 def _params(dx=0.0, noise=None):
     d = json.load(open(DEFAULT_PATH, encoding="utf-8"))
+    d["mla"]["plate_height_um"]["value"] = PLATE_H
     d["dhm"]["mla_pose_dx_um"]["value"] = dx
     if noise is not None:
         d["dhm"]["phase_noise_rad"]["value"] = noise
@@ -69,6 +73,7 @@ class ReadbackPoseLimitsTest(unittest.TestCase):
             dx, dy = rng.uniform(-20, 20, 2)
             rot = rng.uniform(-1, 1)
             d = json.load(open(DEFAULT_PATH, encoding="utf-8"))
+            d["mla"]["plate_height_um"]["value"] = PLATE_H
             d["dhm"]["mla_pose_dx_um"]["value"] = float(dx)
             d["dhm"]["mla_pose_dy_um"]["value"] = float(dy)
             d["dhm"]["mla_pose_rot_deg"]["value"] = float(rot)

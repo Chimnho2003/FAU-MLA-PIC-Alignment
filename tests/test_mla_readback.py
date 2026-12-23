@@ -10,8 +10,13 @@ from fau_pic_sim import dhm
 from fau_pic_sim.params import DEFAULT_PATH, Params
 
 
-def _simulate(dx=0.0, dy=0.0, rot=0.0):
+# 2001 um: at exactly 2000 um the glass phase is almost a whole number of cycles (see PhaseCoincidence)
+PLATE_H = 2001.0
+
+
+def _simulate(dx=0.0, dy=0.0, rot=0.0, plate_h=PLATE_H):
     d = json.load(open(DEFAULT_PATH, encoding="utf-8"))
+    d["mla"]["plate_height_um"]["value"] = plate_h
     d["dhm"]["mla_pose_dx_um"]["value"] = dx
     d["dhm"]["mla_pose_dy_um"]["value"] = dy
     d["dhm"]["mla_pose_rot_deg"]["value"] = rot
@@ -63,6 +68,18 @@ class MlaReadbackShifted(unittest.TestCase):
         r = dhm.mla_readback(self.path)
         self.assertAlmostEqual(r["x_back_edge_um"], 866.0, delta=2.0)
         self.assertAlmostEqual(r["rotation_deg_from_back_edge"], 0.5, delta=0.1)
+
+
+class PhaseCoincidence(unittest.TestCase):
+    def test_height_with_whole_phase_cycles_is_reported_not_guessed(self):
+        """(n - 1) H / lambda near a whole number: plate and air look the same, so no number may be returned."""
+        path = _simulate(plate_h=2000.0)
+        try:
+            r = dhm.mla_readback(path)
+        finally:
+            os.remove(path)
+        self.assertTrue(r.get("edge_not_measurable"))
+        self.assertNotIn("pose_dx_um", r)
 
 
 if __name__ == "__main__":

@@ -43,20 +43,23 @@ class OutlineTest(unittest.TestCase):
             opd, amp = dhm.ray_opd(p, "mla", X2, Y2, q, dz_um=0.5, return_amp=True)
             contrast = np.abs(amp * np.exp(1j * k * opd) - 1.0)
             edge = _y_edge(contrast[:, 0], ys)
-            self.assertLessEqual(abs(edge - expect), PIX, f"plate edge {edge} vs {expect} at {q}")
+            # rolled plate: the outermost corner leans out by half the height * sin(roll)
+            lean = p.value("mla", "plate_height_um") / 2 * np.sin(np.radians(q["r"]))
+            self.assertLessEqual(abs(edge - expect - lean), PIX, f"plate edge {edge} vs {expect} + {lean} at {q}")
 
     def test_pic_chip_outline_y(self):
         p = self.p
         ys = np.arange(-1300.0, 1300.0, PIX)
         X2, Y2 = np.meshgrid(np.full_like(ys, -50.0), ys, indexing="xy")
+        p = _params(); p.set_value("pic", "chip_width_um", value=2072.0)   # both chip edges inside the scan
         expect = dhm._pic_half_y(p)
-        T = p.value("pic", "chip_thickness_um")
+        depth = p.value("pic", "chip_thickness_um") + p.value("pic", "core_height_um") + p.value("pic", "waveguide_height_um") / 2
         for q in (_q(), _q(p=0.5), _q(r=0.5)):
             opd = dhm.ray_opd(p, "pic", X2, Y2, q, dz_um=0.5)
             edge = _y_edge(opd[:, 0], ys)
-            # Roll tilts the slab: its silhouette edge moves by up to thickness * sin(roll)
-            tol = PIX + T * np.sin(np.radians(abs(q["r"]))) if "r" in q else PIX
-            self.assertLessEqual(abs(edge - expect), tol, f"chip edge {edge} vs {expect} at {q}")
+            # half of the thickness is crossed where the side face is at mid depth (pivot at the core height)
+            lean = (depth / 2 - p.value("pic", "core_height_um")) * np.sin(np.radians(q["r"]))
+            self.assertLessEqual(abs(edge - expect - lean), PIX, f"chip edge {edge} vs {expect} + {lean} at {q}")
 
 
 if __name__ == "__main__":

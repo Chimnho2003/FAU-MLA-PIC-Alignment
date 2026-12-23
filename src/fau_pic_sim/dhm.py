@@ -104,9 +104,8 @@ def _mla_half_y(p):
 
 
 def _pic_half_y(p):
-    """PIC chip half-width in y: outer waveguide centres plus half a pitch plus the edge ledge (guess)."""
-    N, pitch = p.value("pic", "waveguide_count"), p.value("pic", "channel_pitch_um")
-    return (N - 1) * pitch / 2 + pitch / 2 + p.value("pic", "ledge_width_um")
+    """PIC chip half-width in y: chip_width_um / 2 (chip centred on the waveguide row)."""
+    return p.value("pic", "chip_width_um") / 2.0
 
 
 def dhm_pose_from_viewer(q, piv):

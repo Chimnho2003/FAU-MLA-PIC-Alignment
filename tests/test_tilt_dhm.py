@@ -130,4 +130,5 @@ class BlankPlateFlat(unittest.TestCase):
         d = (r1 - r0)[plate]
         # constant offset (n - 1) * H * (1/cos - 1) is physical; the plate must be flat (no spread)
         self.assertLess(np.ptp(d), 1e-6)
-        self.assertLess(abs(d.mean()) - 0.45 * 140.0 * (1 / np.cos(np.deg2rad(0.5)) - 1), 1e-3)
+        H, n = p.value("mla", "plate_height_um"), p.value("mla", "substrate_n_1310")
+        self.assertAlmostEqual(d.mean(), (n - 1) * H * (1 / np.cos(np.deg2rad(0.5)) - 1), delta=1e-3)

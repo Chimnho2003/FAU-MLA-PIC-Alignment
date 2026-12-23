@@ -23,10 +23,14 @@ LABEL_FAU_LID = 4
 LABEL_FAU_FIBER = 5
 LABEL_MLA_LENS = 6
 LABEL_MLA_SUBSTRATE = 7
-LABEL_PIC_BOTTOM = 8     # chip bottom surface
-LABEL_PIC_BULK = 9       # few points in the clean bulk (no index step: weak or no signal)
-LABEL_MLA_BOTTOM = 10    # substrate bottom surface
-LABEL_MLA_BULK = 11      # few points in the clean MLA bulk
+# simulated detection cloud only (pic_view_cloud, mla_view_cloud)
+LABEL_PIC_BOTTOM = 8
+LABEL_PIC_MIDDLE = 9
+LABEL_MLA_TOP = 10
+LABEL_MLA_BOTTOM = 11
+LABEL_MLA_MIDDLE = 12
+LABEL_PIC_SIDE = 13
+LABEL_MLA_SIDE = 14
 
 LABEL_NAMES = {
     LABEL_PIC_TOP: "pic_top",
@@ -38,28 +42,13 @@ LABEL_NAMES = {
     LABEL_MLA_LENS: "mla_lens",
     LABEL_MLA_SUBSTRATE: "mla_substrate",
     LABEL_PIC_BOTTOM: "pic_bottom",
-    LABEL_PIC_BULK: "pic_bulk",
+    LABEL_PIC_MIDDLE: "pic_middle",
+    LABEL_MLA_TOP: "mla_top",
     LABEL_MLA_BOTTOM: "mla_bottom",
-    LABEL_MLA_BULK: "mla_bulk",
+    LABEL_MLA_MIDDLE: "mla_middle",
+    LABEL_PIC_SIDE: "pic_side",
+    LABEL_MLA_SIDE: "mla_side",
 }
-
-
-WG_FACTOR = 4.0      # waveguide faces: density multiplier (dense: the core is the detectable feature)
-BULK_FRACTION = 0.03 # bulk points as a share of the surface points (few points inside)
-
-
-def _bulk_fraction(p):
-    try:
-        return p.value("sampling", "bulk_fraction")
-    except KeyError:
-        return BULK_FRACTION
-
-
-def _wg_factor(p):
-    try:
-        return p.value("sampling", "waveguide_density_factor")
-    except KeyError:
-        return WG_FACTOR
 
 
 def sigma_from_ra(ra_nm):
@@ -103,8 +92,7 @@ def pic_cloud(p, rng, density, noise=True):
     core_h = p.value("pic", "core_height_um")
     ledge = p.value("pic", "ledge_width_um")
     sigma = sigma_from_sq(p.value("pic", "roughness_Sq_nm")) if noise else 0.0
-    Y = (N - 1) * pitch
-    half_y = Y / 2.0 + 2 * pitch
+    half_y = p.value("pic", "chip_width_um") / 2.0
 
     pts, nrm, lab = [], [], []
 
@@ -133,51 +121,6 @@ def pic_cloud(p, rng, density, noise=True):
     pts.append(np.column_stack([np.full(N, xc), ys, np.full(N, zc)]))
     nrm.append(np.tile(ideal, (N, 1)))
     lab.append(np.full(N, LABEL_PIC_CHANNEL))
-
-    # Chip bottom at z = -depth (depth = cladding + core stack + chip, as in the DHM model)
-    wgH = p.value("pic", "waveguide_height_um"); wgW = p.value("pic", "waveguide_width_um")
-    uc = max(0.05, core_h - wgH / 2.0)
-    depth = uc + wgH + p.value("pic", "lower_cladding_um") + t
-    n_bot = _count((L + ledge) * 2 * half_y, density)
-    x_b, y_b = _sample_rect(rng, n_bot, (-(L + ledge), 0.0), (-half_y, half_y))
-    z_b = np.full(n_bot, -depth) + rng.normal(0.0, sigma, n_bot)
-    pts.append(np.column_stack([x_b, y_b, z_b]))
-    nrm.append(np.tile([0.0, 0.0, -1.0], (n_bot, 1)))
-    lab.append(np.full(n_bot, LABEL_PIC_BOTTOM))
-
-    # Waveguide cores: dense samples on the four faces of each core (top, bottom, two sides), along x.
-    # The core is detected because its index differs from the cladding, so its faces carry the signal.
-    wg_len = L + ledge
-    zc_top, zc_bot = -(uc), -(uc + wgH)
-    for i in range(N):
-        yc = (i - (N - 1) / 2.0) * pitch
-        for kind in ("top", "bottom", "side_a", "side_b"):
-            area = wg_len * (wgW if kind in ("top", "bottom") else wgH)
-            n_w = _count(area, density * _wg_factor(p))
-            xw = rng.uniform(-wg_len, 0.0, n_w)
-            if kind in ("top", "bottom"):
-                uw = rng.uniform(-wgW / 2.0, wgW / 2.0, n_w)
-                zw = np.full(n_w, zc_top if kind == "top" else zc_bot)
-                yw = yc + uw
-                nv = np.tile([0.0, 0.0, 1.0 if kind == "top" else -1.0], (n_w, 1))
-            else:
-                sgn = -1.0 if kind == "side_a" else 1.0
-                uw = rng.uniform(zc_bot, zc_top, n_w)
-                zw = uw
-                yw = np.full(n_w, yc + sgn * wgW / 2.0)
-                nv = np.tile([0.0, sgn, 0.0], (n_w, 1))
-            pts.append(_displace(np.column_stack([xw, yw, zw]), nv, rng, sigma))
-            nrm.append(nv)
-            lab.append(np.full(n_w, LABEL_PIC_CHANNEL))
-
-    # Bulk: a few points in the clean chip volume (no index step: little or no signal),
-    # a fixed share of the surface points so the picture stays surface-led
-    n_bulk = max(1, int(round(_bulk_fraction(p) * sum(len(q) for q in pts))))
-    x_k, y_k = _sample_rect(rng, n_bulk, (-wg_len, 0.0), (-half_y, half_y))
-    z_k = rng.uniform(-depth, 0.0, n_bulk)
-    pts.append(np.column_stack([x_k, y_k, z_k]))
-    nrm.append(np.tile([0.0, 0.0, 1.0], (n_bulk, 1)))
-    lab.append(np.full(n_bulk, LABEL_PIC_BULK))
 
     return _stack(pts, nrm, lab)
 
@@ -300,24 +243,105 @@ def mla_cloud(p, rng, density, noise=True):
         nrm.append(n_vec)
         lab.append(np.full(n_lens, LABEL_MLA_LENS))
 
-    # Substrate bottom at z = -plate height (plate thickness along z, as in the DHM model)
-    plateH = p.value("mla", "plate_height_um")
-    n_mb = _count(2 * half_x * 2 * half_y, density)
-    x_mb, y_mb = _sample_rect(rng, n_mb, (-half_x, half_x), (-half_y, half_y))
-    z_mb = np.full(n_mb, -plateH) + rng.normal(0.0, sigma_sub, n_mb)
-    pts.append(np.column_stack([x_mb, y_mb, z_mb]))
-    nrm.append(np.tile([0.0, 0.0, -1.0], (n_mb, 1)))
-    lab.append(np.full(n_mb, LABEL_MLA_BOTTOM))
-
-    # Bulk: few points in the clean substrate volume
-    n_mk = max(1, int(round(_bulk_fraction(p) * sum(len(q) for q in pts))))
-    x_mk, y_mk = _sample_rect(rng, n_mk, (-half_x, half_x), (-half_y, half_y))
-    z_mk = rng.uniform(-plateH, 0.0, n_mk)
-    pts.append(np.column_stack([x_mk, y_mk, z_mk]))
-    nrm.append(np.tile([0.0, 0.0, 1.0], (n_mk, 1)))
-    lab.append(np.full(n_mk, LABEL_MLA_BULK))
-
     return _stack(pts, nrm, lab)
+
+
+def _share_counts(p, feature_key):
+    """Points per group for the simulated detection cloud: (each of top and bottom, feature, side, middle)."""
+    total = int(p.value("sampling", "view_points_per_part"))
+    f, sd, m = (float(p.value("sampling", k)) for k in (feature_key, "side_share", "middle_share"))
+    if total < 1 or min(f, sd, m) < 0 or f + sd + m > 1:
+        raise ValueError("point shares must be 0 or more and add up to 1 or less")
+    n = [int(round(total * v)) for v in (f, sd, m)]
+    return max(0, (total - sum(n)) // 2), n[0], n[1], n[2]
+
+
+def _box_side_points(rng, n, x0, x1, y0, y1, z0, z1):
+    """n points spread evenly by area over the four upright faces of a box (z is up)."""
+    ax, ay = (y1 - y0), (x1 - x0)
+    face = rng.choice(4, n, p=np.array([ax, ax, ay, ay]) / (2.0 * (ax + ay)))
+    x, y = _sample_rect(rng, n, (x0, x1), (y0, y1))
+    x = np.where(face == 0, x0, np.where(face == 1, x1, x))
+    y = np.where(face == 2, y0, np.where(face == 3, y1, y))
+    nv = np.array([[-1.0, 0, 0], [1.0, 0, 0], [0, -1.0, 0], [0, 1.0, 0]])[face]
+    return np.column_stack([x, y, rng.uniform(z0, z1, n)]), nv
+
+
+def _box_layers(rng, box, n_face, n_side, n_mid, sigma):
+    """Top, bottom, side and middle points of a box, as [(points, normals), ...]."""
+    x0, x1, y0, y1, z0, z1 = box
+    out = []
+    for z, nz in ((z1, 1.0), (z0, -1.0)):
+        x, y = _sample_rect(rng, n_face, (x0, x1), (y0, y1))
+        out.append((np.column_stack([x, y, z + rng.normal(0.0, sigma, n_face)]), np.tile([0.0, 0.0, nz], (n_face, 1))))
+    out.append(_box_side_points(rng, n_side, *box))
+    x, y = _sample_rect(rng, n_mid, (x0, x1), (y0, y1))
+    out.append((np.column_stack([x, y, rng.uniform(z0, z1, n_mid)]), np.tile([0.0, 0.0, 1.0], (n_mid, 1))))
+    return out
+
+
+def pic_view_cloud(p, rng, noise=True):
+    """Simulated detection cloud of the whole PIC (same frame as pic_cloud).
+
+    Dense: top layer, bottom layer and waveguide cores (index step to the cladding). Sparse: the side
+    faces and the clean bulk, which the system does not focus on (CD, 2026-12-23)."""
+    N, pitch = p.value("pic", "waveguide_count"), p.value("pic", "channel_pitch_um")
+    L, hy = p.value("pic", "chip_length_um"), p.value("pic", "chip_width_um") / 2.0
+    wgH, wgW = p.value("pic", "waveguide_height_um"), p.value("pic", "waveguide_width_um")
+    wgF, taper = p.value("pic", "waveguide_facet_width_um"), p.value("pic", "waveguide_taper_length_um")
+    core = p.value("pic", "core_height_um")
+    uc = max(0.05, core - wgH / 2.0)
+    depth = uc + wgH + p.value("pic", "lower_cladding_um") + p.value("pic", "chip_thickness_um")
+    sigma = sigma_from_sq(p.value("pic", "roughness_Sq_nm")) if noise else 0.0
+    n_face, n_wg, n_side, n_mid = _share_counts(p, "waveguide_share")
+    groups = _box_layers(rng, (-L, 0.0, -hy, hy, -depth, 0.0), n_face, n_side, n_mid, sigma)
+    labels = [LABEL_PIC_TOP, LABEL_PIC_BOTTOM, LABEL_PIC_SIDE, LABEL_PIC_MIDDLE]
+
+    # points on the four long faces of every core, spread by face width
+    x = rng.uniform(-L, 0.0, n_wg)
+    yc = (rng.integers(0, N, n_wg) - (N - 1) / 2.0) * pitch
+    w = np.full(n_wg, float(wgW))
+    if taper > 0:
+        w = wgF + (wgW - wgF) * np.clip(-x / taper, 0.0, 1.0)
+    face = rng.choice(4, n_wg, p=np.array([wgW, wgW, wgH, wgH]) / (2.0 * (wgW + wgH)))
+    u, v = rng.uniform(-0.5, 0.5, n_wg), rng.uniform(-0.5, 0.5, n_wg)
+    v = np.where(face == 0, 0.5, np.where(face == 1, -0.5, v))
+    u = np.where(face == 2, -0.5, np.where(face == 3, 0.5, u))
+    nv = np.array([[0, 0, 1.0], [0, 0, -1.0], [0, -1.0, 0], [0, 1.0, 0]])[face]
+    groups.append((np.column_stack([x, yc + u * w, -(uc + wgH / 2.0) + v * wgH]), nv))
+    labels.append(LABEL_PIC_CHANNEL)
+    return _stack([g[0] for g in groups], [g[1] for g in groups],
+                  [np.full(len(g[0]), k) for g, k in zip(groups, labels)])
+
+
+def mla_view_cloud(p, rng, noise=True):
+    """Simulated detection cloud of the MLA, in the frame of mla_cloud: local x = up (Z in the scene),
+    y = lens row, local z = optical axis toward the PIC (front face at 0, back face at -substrate thickness).
+
+    Dense: top and bottom layers and the lenses. Sparse: the other faces and the clean bulk."""
+    N, pitch = p.value("mla", "lens_count"), p.value("mla", "lens_pitch_um")
+    R, a = p.value("mla", "lens_radius_um"), p.value("mla", "lens_base_diameter_um") / 2.0
+    H, thk = p.value("mla", "plate_height_um"), p.value("mla", "substrate_thickness_um")
+    if R <= a:
+        raise ValueError("lens_radius_um must exceed half the base diameter")
+    hy = (N - 1) * pitch / 2.0 + pitch / 2.0
+    sigma = sigma_from_ra(p.value("mla", "lens_roughness_Ra_nm")) if noise else 0.0
+    sigma_sub = sigma_from_sq(p.value("mla", "substrate_roughness_Sq_nm")) if noise else 0.0
+    n_face, n_lens, n_side, n_mid = _share_counts(p, "lens_share")
+    # box in (optical axis, row, up), then swapped to the local frame
+    box = _box_layers(rng, (-thk, 0.0, -hy, hy, -H / 2.0, H / 2.0), n_face, n_side, n_mid, sigma_sub)
+    groups = [(q[:, ::-1], n[:, ::-1]) for q, n in box]
+    labels = [LABEL_MLA_TOP, LABEL_MLA_BOTTOM, LABEL_MLA_SIDE, LABEL_MLA_MIDDLE]
+
+    zc = -math.sqrt(R * R - a * a)
+    yc = (rng.integers(0, N, n_lens) - (N - 1) / 2.0) * pitch
+    r, th = a * np.sqrt(rng.uniform(0.0, 1.0, n_lens)), rng.uniform(0.0, 2 * math.pi, n_lens)
+    n_vec = np.column_stack([r * np.cos(th), r * np.sin(th), np.sqrt(R * R - r * r)]) / R
+    pts = n_vec * R + np.column_stack([np.zeros(n_lens), yc, np.full(n_lens, zc)])
+    groups.append((_displace(pts, n_vec, rng, sigma), n_vec))
+    labels.append(LABEL_MLA_LENS)
+    return _stack([g[0] for g in groups], [g[1] for g in groups],
+                  [np.full(len(g[0]), k) for g, k in zip(groups, labels)])
 
 
 def _stack(pts, nrm, lab):

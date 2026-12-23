@@ -117,6 +117,12 @@
       "source": "Assumed, CD approved 2026-12-23 as default: paper 18 gives no die size. Comparable APL 161 chips: 4.9 mm and 10 mm long (APL 161 PIC1 4.9 x 4.9, PIC2 10 x 5). PDK not received.",
       "tag": "assumed"
     },
+    "chip_width_um": {
+      "value": 5000,
+      "unit": "um",
+      "source": "Assumed, CD approved 2026-12-23: paper 18 gives no die size. Comparable APL 161 chips: 4.9 x 4.9 mm and 10 x 5 mm. Y extent of the chip, centred on the waveguide row.",
+      "tag": "assumed"
+    },
     "waveguide_width_um": {
       "value": 6.0,
       "unit": "um",
@@ -258,10 +264,10 @@
       "tag": "guess"
     },
     "plate_height_um": {
-      "value": 140,
+      "value": 2000,
       "unit": "um",
-      "source": "guess; plate strip height around the lens row, not from catalogue",
-      "tag": "guess"
+      "source": "Assumed, CD approved 2026-12-23: vertical (Z) height, in no document (range 1 to 7 mm, Sumita upper limit 7 mm). The DHM light crosses this height.",
+      "tag": "assumed"
     }
   },
   "fau": {
@@ -318,7 +324,7 @@
     "points_per_um2": {
       "value": 0.05,
       "unit": "1/um2",
-      "source": "software setting",
+      "source": "software setting: surface clouds used by \"Analyse surface\" only, not by the 3D view",
       "tag": "guess"
     },
     "seed": {
@@ -327,16 +333,34 @@
       "source": "software setting",
       "tag": "guess"
     },
-    "bulk_fraction": {
-      "value": 0.03,
+    "view_points_per_part": {
+      "value": 24000,
       "unit": "",
-      "source": "Our choice: few points in the clean bulk (no index step, weak signal). Share of surface points.",
+      "source": "Points drawn per part in the 3D view.",
       "tag": "our choice"
     },
-    "waveguide_density_factor": {
-      "value": 4.0,
+    "waveguide_share": {
+      "value": 0.25,
       "unit": "",
-      "source": "Our choice: waveguide core faces are dense, the core index step is the detectable feature.",
+      "source": "Share of the PIC points on the waveguide cores (index step, so detectable). Top and bottom layers share what is left.",
+      "tag": "our choice"
+    },
+    "lens_share": {
+      "value": 0.15,
+      "unit": "",
+      "source": "Share of the MLA points on the lens surfaces. Top and bottom layers share what is left.",
+      "tag": "our choice"
+    },
+    "side_share": {
+      "value": 0.02,
+      "unit": "",
+      "source": "Share of points on side faces and edges. Low: the system does not focus there (CD, 2026-12-23).",
+      "tag": "our choice"
+    },
+    "middle_share": {
+      "value": 0.01,
+      "unit": "",
+      "source": "Share of points inside the clean bulk. Low: no index step (CD, 2026-12-23).",
       "tag": "our choice"
     }
   },

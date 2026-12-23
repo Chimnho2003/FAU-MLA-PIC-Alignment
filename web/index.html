@@ -281,7 +281,7 @@ function geom() {
   const chipL = num(p.pic, 'chip_length_um', 2000), chipT = num(p.pic, 'chip_thickness_um', 300);
   const lc = num(p.pic, 'lower_cladding_um', 2.0);
   const uc = Math.max(0.05, coreDepth - wgH / 2);   // upper cladding so the core centre sits at core_height_um
-  const halfY = (N - 1) * pitch / 2 + 2 * pitch;
+  const halfY = (N - 1) * pitch / 2 + pitch / 2;   // MLA row half-width (same as geometry and DHM plate)
   const lensR = num(p.mla, 'lens_radius_um', 200), lensA = num(p.mla, 'lens_base_diameter_um', 125) / 2;
   const sag = num(p.mla, 'lens_sag_um', 10);
   const Gp = num(p.mla, 'gap_to_pic_um', 100), thk = num(p.mla, 'substrate_thickness_um', 760);
@@ -289,7 +289,8 @@ function geom() {
   const Gm = num(p.fau, 'gap_to_mla_um', 100), blockL = num(p.fau, 'block_margin_um', 200);
   const fauH = num(p.fau, 'cladding_diameter_um', 125) / 2 + 20, lidH = num(p.fau, 'lid_height_um', 60);
   const XF = Gp + thk + Gm;
-  return { pitch, N, coreDepth, wgH, wgW, wgF, taperL, chipL, chipT, lc, uc, halfY,
+  const chipW = num(p.pic, 'chip_width_um', 5000), picHalfY = chipW / 2;
+  return { pitch, N, coreDepth, wgH, wgW, wgF, taperL, chipL, chipT, lc, uc, halfY, picHalfY, chipW,
            lensR, lensA, sag, Gp, thk, plateH, XF, blockL, fauH, lidH };
 }
 
@@ -470,7 +471,7 @@ function buildScene(minPx, scale) {
         const zf = ZT - k * D.pitch;
         if (zf < -D.depth - D.pitch / 2 || zf > D.pitch / 2) continue;   // only layers crossing the PIC
         const zd = ZT - k * dispPitch, on = k === sel;
-        solids.push(...boxFaces(-GS.chipL, 0, -G.halfY, G.halfY, zd - dispT / 2, zd + dispT / 2,
+        solids.push(...boxFaces(-GS.chipL, 0, -G.picHalfY, G.picHalfY, zd - dispT / 2, zd + dispT / 2,
           on ? '#0E7490' : '#94A3B8', on ? 0.75 : 0.05, on ? 'dof-sel' : 'dof'));
       }
       if (showWg) {
@@ -491,7 +492,7 @@ function buildScene(minPx, scale) {
   } else {
     document.getElementById('lay-kv').textContent = '';
     if (showPic) {
-      const y0 = -G.halfY, y1 = G.halfY;
+      const y0 = -G.picHalfY, y1 = G.picHalfY;
       const cols = { sub: '#94A3B8', lc: '#CBD5E1', uc: '#E2E8F0' };
       for (const s of L.pic) {
         if (s.key === 'core') continue;
@@ -543,8 +544,8 @@ function buildScene(minPx, scale) {
 function sceneBounds(G, L, showPic, showMla, showFau) {
   let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity, zmin = Infinity, zmax = -Infinity;
   const add = (x, y, z) => { xmin = Math.min(xmin, x); xmax = Math.max(xmax, x); ymin = Math.min(ymin, y); ymax = Math.max(ymax, y); zmin = Math.min(zmin, z); zmax = Math.max(zmax, z); };
-  if (showPic) { add(-G.chipL, -G.halfY, -G.chipT); add(0, G.halfY, 20); }
-  if (showMla) { add(L.mla[0].x0 - 20, -G.halfY, -G.plateH); add(G.Gp + G.thk + 50, G.halfY, G.plateH); }
+  if (showPic) { add(-G.chipL, -G.picHalfY, -G.chipT); add(0, G.picHalfY, 20); }
+  if (showMla) { add(L.mla[0].x0 - 20, -G.halfY, G.zAxis - G.plateH / 2); add(G.Gp + G.thk + 50, G.halfY, G.zAxis + G.plateH / 2); }
   if (showFau) { add(G.XF, -G.halfY, -G.fauH); add(G.XF + G.blockL, G.halfY, G.fauH); }
   if (!isFinite(xmin)) { xmin = -100; xmax = 100; ymin = -100; ymax = 100; zmin = -100; zmax = 100; }
   return { xmin, xmax, ymin, ymax, zmin, zmax };
@@ -649,7 +650,7 @@ function drawPoints(ctx, W, H) {
       const [sx, sy] = proj(P); const [X, Y] = toScreen(sx, sy, W, H);
       let col = name === 'pic' ? '#334155' : name === 'mla' ? '#0f766e' : '#64748B';
       if (dofMap && name === 'pic' && c.label[i] === 2) col = C.wg;      // waveguide channel points
-      if (c.label[i] === 9 || c.label[i] === 11) col = '#CBD5E1';        // bulk: few points, pale
+      if (c.label[i] === 9 || c.label[i] === 12) col = '#CBD5E1';        // bulk: few points, pale
       if (mode === 'edge') col = c.edge[i] ? C.edge : '#94A3B8';
       else if (mode === 'nerr') { const t = Math.min(1, c.normal_err[i] / 10); col = `rgb(${Math.round(14 + t * 230)},${Math.round(116 + (1 - t) * 80)},${Math.round(144 + (1 - t) * 0)})`; }
       ctx.fillStyle = col;
@@ -1063,7 +1064,7 @@ document.getElementById('dhm').addEventListener('click', async () => {
 // ---------- server calls ----------
 document.getElementById('gen').addEventListener('click', async () => {
   const st = document.getElementById('status'); st.textContent = 'generating points...';
-  const body = { params, noise: true, max_points: 12000 };
+  const body = { params, noise: true, max_points: 200000 };
   const r = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json();
   if (j.error) { st.textContent = 'error: ' + j.error; return; }
