@@ -51,15 +51,31 @@ def _load_default_params():
         return Params(json.load(fh))
 
 
-def _mla_pose_xy(p, X, Y):
-    """Map grid points into the nominal MLA frame: undo the simulated shift and in-plane rotation."""
-    dx = p.value("dhm", "mla_pose_dx_um"); dy = p.value("dhm", "mla_pose_dy_um")
-    th = -np.deg2rad(p.value("dhm", "mla_pose_rot_deg"))  # sign: positive input reads back positive
+def _pose_map(X, Y, dx, dy, rot_deg):
+    """Grid point -> nominal part frame for an in-plane pose: undo the shift (dx, dy), then the rotation."""
+    th = -np.deg2rad(rot_deg)  # sign: positive input reads back positive
     Xs, Ys = X - dx, Y - dy
     return np.cos(th) * Xs + np.sin(th) * Ys, -np.sin(th) * Xs + np.cos(th) * Ys
 
 
-def _mla_opd(p, X, Y):
+def dhm_pose_from_viewer(q, piv):
+    """Viewer pose (X, Y, Z, pitch, yaw, roll; pivot piv = (x, y) of the part) -> in-plane DHM pose.
+    Viewer map: P' = R(yaw)(P - piv) + piv + t. Equivalent grid form: nominal = R(-yaw)(P' - d),
+    with d = piv + t - R(yaw) piv. Returns (dx, dy, rot_deg) for _pose_map."""
+    a = np.deg2rad(q["yw"]); c, s_ = np.cos(a), np.sin(a)
+    rx = c * piv[0] - s_ * piv[1]; ry = s_ * piv[0] + c * piv[1]
+    # DHM rot sense is opposite to the viewer yaw (the DHM map is R(+rot)), so rot = -yaw.
+    return piv[0] + q["x"] - rx, piv[1] + q["y"] - ry, float(-q["yw"])
+
+
+def _mla_pose_xy(p, X, Y, pose=None):
+    if pose is not None:
+        return _pose_map(X, Y, *pose)
+    return _pose_map(X, Y, p.value("dhm", "mla_pose_dx_um"), p.value("dhm", "mla_pose_dy_um"),
+                     p.value("dhm", "mla_pose_rot_deg"))
+
+
+def _mla_opd(p, X, Y, pose=None):
     """MLA side profile seen from the top (light goes along z through the lens and plate).
     Lens: cap along x, lateral radius in (y, z). Along z through (x, y) the chord is 2*sqrt(rho^2 - dy^2),
     where rho is the lateral radius of the cap at that x. Plate: thickness plate_height_um along z."""
@@ -74,7 +90,7 @@ def _mla_opd(p, X, Y):
     halfY = (N - 1) * pitch / 2 + pitch / 2
     n_l = p.value("mla", "lens_n_1310") or 1.5
     n_s = p.value("mla", "substrate_n_1310") or 1.45
-    X, Y = _mla_pose_xy(p, X, Y)
+    X, Y = _mla_pose_xy(p, X, Y, pose)
     Cx = Gp - sag + R
     u = Cx - X
     rho2 = np.where(u >= 0, R * R - u * u, a * a)
@@ -88,7 +104,7 @@ def _mla_opd(p, X, Y):
     return (n_l - 1) * t_lens + (n_s - 1) * t_plate
 
 
-def object_opd(p, pixel_um=None, include_mla=True):
+def object_opd(p, pixel_um=None, include_mla=True, pose=None):
     """Object OPD (um) on the top-view grid: PIC for x<=0, air gap, MLA for x>Gp-sag."""
     lam = p.value("wavelength_nm") / 1000.0
     fov = p.value("dhm", "fov_x_um")
@@ -106,9 +122,20 @@ def object_opd(p, pixel_um=None, include_mla=True):
     x = -fov + dx * (np.arange(int(round((fov + xmax) / dx))) + 0.5)
     y = -halfY + dx * (np.arange(int(round(2 * halfY / dx))) + 0.5)
     X, Y = np.meshgrid(x, y, indexing="xy")
-    opd = np.where(X <= 0, _pic_opd(p, X, Y, dx, G, N, pitch, chipT, lc, wgH, uc), 0.0)
+    pic_pose, mla_pose = None, None
+    if pose is not None:
+        chipL = p.value("pic", "chip_length_um")
+        Gp, thk = p.value("mla", "gap_to_pic_um"), p.value("mla", "substrate_thickness_um")
+        if "pic" in pose:
+            pic_pose = dhm_pose_from_viewer(pose["pic"], (-chipL / 2.0, 0.0))
+        if "mla" in pose:
+            mla_pose = dhm_pose_from_viewer(pose["mla"], (Gp + thk / 2.0, 0.0))
+    Xp, Yp = X, Y
+    if pic_pose is not None:
+        Xp, Yp = _pose_map(X, Y, *pic_pose)
+    opd = np.where(Xp <= 0, _pic_opd(p, Xp, Yp, dx, G, N, pitch, chipT, lc, wgH, uc), 0.0)
     if include_mla:
-        opd = opd + _mla_opd(p, X, Y)
+        opd = opd + _mla_opd(p, X, Y, pose=mla_pose)
     alpha = p.value("dhm", "alpha_per_cm") * 1e-4
     amp = np.exp(-0.5 * alpha * opd / max(1e-12, 1.0)) * np.ones_like(opd)
     return x, y, opd, amp, lam
@@ -169,9 +196,9 @@ def angular_spectrum(field, dx_um, z_um, lam_um):
     return np.fft.ifft2(np.fft.fft2(field) * H)
 
 
-def simulate(p, seed=None, pixel_um=None):
+def simulate(p, seed=None, pixel_um=None, pose=None):
     """Return dict with object amplitude/phase and sensor intensity (noisy) on the grid."""
-    x, y, opd, amp, lam = object_opd(p, pixel_um, include_mla=bool(p.value("dhm", "include_mla")))
+    x, y, opd, amp, lam = object_opd(p, pixel_um, include_mla=bool(p.value("dhm", "include_mla")), pose=pose)
     dx = float(x[1] - x[0])
     field_obj = amp * np.exp(1j * 2 * np.pi * opd / lam)
     z = p.value("dhm", "sensor_distance_um")
@@ -378,11 +405,26 @@ def save_figure(path, arr, title, unit, extent_um, mask=None, fmt="PNG"):
     canvas.save(path, format=fmt)
 
 
-def dhm_bundle(p):
+def pose_notes(pose):
+    """What the DHM model can and cannot take from the shared 6-DOF pose (shown in the app)."""
+    if not pose:
+        return []
+    notes = ["In-plane X, Y and yaw applied to PIC and MLA (top-view thin object)."]
+    for part in ("pic", "mla"):
+        q = pose.get(part)
+        if q and any(abs(q[k]) > 1e-9 for k in ("z", "p", "r")):
+            notes.append(f"{part.upper()}: Z, pitch and roll are not in the DHM model (one top view, thin object); ignored.")
+    q = pose.get("fau")
+    if q and any(abs(q[k]) > 1e-9 for k in ("x", "y", "z", "p", "yw", "r")):
+        notes.append("FAU: not in the DHM object (FAU off in this transmission model); ignored.")
+    return notes
+
+
+def dhm_bundle(p, pose=None):
     """Everything the app panel needs: summary, reconstructed images (PNG bytes, base64) and notes."""
     import base64
     import io
-    out = simulate(p)
+    out = simulate(p, pose=pose)
     rec = reconstruct(p, out)
     ext = float(out["x"][-1] - out["x"][0])
     figs = {}
@@ -400,7 +442,7 @@ def dhm_bundle(p):
     s["alias_fraction"] = rec["alias_fraction"]
     s["noise_rad"] = rec["phase_noise_rad"]
     s["resolution_um"] = rec["resolution_um"]
-    return {"summary": s, "images": figs}
+    return {"summary": s, "images": figs, "pose_notes": pose_notes(pose)}
 
 
 def mla_readback(path, thr=0.3, back_guess_um=None):

@@ -896,11 +896,12 @@ document.getElementById('dhm').addEventListener('click', async () => {
   box.style.display = 'block'; txt.textContent = 'computing DHM images (about 15 s)...';
   imgs.innerHTML = '';
   try {
-    const r = await fetch('/api/dhm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ params }) });
+    const r = await fetch('/api/dhm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ params, pose: POSE }) });
     const d = await r.json(), s = d.summary;
     txt.textContent = `PIC + gap + MLA, FAU off. Pixel ${s.grid_dx_um.toFixed(2)} um, wavelength ${s.wavelength_nm} nm, sensor ${s.sensor_distance_um} um (assumed). `
       + `Waveguide phase step ${s.wg_step_rad.toFixed(2)} rad vs noise ${s.noise_rad} rad (SNR ${s.snr_wg.toFixed(0)}). `
       + `Grey = unresolved lens rim: ${(100 * s.alias_fraction).toFixed(1)} % of pixels. Phase is wrapped: total OPD ${s.opd_um_max.toFixed(0)} um, ${s.phase_cycles_max.toFixed(0)} cycles through the chip. One top view cannot separate top and bottom surfaces.`;
+    if (d.pose_notes && d.pose_notes.length) txt.textContent += ' Pose: ' + d.pose_notes.join(' ');
     for (const [k, b64] of Object.entries(d.images)) {
       const im = document.createElement('img'); im.src = 'data:image/png;base64,' + b64; im.style.height = '260px'; im.title = k;
       imgs.appendChild(im);

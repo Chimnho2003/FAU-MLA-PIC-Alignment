@@ -141,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/dhm":
                 from . import dhm
                 body = self._body()
-                self._json(200, dhm.dhm_bundle(Params(body["params"])))
+                self._json(200, dhm.dhm_bundle(Params(body["params"]), pose=body.get("pose")))
             elif self.path == "/api/analyze":
                 body = self._body()
                 self._json(200, analyse(body["params"], bool(body.get("noise", True)), int(body.get("max_points", 12000))))
