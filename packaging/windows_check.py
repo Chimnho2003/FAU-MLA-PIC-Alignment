@@ -70,7 +70,7 @@ class App:
     def __init__(self, appdata, **env):
         self.base = Path(appdata) / "PML CPO"
         full = dict(os.environ, APPDATA=str(appdata), FAU_PIC_CHECK_SECONDS="20", FAU_PIC_UPDATE_REF=OLD_REF,
-                    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={CDP}", **env)
+                    FAU_PIC_DEBUG_PORT=str(CDP), **env)
         self.proc = subprocess.Popen([str(INSTALL / EXE)], env=full)
 
     def running(self):

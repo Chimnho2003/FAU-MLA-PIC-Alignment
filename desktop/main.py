@@ -244,6 +244,8 @@ class Api:
 def gui():
     import webview   # pywebview: the window uses Edge WebView2 on Windows (built into Windows 10/11)
 
+    if os.environ.get("FAU_PIC_DEBUG_PORT"):   # tests only: lets the Windows check drive the real window
+        webview.settings["REMOTE_DEBUGGING_PORT"] = int(os.environ["FAU_PIC_DEBUG_PORT"])
     use_windows_certificates()
     data = data_dir()
     data.mkdir(parents=True, exist_ok=True)
