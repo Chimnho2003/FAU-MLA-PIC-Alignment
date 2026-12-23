@@ -45,10 +45,14 @@ Roughness: Gaussian height noise. PIC uses Sq directly. FAU uses Ra, converted w
 - Edge detection, normals from real clouds, pose estimation (later steps).
 - MLA geometry is an assumption (1D row, spherical lens caps). CD has not defined the MLA yet.
 
-## 2.5D viewer and DOF layers
+## 3D view
 
 Run: `PYTHONPATH=src python -m fau_pic_sim.app` (opens http://127.0.0.1:8765).
 
-- Views: PIC, MLA and FAU are separate solids. PIC shows substrate, lower cladding, waveguide layer (orange, display width) and upper cladding. MLA shows lens layer and substrate with lens caps. FAU is off by default.
-- DOF focus layers (toolbar): one layer = points in focus at one SWIR DHM focus position. Thickness = depth of field, DOF = 2 lambda / NA^2 (air), from SWIR DHM handoff report v5, Sec. 5.2. Spacing = DOF + 2 um gap, or a 2 um focus step (setting). Step through layers with the slider; PIC points outside the current layer are hidden when "in-focus only" is on.
-- Unknown and marked as guesses in `params/default.json` (`optics`): objective NA (0.14, guess), magnification and pixel pitch (not received, so the DOF detector term is not applied). Depth in glass/Si is apparent depth x n (not applied). Top view assumed.
+- Only points are drawn. Dense: top layer, bottom layer, waveguides (PIC) and, less, lenses (MLA). Sparse: side faces and the clean bulk. Shares and total are settings under "Point cloud" (`sampling` in `params/default.json`).
+- App axes: X = along the light, Y = along the row, Z = up toward the DHM sensor. Origins: PIC = core centre of waveguide 1 at the facet, MLA = tip of lens 1.
+- Moving a part shows its original origin, a faint copy, a line, and the change on all six axes. Undo: button or Ctrl+Z.
+- View cube (top right): click a side, edge or corner, drag it to orbit, or use the 90 degree arrows.
+- Focus layers: one layer = points in focus at one height. Thickness = depth of field, 2 lambda / NA^2.
+- Alignment check (off by default): MLA pose relative to the PIC against the handoff v5 Case 1 limits. The handoff names its axes differently: its Z is the light axis, X in this app.
+- DHM limits: parts are thin sheets in the model. At the assumed 2 mm MLA height real edges can shift by several um, and at exactly 2000 um the plate edge has almost no phase contrast.
