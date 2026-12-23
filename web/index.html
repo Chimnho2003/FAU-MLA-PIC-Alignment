@@ -1031,6 +1031,13 @@ document.getElementById('dhm').addEventListener('click', async () => {
       + `Waveguide phase step ${s.wg_step_rad.toFixed(2)} rad vs noise ${s.noise_rad} rad (SNR ${s.snr_wg.toFixed(0)}). `
       + `Grey = unresolved lens rim: ${(100 * s.alias_fraction).toFixed(1)} % of pixels. Phase is wrapped: total OPD ${s.opd_um_max.toFixed(0)} um, ${s.phase_cycles_max.toFixed(0)} cycles through the chip. One top view cannot separate top and bottom surfaces.`;
     if (d.pose_notes && d.pose_notes.length) txt.textContent += ' Pose: ' + d.pose_notes.join(' ');
+    if (d.targets) {
+      const t = d.targets, q = (picLocked ? { ...POSE, pic: zeroPose() } : POSE).mla;
+      const sel = q ? `MLA pose applied: X ${q.x.toFixed(2)} um, Y ${q.y.toFixed(2)} um, Z ${q.z.toFixed(2)} um, yaw ${q.yw.toFixed(3)} deg. ` : '';
+      txt.textContent += ` ${sel}Targets (handoff v5, Case 1 tolerance / Case 2 DHM limit): Z +-${t.Z.case1} um / +-${t.Z.case2} um; `
+        + `pitch +-${t.pitch.case1} / +-${t.pitch.case2} deg; yaw +-${t.yaw.case1} / +-${t.yaw.case2} deg; `
+        + `roll +-${t.roll.case1} / +-${t.roll.case2} deg. X, Y: ${t.X_Y}. Position read-back is script-only (not in this panel).`;
+    }
     for (const [k, b64] of Object.entries(d.images)) {
       const im = document.createElement('img'); im.src = 'data:image/png;base64,' + b64; im.style.height = '260px'; im.title = k;
       imgs.appendChild(im);

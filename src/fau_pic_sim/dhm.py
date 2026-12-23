@@ -113,8 +113,9 @@ def _mla_opd(p, X, Y, pose=None):
     return (n_l - 1) * t_lens + (n_s - 1) * t_plate
 
 
-def object_opd(p, pixel_um=None, include_mla=True, pose=None):
-    """Object OPD (um) on the top-view grid: PIC for x<=0, air gap, MLA for x>Gp-sag."""
+def object_parts(p, pixel_um=None, include_mla=True, pose=None):
+    """Per-part object on the top-view grid: (x, y, opd_pic, amp_pic, opd_mla, amp_mla, z_pic, z_mla).
+    PIC for x<=0, air gap, MLA for x>Gp-sag. z_* = viewer Z offset (um, up = toward sensor)."""
     lam = p.value("wavelength_nm") / 1000.0
     fov = p.value("dhm", "fov_x_um")
     dx = pixel_um if pixel_um else p.value("dhm", "pixel_um")
@@ -142,11 +143,22 @@ def object_opd(p, pixel_um=None, include_mla=True, pose=None):
     Xp, Yp = X, Y
     if pic_pose is not None:
         Xp, Yp = _pose_map(X, Y, *pic_pose)
-    opd = np.where(Xp <= 0, _pic_opd(p, Xp, Yp, dx, G, N, pitch, chipT, lc, wgH, uc), 0.0)
-    if include_mla:
-        opd = opd + _mla_opd(p, X, Y, pose=mla_pose)
+    opd_p = np.where(Xp <= 0, _pic_opd(p, Xp, Yp, dx, G, N, pitch, chipT, lc, wgH, uc), 0.0)
+    opd_m = _mla_opd(p, X, Y, pose=mla_pose) if include_mla else np.zeros_like(opd_p)
     alpha = p.value("dhm", "alpha_per_cm") * 1e-4
-    amp = np.exp(-0.5 * alpha * opd / max(1e-12, 1.0)) * np.ones_like(opd)
+    amp_p = np.exp(-0.5 * alpha * opd_p)
+    amp_m = np.exp(-0.5 * alpha * opd_m)
+    z_p = float(pose["pic"].get("z", 0.0)) if pose and "pic" in pose else 0.0
+    z_m = float(pose["mla"].get("z", 0.0)) if pose and "mla" in pose else 0.0
+    return x, y, opd_p, amp_p, opd_m, amp_m, z_p, z_m
+
+
+def object_opd(p, pixel_um=None, include_mla=True, pose=None):
+    """Object OPD (um) on the top-view grid: PIC for x<=0, air gap, MLA for x>Gp-sag (sum of parts)."""
+    x, y, opd_p, amp_p, opd_m, amp_m, _, _ = object_parts(p, pixel_um, include_mla, pose)
+    opd = opd_p + opd_m
+    amp = amp_p * amp_m
+    lam = p.value("wavelength_nm") / 1000.0
     return x, y, opd, amp, lam
 
 
@@ -208,11 +220,20 @@ def angular_spectrum(field, dx_um, z_um, lam_um):
 
 def simulate(p, seed=None, pixel_um=None, pose=None):
     """Return dict with object amplitude/phase and sensor intensity (noisy) on the grid."""
-    x, y, opd, amp, lam = object_opd(p, pixel_um, include_mla=bool(p.value("dhm", "include_mla")), pose=pose)
+    x, y, opd_p, amp_p, opd_m, amp_m, z_p, z_m = object_parts(
+        p, pixel_um, include_mla=bool(p.value("dhm", "include_mla")), pose=pose)
+    lam = p.value("wavelength_nm") / 1000.0
+    opd = opd_p + opd_m
+    amp = amp_p * amp_m
     dx = float(x[1] - x[0])
-    field_obj = amp * np.exp(1j * 2 * np.pi * opd / lam)
+    # each part is propagated over its own distance: D - Z (Z up = toward the sensor).
+    # Air is field 1 and is propagated once, at D; the parts add as (field - 1).
     z = p.value("dhm", "sensor_distance_um")
-    field_s = angular_spectrum(field_obj, dx, z, lam)
+    fp = amp_p * np.exp(1j * 2 * np.pi * opd_p / lam) - 1.0
+    fm = amp_m * np.exp(1j * 2 * np.pi * opd_m / lam) - 1.0
+    field_s = (angular_spectrum(np.ones_like(fp), dx, z, lam)
+               + angular_spectrum(fp, dx, z - z_p, lam)
+               + angular_spectrum(fm, dx, z - z_m, lam))
     I = np.abs(field_s) ** 2
     rng = np.random.default_rng(p.value("sampling", "seed") if seed is None else seed)
     sigma = p.value("dhm", "noise_frac") * I.mean()
@@ -419,15 +440,28 @@ def pose_notes(pose):
     """What the DHM model can and cannot take from the shared 6-DOF pose (shown in the app)."""
     if not pose:
         return []
-    notes = ["In-plane X, Y and yaw applied to PIC and MLA (top-view thin object)."]
+    notes = ["In-plane X, Y and yaw applied to PIC and MLA (top-view thin object). Z applied as each part's propagation distance (D - Z)."]
     for part in ("pic", "mla"):
         q = pose.get(part)
-        if q and any(abs(q[k]) > 1e-9 for k in ("z", "p", "r")):
-            notes.append(f"{part.upper()}: Z, pitch and roll are not in the DHM model (one top view, thin object); ignored.")
+        if q and any(abs(q[k]) > 1e-9 for k in ("p", "r")):
+            notes.append(f"{part.upper()}: pitch and roll are not in the DHM model yet; ignored.")
     q = pose.get("fau")
     if q and any(abs(q[k]) > 1e-9 for k in ("x", "y", "z", "p", "yw", "r")):
         notes.append("FAU: not in the DHM object (FAU off in this transmission model); ignored.")
     return notes
+
+
+# Acceptance limits from the SWIR DHM handoff v5 (2026-12-15 report, Sections 4-5, Case 1 tolerance and
+# Case 2 DHM limit). Used as acceptance checks only, never as model inputs. Z in um, angles in deg.
+ACCEPTANCE_V5 = {
+    "source": "SWIR_DHM_Coarse_to_Fine_Handoff_v5.md, Sec. 5 table (Case 1 tolerance, Case 2 DHM limit)",
+    "Z": {"case1": 2.37, "case2": "1.42 to 1.61", "unit": "um"},
+    "pitch": {"case1": 0.270, "case2": 0.250, "unit": "deg"},
+    "yaw": {"case1": 0.139, "case2": "0.119 to 0.121", "unit": "deg"},
+    "roll": {"case1": 0.056, "case2": 0.036, "unit": "deg"},
+    "X_Y": "no target in v5 (only a common Y offset lever, 0.77 to 0.94 um)",
+    "note": "Case 2 assumes per-part end-face calibration. Design proposals to verify on hardware.",
+}
 
 
 def dhm_bundle(p, pose=None):
@@ -452,7 +486,7 @@ def dhm_bundle(p, pose=None):
     s["alias_fraction"] = rec["alias_fraction"]
     s["noise_rad"] = rec["phase_noise_rad"]
     s["resolution_um"] = rec["resolution_um"]
-    return {"summary": s, "images": figs, "pose_notes": pose_notes(pose)}
+    return {"summary": s, "images": figs, "pose_notes": pose_notes(pose), "targets": ACCEPTANCE_V5}
 
 
 def mla_readback(path, thr=0.3, back_guess_um=None):
