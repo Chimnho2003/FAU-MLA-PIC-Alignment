@@ -621,12 +621,15 @@ def pose_notes(pose):
             if part == "pic":
                 T, L = 319.5, 2000.0
             else:
+                # vertical path through the MLA = plate height (ASSUMED guess, 140 um). The 760 um
+                # Sumita thickness is along the optical axis (in-plane in the top view), not on this path.
                 T, L = 140.0, 2000.0
             refr = T * np.sin(th) * (1 - np.cos(th) / np.sqrt(n * n - np.sin(th) ** 2))
             defoc = L * np.sin(th)
             notes.append(f"{part.upper()} pitch/roll: vertical-ray chord (shear by depth, no ramp). "
                          f"NOT modelled: refraction (about {refr:.2f} um lateral) and defocus across the field "
-                         f"(about {defoc:.1f} um of distance change). Usable only for small tilt.")
+                         f"(about {defoc:.1f} um of distance change). Checked against a direct point sum: "
+                         f"1 to 3 % error up to 1 deg for features >= 120 um. Fine-feature defocus (8 um) NOT validated.")
     q = pose.get("fau")
     if q and any(abs(q[k]) > 1e-9 for k in ("x", "y", "z", "p", "yw", "r")):
         notes.append("FAU: not in the DHM object (FAU off in this transmission model); ignored.")

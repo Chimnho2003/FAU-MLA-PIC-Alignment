@@ -1022,7 +1022,8 @@ document.getElementById('rot').addEventListener('click', () => { view.yaw = (vie
 document.getElementById('lay-k').addEventListener('input', draw);
 document.getElementById('dhm').addEventListener('click', async () => {
   const box = document.getElementById('dhmbox'), txt = document.getElementById('dhmtxt'), imgs = document.getElementById('dhmimgs');
-  box.style.display = 'block'; txt.textContent = 'computing DHM images (about 15 s)...';
+  const tilted = POSE && ['pic', 'mla'].some(k => POSE[k] && (Math.abs(POSE[k].p) > 1e-9 || Math.abs(POSE[k].r) > 1e-9));
+  box.style.display = 'block'; txt.textContent = tilted ? 'computing DHM with pitch/roll: about 2 minutes (tilted-plane propagation)...' : 'computing DHM images (about 15 s)...';
   imgs.innerHTML = '';
   try {
     const r = await fetch('/api/dhm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ params, pose: picLocked ? { ...POSE, pic: zeroPose() } : POSE }) });
