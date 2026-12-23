@@ -3,7 +3,7 @@
   python packaging/windows_check.py <Setup.exe> <build.json> <expected bundled commit> <out_dir>
 
 1 install      silent, into a folder like CD's (spaces, dots, a note of the user inside)
-2 offline      firewall blocks the program: bundled code runs, gap label does not change on zoom
+2 offline      firewall blocks the program: bundled code runs, the view draws and reacts, sizes do not change on zoom
 3 certificate  GitHub's root certificate not yet in the Windows store (Windows fetches it on demand, Python
                alone fails, as on CD's PC): the code update still works
 4 powershell   the fallback download works; a saved setting and the update survive a restart
@@ -146,17 +146,38 @@ def titles():
     return ps("Get-Process | Where-Object MainWindowTitle | ForEach-Object MainWindowTitle").splitlines()
 
 
-def zoom_labels(page):
-    """The layer gap text before and after zooming with the mouse wheel over the 3D view."""
-    text = ("[...document.querySelectorAll('#legend .note')].map(n => n.textContent)"
-            ".filter(t => /layer gap/.test(t)).join('|')")
-    before = wait("the layer gap text", lambda: page.js(text), 60)
-    picture = "document.querySelector('#stage canvas').toDataURL()"
-    image0, xy = page.js(picture), page.centre("#stage canvas")
-    for _ in range(5):
-        page.mouse("mouseWheel", xy, deltaX=0, deltaY=-300)
+VIEW = "#stage canvas:last-of-type"
+
+
+def view_check(page):
+    """Zoom and orbit in the 3D view with real mouse input. Text about sizes must not change with the zoom,
+    the picture must, and each input must be drawn quickly."""
+    picture = f"document.querySelector('{VIEW}').toDataURL()"
+    text = "document.body.innerText.split('\\n').filter(t => /\\bum\\b|mm\\b|scale/i.test(t)).join(' | ')"
+    painted = (f"(() => {{ const c = document.querySelector('{VIEW}'), d = c.getContext('2d')"
+               ".getImageData(0, 0, c.width, c.height).data; let n = 0;"
+               "for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; })()")
+    wait("points in the view", lambda: page.js(painted) > 5000, 60)
     time.sleep(2)
-    return {"before": before, "after": page.js(text), "picture_changed": page.js(picture) != image0}
+    before, image0, xy = page.js(text), page.js(picture), page.centre(VIEW)
+    times = []
+
+    def timed(kind, at, **more):
+        t0 = time.time()
+        page.mouse(kind, at, **more)
+        page.js("1")             # answered only after the page has handled the input
+        times.append(time.time() - t0)
+    for _ in range(5):
+        timed("mouseWheel", xy, deltaX=0, deltaY=-300)
+    zoomed, after = page.js(picture), page.js(text)
+    page.mouse("mousePressed", xy, button="middle", buttons=4, modifiers=8, clickCount=1)
+    for k in range(1, 16):
+        timed("mouseMoved", (xy[0] + 8 * k, xy[1] + 3 * k), button="middle", buttons=4, modifiers=8)
+    page.mouse("mouseReleased", (xy[0] + 120, xy[1] + 45), button="middle", modifiers=8, clickCount=1)
+    return {"points_drawn": page.js(painted), "zoom_changes_picture": zoomed != image0,
+            "orbit_changes_picture": page.js(picture) != zoomed, "size_text_same": before == after,
+            "true_scale": "True scale" in before, "median_ms": round(1000 * sorted(times)[len(times) // 2]),
+            "slowest_ms": round(1000 * max(times))}
 
 
 def main(argv):
@@ -179,11 +200,12 @@ def main(argv):
         app = App(new_appdata())
         assert app.running() == commit[:7], f"bundled code is {app.running()}, expected {commit[:7]}"
         off = app.status("offline")
-        z = zoom_labels(Page())
+        z = view_check(Page())
         r["window_titles"] = [t for t in titles() if "PML" in t]
         desktop_shot(out / "window_offline.png")
-        r["2_offline"] = {"message": off["message"], "zoom": z}
-        assert z["before"] == z["after"] and "True scale" in z["before"] and z["picture_changed"], z
+        r["2_offline"] = {"message": off["message"], "view": z}
+        assert (z["zoom_changes_picture"] and z["orbit_changes_picture"] and z["size_text_same"] and z["true_scale"]
+                and z["median_ms"] < 500), z
         assert "PML CPO" in r["window_titles"], r["window_titles"]
         kill_all()
         ps("Remove-NetFirewallRule -DisplayName pmlcheck")

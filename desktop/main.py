@@ -168,8 +168,9 @@ class Server:
         self.proc = None
 
 
-def update_step(srv, bundled, data, window):
-    """One update check. Keeps the running version if anything fails."""
+def update_step(srv, bundled, data, window, reload=True):
+    """One update check. Keeps the running version if anything fails.
+    reload=False: the user may have unsaved values on the page, so the page only shows its own "new version" note."""
     kind, value, sha = updater.check(bundled, data, config.EXE_BUILD, build_id())
     if kind == "update":
         st = updater.load_state(data)
@@ -179,7 +180,7 @@ def update_step(srv, bundled, data, window):
             st["active"], st["build"] = value.name, build_id()
             updater.save_state(data, st)
             write_status(data, "updated", f"running {sha[:7]}", sha[:7])
-            if window is not None:
+            if reload:
                 window.load_url(f"http://127.0.0.1:{srv.port}/")
         else:
             srv.stop()
@@ -215,13 +216,15 @@ BANNER_JS = """(function () {
   if (document.getElementById('pml-update')) return;
   var d = document.createElement('div');
   d.id = 'pml-update';
-  d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#0f766e;color:#fff;' +
-    'padding:6px 12px;font:13px sans-serif;display:flex;gap:12px;align-items:center';
+  d.style.cssText = 'position:fixed;bottom:48px;left:50%;transform:translateX(-50%);z-index:99999;' +
+    'background:#0f766e;color:#fff;padding:10px 14px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.35);' +
+    'font:14px "Segoe UI",sans-serif;display:flex;gap:14px;align-items:center';
   var t = document.createElement('span');
   t.textContent = 'A new PML CPO program version is ready.';
   var b = document.createElement('button');
   b.textContent = 'Update now';
-  b.style.cssText = 'padding:3px 10px;cursor:pointer';
+  b.style.cssText = 'padding:5px 14px;cursor:pointer;background:#fff;color:#0f766e;border:0;border-radius:6px;' +
+    'font:600 14px "Segoe UI",sans-serif';
   b.onclick = function () { window.pywebview.api.install_update(); };
   d.appendChild(t); d.appendChild(b);
   document.body.appendChild(d);
@@ -286,13 +289,15 @@ def gui():
 
     def background():
         every = int(os.environ.get("FAU_PIC_CHECK_SECONDS") or config.CHECK_SECONDS)   # tests shorten it
+        first = True
         delay = 5   # first check soon after start, so a fresh install gets the latest code at once
         while not stop.wait(delay):
             delay = every
             try:
-                update_step(srv, bundled, data, window)
+                update_step(srv, bundled, data, window, reload=first)
             except Exception as e:   # never let an update check close the app
                 print("update check failed:", e)
+            first = False
             try:
                 if FROZEN and state["pending"] is None:
                     got = updater.installer_offer(build_id(), data)
