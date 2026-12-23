@@ -23,6 +23,10 @@ LABEL_FAU_LID = 4
 LABEL_FAU_FIBER = 5
 LABEL_MLA_LENS = 6
 LABEL_MLA_SUBSTRATE = 7
+LABEL_PIC_BOTTOM = 8     # chip bottom surface
+LABEL_PIC_BULK = 9       # few points in the clean bulk (no index step: weak or no signal)
+LABEL_MLA_BOTTOM = 10    # substrate bottom surface
+LABEL_MLA_BULK = 11      # few points in the clean MLA bulk
 
 LABEL_NAMES = {
     LABEL_PIC_TOP: "pic_top",
@@ -33,7 +37,29 @@ LABEL_NAMES = {
     LABEL_FAU_FIBER: "fau_fiber",
     LABEL_MLA_LENS: "mla_lens",
     LABEL_MLA_SUBSTRATE: "mla_substrate",
+    LABEL_PIC_BOTTOM: "pic_bottom",
+    LABEL_PIC_BULK: "pic_bulk",
+    LABEL_MLA_BOTTOM: "mla_bottom",
+    LABEL_MLA_BULK: "mla_bulk",
 }
+
+
+WG_FACTOR = 4.0      # waveguide faces: density multiplier (dense: the core is the detectable feature)
+BULK_FRACTION = 0.03 # bulk points as a share of the surface points (few points inside)
+
+
+def _bulk_fraction(p):
+    try:
+        return p.value("sampling", "bulk_fraction")
+    except KeyError:
+        return BULK_FRACTION
+
+
+def _wg_factor(p):
+    try:
+        return p.value("sampling", "waveguide_density_factor")
+    except KeyError:
+        return WG_FACTOR
 
 
 def sigma_from_ra(ra_nm):
@@ -107,6 +133,51 @@ def pic_cloud(p, rng, density, noise=True):
     pts.append(np.column_stack([np.full(N, xc), ys, np.full(N, zc)]))
     nrm.append(np.tile(ideal, (N, 1)))
     lab.append(np.full(N, LABEL_PIC_CHANNEL))
+
+    # Chip bottom at z = -depth (depth = cladding + core stack + chip, as in the DHM model)
+    wgH = p.value("pic", "waveguide_height_um"); wgW = p.value("pic", "waveguide_width_um")
+    uc = max(0.05, core_h - wgH / 2.0)
+    depth = uc + wgH + p.value("pic", "lower_cladding_um") + t
+    n_bot = _count((L + ledge) * 2 * half_y, density)
+    x_b, y_b = _sample_rect(rng, n_bot, (-(L + ledge), 0.0), (-half_y, half_y))
+    z_b = np.full(n_bot, -depth) + rng.normal(0.0, sigma, n_bot)
+    pts.append(np.column_stack([x_b, y_b, z_b]))
+    nrm.append(np.tile([0.0, 0.0, -1.0], (n_bot, 1)))
+    lab.append(np.full(n_bot, LABEL_PIC_BOTTOM))
+
+    # Waveguide cores: dense samples on the four faces of each core (top, bottom, two sides), along x.
+    # The core is detected because its index differs from the cladding, so its faces carry the signal.
+    wg_len = L + ledge
+    zc_top, zc_bot = -(uc), -(uc + wgH)
+    for i in range(N):
+        yc = (i - (N - 1) / 2.0) * pitch
+        for kind in ("top", "bottom", "side_a", "side_b"):
+            area = wg_len * (wgW if kind in ("top", "bottom") else wgH)
+            n_w = _count(area, density * _wg_factor(p))
+            xw = rng.uniform(-wg_len, 0.0, n_w)
+            if kind in ("top", "bottom"):
+                uw = rng.uniform(-wgW / 2.0, wgW / 2.0, n_w)
+                zw = np.full(n_w, zc_top if kind == "top" else zc_bot)
+                yw = yc + uw
+                nv = np.tile([0.0, 0.0, 1.0 if kind == "top" else -1.0], (n_w, 1))
+            else:
+                sgn = -1.0 if kind == "side_a" else 1.0
+                uw = rng.uniform(zc_bot, zc_top, n_w)
+                zw = uw
+                yw = np.full(n_w, yc + sgn * wgW / 2.0)
+                nv = np.tile([0.0, sgn, 0.0], (n_w, 1))
+            pts.append(_displace(np.column_stack([xw, yw, zw]), nv, rng, sigma))
+            nrm.append(nv)
+            lab.append(np.full(n_w, LABEL_PIC_CHANNEL))
+
+    # Bulk: a few points in the clean chip volume (no index step: little or no signal),
+    # a fixed share of the surface points so the picture stays surface-led
+    n_bulk = max(1, int(round(_bulk_fraction(p) * sum(len(q) for q in pts))))
+    x_k, y_k = _sample_rect(rng, n_bulk, (-wg_len, 0.0), (-half_y, half_y))
+    z_k = rng.uniform(-depth, 0.0, n_bulk)
+    pts.append(np.column_stack([x_k, y_k, z_k]))
+    nrm.append(np.tile([0.0, 0.0, 1.0], (n_bulk, 1)))
+    lab.append(np.full(n_bulk, LABEL_PIC_BULK))
 
     return _stack(pts, nrm, lab)
 
@@ -228,6 +299,23 @@ def mla_cloud(p, rng, density, noise=True):
         pts.append(_displace(np.column_stack([x_l, y_l, z_l]), n_vec, rng, sigma))
         nrm.append(n_vec)
         lab.append(np.full(n_lens, LABEL_MLA_LENS))
+
+    # Substrate bottom at z = -plate height (plate thickness along z, as in the DHM model)
+    plateH = p.value("mla", "plate_height_um")
+    n_mb = _count(2 * half_x * 2 * half_y, density)
+    x_mb, y_mb = _sample_rect(rng, n_mb, (-half_x, half_x), (-half_y, half_y))
+    z_mb = np.full(n_mb, -plateH) + rng.normal(0.0, sigma_sub, n_mb)
+    pts.append(np.column_stack([x_mb, y_mb, z_mb]))
+    nrm.append(np.tile([0.0, 0.0, -1.0], (n_mb, 1)))
+    lab.append(np.full(n_mb, LABEL_MLA_BOTTOM))
+
+    # Bulk: few points in the clean substrate volume
+    n_mk = max(1, int(round(_bulk_fraction(p) * sum(len(q) for q in pts))))
+    x_mk, y_mk = _sample_rect(rng, n_mk, (-half_x, half_x), (-half_y, half_y))
+    z_mk = rng.uniform(-plateH, 0.0, n_mk)
+    pts.append(np.column_stack([x_mk, y_mk, z_mk]))
+    nrm.append(np.tile([0.0, 0.0, 1.0], (n_mk, 1)))
+    lab.append(np.full(n_mk, LABEL_MLA_BULK))
 
     return _stack(pts, nrm, lab)
 

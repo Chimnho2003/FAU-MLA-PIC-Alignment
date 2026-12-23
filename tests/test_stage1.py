@@ -44,7 +44,8 @@ class Stage1(unittest.TestCase):
 
     def test_channel_count_and_pitch(self):
         pts, nrm, lab = geometry.pic_cloud(self.p, self.rng, density=0.02, noise=False)
-        ch = pts[lab == geometry.LABEL_PIC_CHANNEL]
+        # Label 2 also holds dense waveguide-face points; the one-per-channel markers sit exactly at core height
+        ch = pts[(lab == geometry.LABEL_PIC_CHANNEL) & np.isclose(pts[:, 2], -self.p.value("pic", "core_height_um"))]
         self.assertEqual(len(ch), 16)
         self.assertAlmostEqual(np.diff(ch[:, 1]).mean(), 127.0, places=6)
 
@@ -96,6 +97,11 @@ class Stage1(unittest.TestCase):
     def test_analysis_surface_variation_flags_corner(self):
         from fau_pic_sim import analysis
         pts, nrm, lab = geometry.pic_cloud(self.p, self.rng, density=0.05, noise=False)
+        # surface edge test: the volume points (waveguide cores, bulk) add interior label boundaries
+        # that a surface detector cannot see; compare on the surface labels only
+        keep = np.isin(lab, [geometry.LABEL_PIC_TOP, geometry.LABEL_PIC_FACET, geometry.LABEL_PIC_CHANNEL,
+                             geometry.LABEL_PIC_BOTTOM])
+        pts, lab = pts[keep], lab[keep]
         edge = analysis.edges_surface_variation(pts, k=12, variation=0.02)
         truth = analysis.truth_edges_label_boundary(pts, lab)
         m = analysis.validate_edges(edge, truth, pts, tol_um=3.0)

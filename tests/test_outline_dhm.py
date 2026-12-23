@@ -50,10 +50,13 @@ class OutlineTest(unittest.TestCase):
         ys = np.arange(-1300.0, 1300.0, PIX)
         X2, Y2 = np.meshgrid(np.full_like(ys, -50.0), ys, indexing="xy")
         expect = dhm._pic_half_y(p)
+        T = p.value("pic", "chip_thickness_um")
         for q in (_q(), _q(p=0.5), _q(r=0.5)):
             opd = dhm.ray_opd(p, "pic", X2, Y2, q, dz_um=0.5)
             edge = _y_edge(opd[:, 0], ys)
-            self.assertLessEqual(abs(edge - expect), PIX, f"chip edge {edge} vs {expect} at {q}")
+            # Roll tilts the slab: its silhouette edge moves by up to thickness * sin(roll)
+            tol = PIX + T * np.sin(np.radians(abs(q["r"]))) if "r" in q else PIX
+            self.assertLessEqual(abs(edge - expect), tol, f"chip edge {edge} vs {expect} at {q}")
 
 
 if __name__ == "__main__":

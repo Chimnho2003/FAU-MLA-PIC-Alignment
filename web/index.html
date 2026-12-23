@@ -649,6 +649,7 @@ function drawPoints(ctx, W, H) {
       const [sx, sy] = proj(P); const [X, Y] = toScreen(sx, sy, W, H);
       let col = name === 'pic' ? '#334155' : name === 'mla' ? '#0f766e' : '#64748B';
       if (dofMap && name === 'pic' && c.label[i] === 2) col = C.wg;      // waveguide channel points
+      if (c.label[i] === 9 || c.label[i] === 11) col = '#CBD5E1';        // bulk: few points, pale
       if (mode === 'edge') col = c.edge[i] ? C.edge : '#94A3B8';
       else if (mode === 'nerr') { const t = Math.min(1, c.normal_err[i] / 10); col = `rgb(${Math.round(14 + t * 230)},${Math.round(116 + (1 - t) * 80)},${Math.round(144 + (1 - t) * 0)})`; }
       ctx.fillStyle = col;
@@ -960,7 +961,9 @@ function draw() {
   if (!fitDone) { fitView(W, H, scene.bounds); fitDone = true; scene = buildScene(minPx, view.scale); }
   refreshPoseFns();
   scene = posedScene(scene);
-  if (document.getElementById('show-pic').checked || document.getElementById('show-mla').checked || document.getElementById('show-fau').checked) {
+  // point cloud on: the parts are drawn as points only (no solid-looking faces); waveguide faces hidden too
+  const cloudOn = !!(clouds && document.getElementById('lay-cloud').checked);
+  if (!cloudOn && (document.getElementById('show-pic').checked || document.getElementById('show-mla').checked || document.getElementById('show-fau').checked)) {
     drawFaces(ctx, scene.solids, W, H);
     drawFaces(ctx, scene.lens, W, H);
     drawFaces(ctx, scene.wg, W, H);

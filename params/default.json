@@ -64,10 +64,10 @@
   },
   "pic": {
     "chip_thickness_um": {
-      "value": 300,
+      "value": 500,
       "unit": "um",
-      "source": "Guess, kept: substrate (quartz) thickness, paper 18 gives none. Phase depends on total thickness, so check this too.",
-      "tag": "guess"
+      "source": "Assumed, CD approved 2026-12-23 as default: paper 18 gives no die size. Comparable APL 161 chips: 0.5 mm and 0.65 mm thick (range 0.3 to 0.65 mm). Phase depends on total thickness.",
+      "tag": "assumed"
     },
     "facet_length_um": {
       "value": 200,
@@ -112,10 +112,10 @@
       "tag": "guess"
     },
     "chip_length_um": {
-      "value": 2000,
+      "value": 5000,
       "unit": "um",
-      "source": "guess; chip length along the optical axis, PDK not received",
-      "tag": "guess"
+      "source": "Assumed, CD approved 2026-12-23 as default: paper 18 gives no die size. Comparable APL 161 chips: 4.9 mm and 10 mm long (APL 161 PIC1 4.9 x 4.9, PIC2 10 x 5). PDK not received.",
+      "tag": "assumed"
     },
     "waveguide_width_um": {
       "value": 6.0,
@@ -326,6 +326,18 @@
       "unit": "",
       "source": "software setting",
       "tag": "guess"
+    },
+    "bulk_fraction": {
+      "value": 0.03,
+      "unit": "",
+      "source": "Our choice: few points in the clean bulk (no index step, weak signal). Share of surface points.",
+      "tag": "our choice"
+    },
+    "waveguide_density_factor": {
+      "value": 4.0,
+      "unit": "",
+      "source": "Our choice: waveguide core faces are dense, the core index step is the detectable feature.",
+      "tag": "our choice"
     }
   },
   "display": {
