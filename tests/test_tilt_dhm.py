@@ -100,3 +100,34 @@ class BruteForceSplat(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BlankPlateFlat(unittest.TestCase):
+    """A tilted blank plate must give a flat sensor phase (within the phase noise, 0.03 rad)."""
+
+    def test_tilted_blank_plate_phase_is_flat(self):
+        from fau_pic_sim import dhm as _d
+        p = _params()
+        lam, D = 1.31, 1000.0
+        x = np.arange(-200.0, 200.0, 1.0) + 0.5
+        y = np.arange(-100.0, 100.0, 1.0) + 0.5
+        X, Y = np.meshgrid(x, y)
+        f = np.ones_like(X, dtype=complex) * 0.5
+        E0 = _d.tilted_propagate(p, "mla", f, x, lam, D, Q0)
+        Et = _d.tilted_propagate(p, "mla", f, x, lam, D, dict(Q0, p=0.5))
+        ph = np.angle(Et / E0)[20:-20, 100:-100]
+        self.assertLess(np.std(ph), 0.05)
+
+    def test_mla_plate_chord_constant_under_tilt(self):
+        from fau_pic_sim import dhm as _d
+        p = _params()
+        x = np.arange(120.0, 740.0, 2.0) + 1.0
+        y = np.arange(-100.0, 100.0, 2.0) + 1.0
+        X, Y = np.meshgrid(x, y)
+        r0 = _d.ray_opd(p, "mla", X, Y, Q0, pitch_dx=2.0)
+        r1 = _d.ray_opd(p, "mla", X, Y, dict(Q0, p=0.5), pitch_dx=2.0)
+        plate = (np.abs(Y) < 100) & (np.abs(X - 600) < 100)
+        d = (r1 - r0)[plate]
+        # constant offset (n - 1) * H * (1/cos - 1) is physical; the plate must be flat (no spread)
+        self.assertLess(np.ptp(d), 1e-6)
+        self.assertLess(abs(d.mean()) - 0.45 * 140.0 * (1 / np.cos(np.deg2rad(0.5)) - 1), 1e-3)

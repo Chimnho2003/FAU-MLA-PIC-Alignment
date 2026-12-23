@@ -100,9 +100,9 @@
       "tag": "sourced"
     },
     "roughness_Sq_nm": {
-      "value": 1.9,
+      "value": 0.8,
       "unit": "nm",
-      "source": "CPO vault, handoff report v6 slide 5 (PIC Sq = 1.9 nm)",
+      "source": "Paper 18 (ITRI/ASE probe): Rq 0.80 nm on 50 x 50 um. Rq is the RMS roughness; used here as the areal RMS Sq (same order, not identical definitions). Replaces 1.9 nm from the handoff v6 slide.",
       "tag": "sourced"
     },
     "ledge_width_um": {
@@ -130,16 +130,16 @@
       "tag": "sourced"
     },
     "waveguide_facet_width_um": {
-      "value": 3.0,
+      "value": 6.0,
       "unit": "um",
-      "source": "guess; spot-size converter width at the facet, not from PDK",
-      "tag": "guess"
+      "source": "Paper 18 (ITRI/ASE probe) Fig. 5(d): core about 6 um at the facet, 5.71 x 6.19 um. No spot-size converter taper, so the facet width equals the channel width.",
+      "tag": "sourced"
     },
     "waveguide_taper_length_um": {
-      "value": 200,
+      "value": 0.0,
       "unit": "um",
-      "source": "guess; taper from facet width to channel width, not from PDK",
-      "tag": "guess"
+      "source": "Paper 18: no taper in the PLC model (facet core = channel core, 6 um). Previous 200 um was a guess.",
+      "tag": "sourced"
     },
     "lower_cladding_um": {
       "value": 0.0,

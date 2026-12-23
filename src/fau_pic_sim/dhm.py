@@ -148,57 +148,122 @@ def refraction_shift(q, T_um, n=1.4468, piv=(0.0, 0.0, 0.0)):
     return float(p1[0]), float(p1[1])
 
 
-def ray_opd(p, part, X, Y, q, dz_um=0.15, pitch_dx=None, shift=(0.0, 0.0)):
-    """OPD (um) of a rigid part with full pose q, by vertical rays: the object's chord length through
-    the body along each vertical ray, weighted by (n - 1). Rigid body => no phase ramp from a plain tilt
-    (entry and exit heights differ by a constant). No refraction (see pose_notes)."""
+def _chord(base, dirv, cons):
+    """Exact chord length (world z) of vertical rays inside a box in the object frame. base (3, ny, nx) is the
+    object point at world z = 0; the object point at world z is base + dirv * z. cons: (axis, lo, hi) planes."""
+    shape = base.shape[1:]
+    zl = np.full(shape, -np.inf)
+    zh = np.full(shape, np.inf)
+    ok = np.ones(shape, dtype=bool)
+    for i, lo, hi in cons:
+        bi, di = base[i], dirv[i]
+        if abs(di) < 1e-12:
+            ok &= (bi >= lo) & (bi <= hi)
+        else:
+            a, b = (lo - bi) / di, (hi - bi) / di
+            zl = np.maximum(zl, np.minimum(a, b))
+            zh = np.minimum(zh, np.maximum(a, b))
+    return np.where(ok, np.clip(zh - zl, 0.0, None), 0.0)
+
+
+def ray_opd(p, part, X, Y, q, dz_um=0.05, pitch_dx=None, shift=(0.0, 0.0)):
+    """OPD (um) of a rigid part with full pose q along vertical rays. Flat faces and layers are exact
+    (interval chord of each box, no sampling). Only the waveguide core coverage (PIC) and the lens
+    (MLA) are sampled, every dz_um. Rigid plain tilt: no ramp. No refraction here (added as a shift)."""
     R = rot_matrix(q)
     Rt = R.T
     X = X - shift[0]          # body image moved by the refraction shift: sample the body at X - shift
     Y = Y - shift[1]
     zc = -p.value("pic", "core_height_um")
-    piv = np.array([part_origin_xy(p, part)[0], part_origin_xy(p, part)[1], zc])
+    ox, oy = part_origin_xy(p, part)
+    piv = np.array([ox, oy, zc])
     t = np.array([q["x"], q["y"], q["z"]])
+    S = np.stack([X - t[0] - piv[0], Y - t[1] - piv[1], np.full_like(X, -t[2] - piv[2])])
+    base = np.tensordot(Rt, S, axes=(1, 0)) + piv[:, None, None]     # object point at world z = 0
+    dirv = Rt[:, 2]                                                 # d(object)/d(world z)
+    rmax = float(np.hypot(X - piv[0], Y - piv[1]).max())
+    ext = rmax * (abs(np.sin(np.deg2rad(q["p"]))) + abs(np.sin(np.deg2rad(q["r"])))) + 5.0
+    out = np.zeros_like(X, dtype=float)
     N = p.value("pic", "waveguide_count")
     pitch = p.value("pic", "channel_pitch_um")
     halfY = (N - 1) * pitch / 2 + 2 * pitch
-    chipT = p.value("pic", "chip_thickness_um")
-    lc = p.value("pic", "lower_cladding_um")
-    wgH = p.value("pic", "waveguide_height_um")
-    uc = max(0.05, p.value("pic", "core_height_um") - wgH / 2)
-    G = {"wgF": p.value("pic", "waveguide_facet_width_um"), "wgW": p.value("pic", "waveguide_width_um"),
-         "taperL": p.value("pic", "waveguide_taper_length_um")}
-    dx = pitch_dx if pitch_dx else p.value("dhm", "pixel_um")
     if part == "pic":
-        z_lo, z_hi = -(uc + wgH + lc + chipT) - 2.0, 2.0
+        chipT = p.value("pic", "chip_thickness_um")
+        lc = p.value("pic", "lower_cladding_um")
+        wgH = p.value("pic", "waveguide_height_um")
+        uc = max(0.05, p.value("pic", "core_height_um") - wgH / 2)
+        nSi, nOx, nCore = _n(p, "pic_bulk_n_1310"), _n(p, "sio2_n_1310"), _n(p, "pic_core_n_1310")
+        Dtot = uc + wgH + lc + chipT
+        lat = [(0, -np.inf, 0.0), (1, -halfY, halfY)]              # facet side x <= 0, channel window
+        out += (nSi - 1) * _chord(base, dirv, lat + [(2, -Dtot, -(uc + wgH + lc))])
+        out += (nOx - 1) * _chord(base, dirv, lat + [(2, -uc, 0.0)])
+        out += (nOx - 1) * _chord(base, dirv, lat + [(2, -(uc + wgH + lc), -(uc + wgH))])
+        out += (nOx - 1) * _chord(base, dirv, lat + [(2, -(uc + wgH), -uc)])        # core slab background
+        # waveguide core: sampled coverage correction (core contrast, small)
+        G = {"wgF": p.value("pic", "waveguide_facet_width_um"), "wgW": p.value("pic", "waveguide_width_um"),
+             "taperL": p.value("pic", "waveguide_taper_length_um")}
+        dx = pitch_dx if pitch_dx else p.value("dhm", "pixel_um")
+        zs_lo, zs_hi = -(uc + wgH) - ext - abs(t[2]) - 1, -uc + ext + abs(t[2]) + 1
+        k0, k1 = int(np.floor(zs_lo / dz_um)), int(np.ceil(zs_hi / dz_um))
+        for zk in (np.arange(k0, k1) + 0.5) * dz_um:
+            Pm = base + dirv[:, None, None] * zk
+            inside = (Pm[0] <= 0) & (np.abs(Pm[1]) <= halfY) & (Pm[2] >= -(uc + wgH)) & (Pm[2] <= -uc)
+            if not np.any(inside):
+                continue
+            cov = _pic_cov(Pm[0], Pm[1], dx, G, N, pitch)
+            out += np.where(inside, (nCore - nOx) * cov, 0.0) * dz_um
     else:
-        z_lo, z_hi = zc - p.value("mla", "plate_height_um") / 2 - 2.0, zc + p.value("mla", "lens_radius_um") + 2.0
-    # a tilt moves the body up or down by (lateral distance) * sin(tilt): widen the sampled z window
-    rmax = float(np.hypot(X - piv[0], Y - piv[1]).max())
-    ext = rmax * (abs(np.sin(np.deg2rad(q["p"]))) + abs(np.sin(np.deg2rad(q["r"])))) + 5.0
-    z_lo, z_hi = z_lo - ext - abs(t[2]), z_hi + ext + abs(t[2])
-    # only pixels near the part: work in its x window (plus the tilt reach) and leave the rest at 0
-    x_ext = ext + 10.0
-    if part == "pic":
-        sel = X <= x_ext
-    else:
-        sel = (X >= p.value("mla", "gap_to_pic_um") - p.value("mla", "lens_sag_um") - x_ext) & \
-              (X <= p.value("mla", "gap_to_pic_um") + p.value("mla", "substrate_thickness_um") + x_ext)
-    out = np.zeros_like(X, dtype=float)
-    Xs, Ys = X[sel], Y[sel]
-    acc = np.zeros(Xs.shape, dtype=float)
-    # sample midpoints of cells whose edges are multiples of dz: z = 0, 13.5, 19.5, 319.5 are all cell edges for 0.15
-    k0, k1 = int(np.floor(z_lo / dz_um)), int(np.ceil(z_hi / dz_um))
-    zs = (np.arange(k0, k1) + 0.5) * dz_um
-    for zk in zs:
-        Q = np.stack([Xs - t[0], Ys - t[1], np.full_like(Xs, zk) - t[2]], axis=0) - piv[:, None]
-        Pm = np.tensordot(Rt, Q, axes=(1, 0)) + piv[:, None]
-        if part == "pic":
-            acc += _pic_nm1(p, Pm[0], Pm[1], -Pm[2], dx, G, N, pitch, halfY, lc, wgH, uc, chipT) * dz_um
-        else:
-            acc += _mla_nm1(p, Pm[0], Pm[1], Pm[2] - zc) * dz_um
-    out[sel] = acc
+        Gp = p.value("mla", "gap_to_pic_um")
+        thk = p.value("mla", "substrate_thickness_um")
+        plateH = p.value("mla", "plate_height_um")
+        sag = p.value("mla", "lens_sag_um")
+        a = p.value("mla", "lens_base_diameter_um") / 2.0
+        n_s = p.value("mla", "substrate_n_1310") or 1.45
+        n_l = p.value("mla", "lens_n_1310") or 1.5
+        plate = [(0, Gp, Gp + thk), (1, -halfY, halfY), (2, zc - plateH / 2, zc + plateH / 2)]
+        out += (n_s - 1) * _chord(base, dirv, plate)                 # exact flat plate
+        # lens: sampled (curved), only in its x window
+        sel = (base[0] >= Gp - sag - ext - 1) & (base[0] <= Gp + ext + 1)
+        if np.any(sel):
+            ii, jj = np.nonzero(sel)                      # only the lens window
+            bs = base[:, ii, jj]
+            zs_lo, zs_hi = zc - a - ext - abs(t[2]) - 2, zc + a + ext + abs(t[2]) + 2
+            k0, k1 = int(np.floor(zs_lo / dz_um)), int(np.ceil(zs_hi / dz_um))
+            acc = np.zeros(ii.size)
+            for zk in (np.arange(k0, k1) + 0.5) * dz_um:
+                Pm = bs + dirv[:, None] * zk
+                acc += _mla_lens_nm1(p, Pm[0], Pm[1], Pm[2] - zc) * dz_um
+            out[ii, jj] += acc
     return out
+
+
+def _pic_cov(U, V, dx, G, N, pitch):
+    """Waveguide core coverage (0..1) at object points (U, V)."""
+    cov = np.zeros_like(U)
+    hw = _waveguide_halfwidth(U, G)
+    for i in range(N):
+        yc = (i - (N - 1) / 2) * pitch
+        cov = np.maximum(cov, np.clip((hw - np.abs(V - yc)) / dx + 0.5, 0.0, 1.0))
+    return cov
+
+
+def _mla_lens_nm1(p, U, V, zrel):
+    """(n_lens - 1) inside the lenses only (plate handled as an exact slab in ray_opd)."""
+    N = p.value("mla", "lens_count")
+    pitch = p.value("mla", "lens_pitch_um")
+    R = p.value("mla", "lens_radius_um")
+    a = p.value("mla", "lens_base_diameter_um") / 2.0
+    sag = p.value("mla", "lens_sag_um")
+    Gp = p.value("mla", "gap_to_pic_um")
+    n_l = p.value("mla", "lens_n_1310") or 1.5
+    Cx = Gp - sag + R
+    u = Cx - U
+    rho2 = np.where(u >= 0, R * R - u * u, a * a)
+    rho = np.sqrt(np.clip(np.minimum(rho2, a * a), 0.0, None))
+    idx = np.clip(np.round(V / pitch + (N - 1) / 2), 0, N - 1)
+    dy = V - ((idx - (N - 1) / 2) * pitch)
+    in_lens = (U >= Gp - sag) & (U <= Gp) & (dy * dy + zrel * zrel <= rho * rho)
+    return np.where(in_lens, n_l - 1, 0.0)
 
 
 def part_ref_z(p, part, q, x):
@@ -218,7 +283,7 @@ def tilted_propagate(p, part, fpart, x, lam, D, q, width_um=50.0):
     distance change (defocus) remains, handled per tile."""
     dx = float(x[1] - x[0])
     xs = x
-    out = np.zeros_like(fpart)
+    out = np.zeros(fpart.shape, dtype=complex)
     hop = width_um / 2.0
     c0 = np.floor(xs.min() / hop) * hop
     centres = np.arange(c0 - hop, xs.max() + 2 * hop, hop)

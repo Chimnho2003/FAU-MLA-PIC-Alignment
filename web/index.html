@@ -699,7 +699,7 @@ function legend() {
     rows.push(`<div class="note">Setup (CD): IR source below, transmission up to the lensless DHM sensor, top view. Not applied yet: depth in glass or Si is apparent depth x n; transmission phase = 2 pi (n-1) t / lambda.</div>`);
     rows.push(`<div class="note">Display only: layer gap ${dofMap.dispGap.toFixed(1)} um (true ${D.gap} um), layer thickness ${dofMap.dispT.toFixed(1)} um, PIC-MLA separation ${document.getElementById('lay-exag').checked ? SEP_EXAG + ' um extra' : 'true'}. ${document.getElementById('lay-exag').checked ? 'Lens sag x' + LENS_EXAG + '.' : 'No exaggeration.'} True PIC-MLA gap ${(params.mla.gap_to_pic_um.value)} um.</div>`);
   }
-  if (!isZero(POSE.pic) || !isZero(POSE.mla) || !isZero(POSE.fau)) rows.push(`<div class="note">Moved parts (display only): the DHM and analysis still use the nominal positions.</div>`);
+  if (!isZero(POSE.pic) || !isZero(POSE.mla) || !isZero(POSE.fau)) rows.push(`<div class="note">Moved parts: the DHM uses the moved PIC and MLA (X, Y, Z, yaw, pitch, roll). FAU is not in the DHM. The analysis read-back is script-only and uses the nominal positions.</div>`);
   rows.push(`<div class="note">Units um. Axes in the corner: x = optical axis, y, z up.</div>`);
   document.getElementById('legend').innerHTML = rows.join('');
 }

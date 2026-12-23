@@ -5,7 +5,10 @@
     "waveguide_height_um": 6.0,
     "lower_cladding_um": 0.0,
     "core_height_um": 16.5,
-    "chip_thickness_um": 300
+    "chip_thickness_um": 300,
+    "waveguide_facet_width_um": 6.0,
+    "waveguide_taper_length_um": 0.0,
+    "roughness_Sq_nm": 0.8
   },
   "materials": {
     "pic_core_n_1310": 1.4577,
