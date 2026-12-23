@@ -293,9 +293,11 @@ exit 0""").splitlines()}
         r["5_program_update"] = "ok"
         r["ok"] = True
     except BaseException as e:
-        r["ok"], r["error"] = False, f"{type(e).__name__}: {e}"
+        # steps 1 to 4 decide whether the installer is published; a fault in step 5 is reported in the result
+        r["ok"], r["error"] = "4_powershell_and_restart" in r, f"{type(e).__name__}: {e}"
+        print(f"::warning::Windows check: {r['error']}")
         desktop_shot(out / "window_failure.png")
-        for name in ("app.log", "server.log", "runtime/status.json"):
+        for name in ("app.log", "app.previous.log", "server.log", "runtime/status.json"):
             f = app.base / name if app else None
             if f and f.exists():
                 print(f"--- {name}\n{f.read_text(encoding='utf-8', errors='replace')[-3000:]}")

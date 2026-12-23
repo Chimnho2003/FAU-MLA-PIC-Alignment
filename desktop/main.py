@@ -45,10 +45,12 @@ def data_dir():
 
 
 def _ensure_stdio(data):
-    """A windowed .exe has no console: send print output to a log file."""
-    if sys.stdout is None or sys.stderr is None:
-        log = open(Path(data) / "app.log", "a", encoding="utf-8", buffering=1)
-        sys.stdout = sys.stderr = log
+    """The packaged program has no console: print goes to app.log (this session and the one before)."""
+    if FROZEN or sys.stdout is None:
+        log = Path(data) / "app.log"
+        if log.exists():
+            log.replace(log.with_name("app.previous.log"))
+        sys.stdout = sys.stderr = open(log, "w", encoding="utf-8", buffering=1)
 
 
 def write_status(data, state, message, commit):
@@ -213,7 +215,7 @@ def use_windows_certificates():
 
 
 BANNER_JS = """(function () {
-  if (document.getElementById('pml-update')) return;
+  if (document.getElementById('pml-update')) return true;
   var d = document.createElement('div');
   d.id = 'pml-update';
   d.style.cssText = 'position:fixed;bottom:48px;left:50%;transform:translateX(-50%);z-index:99999;' +
@@ -228,6 +230,7 @@ BANNER_JS = """(function () {
   b.onclick = function () { window.pywebview.api.install_update(); };
   d.appendChild(t); d.appendChild(b);
   document.body.appendChild(d);
+  return true;
 })();"""
 
 
@@ -266,7 +269,7 @@ def gui():
     print("Viewer port", srv.port)
     srv.start(code, commit)
     url = f"http://127.0.0.1:{srv.port}/"
-    state = {"window": None, "pending": None, "install": False}
+    state = {"window": None, "pending": None, "install": False, "shown": False}
     if srv.healthy():
         window = webview.create_window(config.APP_NAME, url=url, width=1400, height=900, min_size=(1000, 650),
                                        js_api=Api(state))
@@ -279,13 +282,23 @@ def gui():
     stop = threading.Event()
 
     def show_banner():
-        if state["pending"] is not None:
-            try:
-                window.evaluate_js(BANNER_JS)
-            except Exception as e:   # page not ready yet; the next check tries again
-                print("banner:", e)
+        try:
+            state["shown"] = window.evaluate_js(BANNER_JS) is True
+        except Exception as e:
+            print("update notice not shown yet:", e)
 
-    window.events.loaded += show_banner
+    def banner_loop():
+        """Offer the new program until the page really shows it. A code update can reload the page at the same
+        moment, and a script sent during a reload is lost or never answers, so each try has its own thread."""
+        while not stop.wait(3):
+            if state["pending"] is not None and not state["shown"]:
+                threading.Thread(target=show_banner, daemon=True).start()
+
+    def page_loaded():
+        state["shown"] = False
+
+    window.events.loaded += page_loaded
+    threading.Thread(target=banner_loop, daemon=True).start()
 
     def background():
         every = int(os.environ.get("FAU_PIC_CHECK_SECONDS") or config.CHECK_SECONDS)   # tests shorten it
@@ -303,10 +316,10 @@ def gui():
                     got = updater.installer_offer(build_id(), data)
                     if got is not None:
                         state["pending"] = got
-                        write_status(data, "program update ready", f"build {got[1]}: click Update now", None)
-                        show_banner()
             except Exception as e:
                 print("program update check failed:", e)
+            if state["pending"] is not None:
+                write_status(data, "program update ready", f"build {state['pending'][1]}: click Update now", None)
 
     try:
         webview.start(background, icon=str(icon_path()))
