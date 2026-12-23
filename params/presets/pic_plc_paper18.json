@@ -1,0 +1,14 @@
+{
+  "name": "PIC: paper 18 silica PLC (default)",
+  "pic": {
+    "waveguide_width_um": 6.0,
+    "waveguide_height_um": 6.0,
+    "lower_cladding_um": 13.5,
+    "core_height_um": 5.0,
+    "chip_thickness_um": 300
+  },
+  "materials": {
+    "pic_core_n_1310": 1.4577,
+    "pic_bulk_n_1310": 1.4468
+  }
+}

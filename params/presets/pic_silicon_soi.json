@@ -1,0 +1,14 @@
+{
+  "name": "PIC: silicon SOI (old guess set)",
+  "pic": {
+    "waveguide_width_um": 0.5,
+    "waveguide_height_um": 0.22,
+    "lower_cladding_um": 2.0,
+    "core_height_um": 2.0,
+    "chip_thickness_um": 300
+  },
+  "materials": {
+    "pic_core_n_1310": 3.502,
+    "pic_bulk_n_1310": 3.502
+  }
+}

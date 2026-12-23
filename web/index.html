@@ -134,6 +134,13 @@
       <label>Yaw <input type="number" id="pose-yw" step="0.01" value="0" style="width:64px"> deg</label>
       <label>Roll <input type="number" id="pose-r" step="0.01" value="0" style="width:64px"> deg</label>
       <button class="btn" id="pose-reset">reset pose</button>
+      <button class="btn" id="pic-lock">unlock PIC</button>
+      <button class="btn" id="home-view">home view</button>
+      <label>PIC preset <select id="pic-preset">
+        <option value="">(current values)</option>
+        <option value="pic_plc_paper18">paper 18 silica PLC (default)</option>
+        <option value="pic_silicon_soi">silicon SOI (old guess set)</option>
+      </select></label>
       <div class="sep"></div>
       <button class="btn primary" id="gen">generate points</button>
       <span id="status"></span>
@@ -160,7 +167,10 @@ let fitDone = false;
 // 6-DOF display pose per part (um, deg). Pivot = part reference point. Rotation R = Rz(yaw) Ry(pitch) Rx(roll).
 const POSE = { pic: zeroPose(), mla: zeroPose(), fau: zeroPose() };
 let poseFns = { pic: null, mla: null, fau: null };
-let gizmo = null, hover = null;   // active drag and hovered handle on the selected part
+let gizmo = null, hover = null;
+let picLocked = true;      // PIC locked by default (recommended answer, CD to confirm)
+let dragMode = 'pan';      // 'pan' (left or middle), 'orbit' (shift + middle)
+const HOME = { yaw: 145, elev: 25 };   // active drag and hovered handle on the selected part
 
 const C = {
   pic: '#475569', picTop: '#94A3B8', wg: '#F97316', mla: '#00b894', fau: '#94A3B8',
@@ -698,6 +708,7 @@ function zeroPose() { return { x: 0, y: 0, z: 0, p: 0, yw: 0, r: 0 }; }
 function isZero(q) { return !q.x && !q.y && !q.z && !q.p && !q.yw && !q.r; }
 function makePose(name) {
   const q = POSE[name];
+  if (name === 'pic' && picLocked) return null;
   if (isZero(q)) return null;
   const G = sceneG || geom();
   const piv = name === 'pic' ? [-G.chipL / 2, 0, 0] : name === 'mla' ? [G.Gp + G.thk / 2, 0, G.zAxis] : [G.XF + G.blockL / 2, 0, 0];
@@ -725,13 +736,23 @@ function posedScene(s) {
   };
   return { ...s, solids: s.solids.map(mv), lens: s.lens.map(mv), wg: s.wg.map(mv) };
 }
+function setPicLock(on) {
+  picLocked = on;
+  document.getElementById('pic-lock').textContent = on ? 'unlock PIC' : 'lock PIC';
+  const isPic = document.getElementById('pose-part').value === 'pic';
+  for (const id of ['pose-x', 'pose-y', 'pose-z', 'pose-p', 'pose-yw', 'pose-r', 'pose-reset']) document.getElementById(id).disabled = isPic && on;
+  refreshPoseFns(); showPose(); draw();
+}
 function showPose() {
   const part = document.getElementById('pose-part').value, q = POSE[part];
+  const off = part === 'pic' && picLocked;
+  for (const id of ['pose-x', 'pose-y', 'pose-z', 'pose-p', 'pose-yw', 'pose-r', 'pose-reset']) document.getElementById(id).disabled = off;
   document.getElementById('pose-x').value = q.x; document.getElementById('pose-y').value = q.y; document.getElementById('pose-z').value = q.z;
   document.getElementById('pose-p').value = q.p; document.getElementById('pose-yw').value = q.yw; document.getElementById('pose-r').value = q.r;
 }
 function readPose() {
   const part = document.getElementById('pose-part').value, n = id => +document.getElementById(id).value || 0;
+  if (part === 'pic' && picLocked) { showPose(); return; }
   POSE[part] = { x: n('pose-x'), y: n('pose-y'), z: n('pose-z'), p: n('pose-p'), yw: n('pose-yw'), r: n('pose-r') };
   draw();
 }
@@ -750,6 +771,7 @@ function ringPoint(c, key, th, R) {
 function gizmoGeom() {
   if (!params) return null;
   const name = document.getElementById('pose-part').value, G = sceneG || geom(), q = POSE[name];
+  if (name === 'pic' && picLocked) return null;
   const piv = name === 'pic' ? [-G.chipL / 2, 0, 0] : name === 'mla' ? [G.Gp + G.thk / 2, 0, G.zAxis] : [G.XF + G.blockL / 2, 0, 0];
   return { name, c: [piv[0] + q.x, piv[1] + q.y, piv[2] + q.z], L: 110 / view.scale, R: 75 / view.scale };
 }
@@ -833,6 +855,79 @@ function hoverUpdate(e) {
   if (!same) draw();
 }
 
+// ---------- view cube (faces, edges, corners) ----------
+const CUBE_V = [];
+for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) CUBE_V.push([x, y, z]);
+const CUBE_ITEMS = [];   // {kind, dir, poly (corner indices or null), mid}
+for (const [ax, sg] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]]) {
+  const dir = [0, 0, 0]; dir[ax] = sg;
+  const idx = CUBE_V.map((v, i) => i).filter(i => CUBE_V[i][ax] === sg);
+  CUBE_ITEMS.push({ kind: 'face', dir, idx, label: ['X', 'Y', 'Z'][ax] + (sg > 0 ? '+' : '-') });
+}
+for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) {
+  const a = CUBE_V[i], b = CUBE_V[j];
+  const diff = [0, 1, 2].filter(k => a[k] !== b[k]);
+  if (diff.length === 1) { const d = [0, 0, 0]; for (let k = 0; k < 3; k++) d[k] = (a[k] + b[k]) / 2; CUBE_ITEMS.push({ kind: 'edge', dir: d }); }
+}
+for (const v of CUBE_V) CUBE_ITEMS.push({ kind: 'corner', dir: v });
+function cubeGeom(W) { const H = document.getElementById('cv').clientHeight; return { cx: W - 56, cy: H - 58, s: 30 }; }
+function cubeProj(P, g) { const [sx, sy] = proj(P); return [g.cx + g.s * sx, g.cy + g.s * sy]; }
+function cubeFrontDot(dir) { const g = grad(); return -(dir[0] * g[0] + dir[1] * g[1] + dir[2] * g[2]); }  // camera side > 0
+function facePoly(it, g) {
+  const pts = it.idx.map(i => cubeProj(CUBE_V[i], g));
+  const c = pts.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
+  return pts.sort((a, b) => Math.atan2(a[1] - c[1], a[0] - c[0]) - Math.atan2(b[1] - c[1], b[0] - c[0]));
+}
+function cubeHit(mx, my, W) {
+  const g = cubeGeom(W);
+  if (Math.hypot(mx - g.cx, my - g.cy) > 46) return null;
+  for (const it of CUBE_ITEMS) {
+    if (it.kind === 'face') {
+      if (cubeFrontDot(it.dir) <= 0) continue;
+      const poly = facePoly(it, g);
+      // centre of the face as target, point-in-polygon on its projected corners
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i], [xj, yj] = poly[j];
+        if ((yi > my) !== (yj > my) && mx < (xj - xi) * (my - yi) / (yj - yi) + xi) inside = !inside;
+      }
+      if (inside) return it;
+    } else {
+      if (cubeFrontDot(it.dir) < -0.05) continue;
+      const [px, py] = cubeProj(it.dir, g);
+      if (Math.hypot(mx - px, my - py) < 7) return it;
+    }
+  }
+  return null;
+}
+function drawViewCube(ctx, W) {
+  const g = cubeGeom(W);
+  ctx.save(); ctx.font = '10px system-ui, sans-serif';
+  for (const it of CUBE_ITEMS.filter(i => i.kind === 'face')) {
+    if (cubeFrontDot(it.dir) <= 0) continue;
+    const poly = facePoly(it, g);
+    ctx.beginPath(); poly.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+    ctx.fillStyle = 'rgba(241,245,249,0.92)'; ctx.fill();
+    ctx.strokeStyle = '#64748B'; ctx.lineWidth = 1; ctx.stroke();
+    const c = poly.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]);
+    ctx.fillStyle = '#334155'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(it.label, c[0], c[1]);
+  }
+  for (const it of CUBE_ITEMS.filter(i => i.kind !== 'face')) {
+    if (cubeFrontDot(it.dir) < -0.05) continue;
+    const [px, py] = cubeProj(it.dir, g);
+    ctx.beginPath(); ctx.arc(px, py, it.kind === 'corner' ? 3 : 2, 0, 2 * Math.PI);
+    ctx.fillStyle = it.kind === 'corner' ? '#0E7490' : '#94A3B8'; ctx.fill();
+  }
+  ctx.restore();
+}
+function setViewDir(v) {
+  const n = Math.hypot(v[0], v[1], v[2]) || 1;
+  const u = v.map(x => x / n);
+  view.elev = Math.max(-89, Math.min(89, Math.asin(Math.max(-1, Math.min(1, u[2]))) * 180 / Math.PI));
+  view.yaw = Math.atan2(-u[0], -u[1]) * 180 / Math.PI;
+  draw();
+}
+
 function draw() {
   if (!params) return;
   const cv = document.getElementById('cv');
@@ -854,6 +949,7 @@ function draw() {
   }
   drawLight(ctx, scene, W, H);
   drawPoints(ctx, W, H);
+  drawViewCube(ctx, W);
   if (params) drawGizmo(ctx, W, H);
   drawAxes(ctx, W, H);
   legend();
@@ -863,16 +959,27 @@ function draw() {
 let drag = null;
 const cvEl = document.getElementById('cv');
 cvEl.addEventListener('mousedown', e => {
+  if (e.button === 1) e.preventDefault();          // no autoscroll on middle button
   const [mx, my] = canvasXY(e);
-  const hit = gizmoHit(mx, my, cvEl.clientWidth, cvEl.clientHeight);
+  const cube = cubeHit(mx, my, cvEl.clientWidth);
+  if (cube && e.button === 0) { setViewDir(cube.dir); return; }
+  const hit = e.button === 0 ? gizmoHit(mx, my, cvEl.clientWidth, cvEl.clientHeight) : null;
   if (hit) { gizmo = { ...hit, name: document.getElementById('pose-part').value, lx: mx, ly: my }; cvEl.style.cursor = 'grabbing'; return; }
+  dragMode = e.button === 1 ? (e.shiftKey ? 'orbit' : 'pan') : 'pan';
   drag = [e.clientX, e.clientY]; cvEl.style.cursor = 'grabbing';
 });
+cvEl.addEventListener('auxclick', e => e.preventDefault());
+cvEl.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('mouseup', () => { drag = null; gizmo = null; cvEl.style.cursor = 'grab'; draw(); });
 window.addEventListener('mousemove', e => {
   if (gizmo) { const [mx, my] = canvasXY(e); applyGizmo(mx, my); gizmo.lx = mx; gizmo.ly = my; return; }
   if (!drag) { hoverUpdate(e); return; }
-  view.ox -= (e.clientX - drag[0]) / view.scale; view.oy -= (e.clientY - drag[1]) / view.scale;
+  if (dragMode === 'orbit') {
+    view.yaw = (view.yaw + (e.clientX - drag[0]) * 0.4) % 360;
+    view.elev = Math.max(-89, Math.min(89, view.elev + (e.clientY - drag[1]) * 0.4));
+  } else {
+    view.ox -= (e.clientX - drag[0]) / view.scale; view.oy -= (e.clientY - drag[1]) / view.scale;
+  }
   drag = [e.clientX, e.clientY]; draw();
 });
 cvEl.addEventListener('wheel', e => {
@@ -882,11 +989,24 @@ cvEl.addEventListener('wheel', e => {
 }, { passive: false });
 cvEl.addEventListener('dblclick', () => { fitDone = false; draw(); });
 for (const id of ['pose-x', 'pose-y', 'pose-z', 'pose-p', 'pose-yw', 'pose-r']) document.getElementById(id).addEventListener('input', readPose);
-document.getElementById('pose-part').addEventListener('change', showPose);
+document.getElementById('pose-part').addEventListener('change', () => { showPose(); draw(); });
 document.getElementById('pose-reset').addEventListener('click', () => { POSE[document.getElementById('pose-part').value] = zeroPose(); showPose(); draw(); });
 window.addEventListener('resize', draw);
 
 document.getElementById('fit').addEventListener('click', () => { fitDone = false; draw(); });
+document.getElementById('home-view').addEventListener('click', () => { view.yaw = HOME.yaw; view.elev = HOME.elev; fitDone = false; draw(); });
+document.getElementById('pic-lock').addEventListener('click', () => setPicLock(!picLocked));
+document.getElementById('pic-preset').addEventListener('change', async e => {
+  const name = e.target.value;
+  if (!name) return;
+  const preset = await (await fetch('/api/preset/' + name)).json();
+  for (const sec of Object.keys(preset)) {
+    if (sec === 'name') continue;
+    for (const [k, v] of Object.entries(preset[sec])) if (params[sec] && params[sec][k]) params[sec][k].value = v;
+  }
+  renderForms(); fitDone = false; draw();
+});
+setPicLock(picLocked);
 document.getElementById('rot').addEventListener('click', () => { view.yaw = (view.yaw + 90) % 360; draw(); });
 ['show-pic', 'show-mla', 'show-fau', 'lay-explode', 'lay-exag', 'lay-wg', 'lay-lens', 'lay-light', 'lay-cloud', 'mode', 'lay-dof', 'lay-mode', 'lay-focus', 'lay-dofsrc']
   .forEach(id => document.getElementById(id).addEventListener('change', draw));
@@ -896,7 +1016,7 @@ document.getElementById('dhm').addEventListener('click', async () => {
   box.style.display = 'block'; txt.textContent = 'computing DHM images (about 15 s)...';
   imgs.innerHTML = '';
   try {
-    const r = await fetch('/api/dhm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ params, pose: POSE }) });
+    const r = await fetch('/api/dhm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ params, pose: picLocked ? { ...POSE, pic: zeroPose() } : POSE }) });
     const d = await r.json(), s = d.summary;
     txt.textContent = `PIC + gap + MLA, FAU off. Pixel ${s.grid_dx_um.toFixed(2)} um, wavelength ${s.wavelength_nm} nm, sensor ${s.sensor_distance_um} um (assumed). `
       + `Waveguide phase step ${s.wg_step_rad.toFixed(2)} rad vs noise ${s.noise_rad} rad (SNR ${s.snr_wg.toFixed(0)}). `

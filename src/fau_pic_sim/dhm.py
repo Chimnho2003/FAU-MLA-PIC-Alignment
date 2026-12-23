@@ -34,7 +34,8 @@ def _waveguide_halfwidth(x, G):
 
 
 def _pic_opd(p, X, Y, dx, G, N, pitch, chipT, lc, wgH, uc):
-    nSi, nOx = _n(p, "silicon_n_1310"), _n(p, "sio2_n_1310")
+    nSi, nOx = _n(p, "pic_bulk_n_1310"), _n(p, "sio2_n_1310")
+    nCore = _n(p, "pic_core_n_1310")
     core_cov = np.zeros_like(X)
     hw = _waveguide_halfwidth(X, G)
     for i in range(N):
@@ -42,7 +43,7 @@ def _pic_opd(p, X, Y, dx, G, N, pitch, chipT, lc, wgH, uc):
         d = hw - np.abs(Y - yc)
         core_cov = np.maximum(core_cov, np.clip(d / dx + 0.5, 0.0, 1.0))
     return ((nSi - 1) * chipT + (nOx - 1) * lc + (nOx - 1) * uc
-            + ((nSi - 1) * core_cov + (nOx - 1) * (1 - core_cov)) * wgH)
+            + ((nCore - 1) * core_cov + (nOx - 1) * (1 - core_cov)) * wgH)
 
 
 def _load_default_params():
@@ -164,7 +165,8 @@ def pic_object(p, pixel_um=None):
     y = -halfY + dx * (np.arange(int(round(2 * halfY / dx))) + 0.5)
     X, Y = np.meshgrid(x, y, indexing="xy")                      # shape (ny, nx)
 
-    nSi, nOx = _n(p, "silicon_n_1310"), _n(p, "sio2_n_1310")
+    nSi, nOx = _n(p, "pic_bulk_n_1310"), _n(p, "sio2_n_1310")
+    nCore = _n(p, "pic_core_n_1310")
     # core layer: silicon under each waveguide (area coverage by linear sub-pixel estimate), SiO2 elsewhere
     core_cov = np.zeros_like(X)
     hw = _waveguide_halfwidth(X, G)
@@ -173,7 +175,7 @@ def pic_object(p, pixel_um=None):
         d = hw - np.abs(Y - yc)                                  # >0 inside waveguide
         core_cov = np.maximum(core_cov, np.clip(d / dx + 0.5, 0.0, 1.0))
     opd = ((nSi - 1) * chipT + (nOx - 1) * lc + (nOx - 1) * uc
-           + ((nSi - 1) * core_cov + (nOx - 1) * (1 - core_cov)) * wgH)
+           + ((nCore - 1) * core_cov + (nOx - 1) * (1 - core_cov)) * wgH)
     alpha = p.value("dhm", "alpha_per_cm") * 1e-4               # 1/um
     amp = np.exp(-0.5 * alpha * (chipT + lc + wgH + uc)) * np.ones_like(opd)
     return x, y, opd, amp, lam
@@ -287,7 +289,7 @@ def reconstruct(p, out, seed=None):
     ref = np.angle(np.mean(np.exp(1j * wrapped[bare])))
     rel = np.angle(np.exp(1j * (wrapped - ref)))
     unwrapped = np.unwrap(rel, axis=0)
-    dOPD = (p.value("materials", "silicon_n_1310") - p.value("materials", "sio2_n_1310")) * p.value("pic", "waveguide_height_um")
+    dOPD = (p.value("materials", "pic_core_n_1310") - p.value("materials", "sio2_n_1310")) * p.value("pic", "waveguide_height_um")
     step = 2 * np.pi * dOPD / lam
     alias = alias_mask(p, x, out["y"], dx, lam)
     return {"amp": amp, "phase_wrapped": wrapped, "phase_rel": rel, "phase_unwrapped_rel": unwrapped,
@@ -539,7 +541,14 @@ def mla_lens_centres(path, x_col_um=None):
             "pitch_um": pitch}
 
 
-def mla_outline_pose(path, thr=0.3, ref_x_nom_um=480.0):
+def mla_ref_x_um(p=None):
+    """Nominal MLA reference x: plate centre at mid-thickness = gap_to_pic + substrate_thickness / 2.
+    (Equals 480 um at the default parameters.)"""
+    pp = p if p is not None else _load_default_params()
+    return pp.value("mla", "gap_to_pic_um") + pp.value("mla", "substrate_thickness_um") / 2.0
+
+
+def mla_outline_pose(path, thr=0.3, ref_x_nom_um=None):
     """Fit the MLA plate outline as a rectangle from one top view and report its pose at a
     stated reference point: the nominal plate centre at mid-thickness, x = ref_x_nom_um
     (about half-way between the lens front face and the back face).
@@ -557,6 +566,8 @@ def mla_outline_pose(path, thr=0.3, ref_x_nom_um=480.0):
     # convention: dX[:, j] flags the pixel j after a step, so the edge lies on the boundary
     # between pixel centres j-1 and j (midpoint); used below instead of the pixel centre.
     pp = _load_default_params()
+    if ref_x_nom_um is None:
+        ref_x_nom_um = mla_ref_x_um(pp)
     back0 = pp.value("mla", "gap_to_pic_um") + pp.value("mla", "substrate_thickness_um")
     half = pp.value("mla", "lens_count") * pp.value("mla", "lens_pitch_um") / 2.0
 
@@ -619,8 +630,9 @@ def mla_lens_centres_rotated(path, pose, thr=None, half_win_um=60.0, x_apex_nom_
         x_apex_nom_um = Gp - sag
     th = np.deg2rad(pose["rot_deg"])
     s_, c_ = -np.sin(th), np.cos(th)
-    dx = pose["dx_ref_um"] - 480.0 * (c_ - 1.0)
-    dy = pose["dy_ref_um"] - s_ * 480.0
+    ref = mla_ref_x_um(pp)
+    dx = pose["dx_ref_um"] - ref * (c_ - 1.0)
+    dy = pose["dy_ref_um"] - s_ * ref
     # image coordinates -> fractional indices of the phase array (rows = y, columns = x)
     def to_idx(X, Y):
         return ((Y - y[0]) / dpx, (X - x[0]) / dpx)

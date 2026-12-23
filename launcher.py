@@ -24,10 +24,12 @@ CHECK_S = 60
 RUN = ROOT / "runtime"
 STATUS = RUN / "status.json"
 REQ = ROOT / "requirements.txt"
+# no console window for git, pip and the server when started by the desktop shortcut (Windows only)
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def git(root, *args):
-    return subprocess.run(["git", *args], cwd=str(root), capture_output=True, text=True)
+    return subprocess.run(["git", *args], cwd=str(root), capture_output=True, text=True, creationflags=NO_WINDOW)
 
 
 def head(root):
@@ -70,7 +72,7 @@ def rollback(root, br, old):
 
 
 def pip_install(root):
-    r = subprocess.run([sys.executable, "-m", "pip", "install", "-r", str(REQ)], cwd=str(root))
+    r = subprocess.run([sys.executable, "-m", "pip", "install", "-r", str(REQ)], cwd=str(root), creationflags=NO_WINDOW)
     return r.returncode == 0
 
 
@@ -117,7 +119,7 @@ class Server:
         env = dict(os.environ, PYTHONPATH=str(self.root / "src"))
         return subprocess.Popen([sys.executable, "-m", "fau_pic_sim.app", "--port", str(PORT),
                                  "--no-browser", "--commit", commit or "unknown"],
-                                cwd=str(self.root), env=env)
+                                cwd=str(self.root), env=env, creationflags=NO_WINDOW)
 
     def healthy(self, proc, wait_s=20):
         url = f"http://127.0.0.1:{PORT}/api/version"
@@ -141,6 +143,36 @@ class Server:
                 proc.kill()
 
 
+EDGE_PATHS = [
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+]
+
+
+def find_browser():
+    """Edge or Chrome, used only as a chromeless app window (no tabs, no address bar)."""
+    for name in ("msedge", "chrome"):
+        found = shutil.which(name)
+        if found:
+            return found
+    for p in EDGE_PATHS:
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def open_app_window(url):
+    """Open the viewer in its own window. Returns the browser process, or None if no browser was found."""
+    exe = find_browser()
+    if exe is None:
+        return None
+    profile = RUN / "app-profile"   # own profile, so the window is a separate process we can wait on
+    return subprocess.Popen([exe, f"--app={url}", f"--user-data-dir={profile}", "--no-first-run",
+                             "--window-size=1400,900"])
+
+
 def prereq_problems():
     problems = []
     if sys.version_info < (3, 9):
@@ -154,7 +186,9 @@ def prereq_problems():
     return problems
 
 
-def main():
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    window = "--window" in argv
     problems = prereq_problems()
     if problems:
         for pr in problems:
@@ -167,7 +201,9 @@ def main():
     handle = srv.start(commit)
     if srv.healthy(handle):
         write_status("running", "", commit)
-        webbrowser.open(f"http://127.0.0.1:{PORT}/")
+        win = open_app_window(f"http://127.0.0.1:{PORT}/") if window else None
+        if win is None:
+            webbrowser.open(f"http://127.0.0.1:{PORT}/")
         print(f"Serving http://127.0.0.1:{PORT}/ (version {commit[:7]}). Close this window to stop.")
     else:
         print("The app did not start. Check the messages above.")
@@ -176,6 +212,8 @@ def main():
         while True:
             for _ in range(CHECK_S):
                 time.sleep(1)
+                if window and win is not None and win.poll() is not None:
+                    raise KeyboardInterrupt    # app window closed: stop the server too
             if handle.poll() is not None:
                 print("The server stopped; restarting the current version.")
                 handle = srv.start(head(ROOT))

@@ -48,13 +48,25 @@
       "unit": "",
       "source": "CPO vault, CPO_Shared_Memory.md Sec 1 (bonded state)",
       "tag": "sourced"
+    },
+    "pic_core_n_1310": {
+      "value": 1.4577,
+      "unit": "",
+      "tag": "assumed",
+      "source": "ASSUMED typical silica PLC core: index step 0.75 % over silica cladding 1.4468 gives 1.4577. Paper 18 gives NO core or cladding index. Verify with the PLC supplier."
+    },
+    "pic_bulk_n_1310": {
+      "value": 1.4468,
+      "unit": "",
+      "tag": "assumed",
+      "source": "ASSUMED: quartz substrate, same glass index as silica (SiO2 Malitson 1.4468 at 1310 nm). Paper 18 gives no index."
     }
   },
   "pic": {
     "chip_thickness_um": {
       "value": 300,
       "unit": "um",
-      "source": "guess; PDK not received",
+      "source": "Guess, kept: substrate (quartz) thickness, paper 18 gives none. Phase depends on total thickness, so check this too.",
       "tag": "guess"
     },
     "facet_length_um": {
@@ -72,7 +84,7 @@
     "waveguide_count": {
       "value": 16,
       "unit": "",
-      "source": "CPO vault, handoff report v5 (16 ch)",
+      "source": "Pitch 127 um: paper 18 (agrees). Paper 18 probe has 3 cores on the incident face and 10 on the exit face: a test sample, not the MLA lens count. Kept at 16 to match the MLA (adjustable).",
       "tag": "sourced"
     },
     "channel_pitch_um": {
@@ -82,10 +94,10 @@
       "tag": "sourced"
     },
     "core_height_um": {
-      "value": 2.0,
+      "value": 5.0,
       "unit": "um",
-      "source": "guess; typical SOI cladding height not received",
-      "tag": "guess"
+      "source": "Assumed: upper cladding 2 um (paper 18 does not give it) plus half the 6 um core = 5 um depth of core centre below top. Typical PLC overcladding is larger; check.",
+      "tag": "assumed"
     },
     "roughness_Sq_nm": {
       "value": 1.9,
@@ -106,16 +118,16 @@
       "tag": "guess"
     },
     "waveguide_width_um": {
-      "value": 0.5,
+      "value": 6.0,
       "unit": "um",
-      "source": "guess; typical 500 nm SOI strip waveguide, not from PDK",
-      "tag": "guess"
+      "source": "Paper 18 (ITRI/ASE 'Robust Edge Coupling Probe', Sec. II.B, Fig. 5, Table IV): silica PLC on quartz, core about 6 x 6 um. Probe sample dimensions used as the PLC default; check against the PIC design.",
+      "tag": "sourced"
     },
     "waveguide_height_um": {
-      "value": 0.22,
+      "value": 6.0,
       "unit": "um",
-      "source": "guess; typical 220 nm SOI core, not from PDK",
-      "tag": "guess"
+      "source": "Paper 18 (ITRI/ASE 'Robust Edge Coupling Probe', Sec. II.B, Fig. 5, Table IV): core about 6 x 6 um.",
+      "tag": "sourced"
     },
     "waveguide_facet_width_um": {
       "value": 3.0,
@@ -130,10 +142,10 @@
       "tag": "guess"
     },
     "lower_cladding_um": {
-      "value": 2.0,
+      "value": 13.5,
       "unit": "um",
-      "source": "guess; buried oxide (BOX) thickness, PDK not received",
-      "tag": "guess"
+      "source": "Derived: core centre 16.5 um above the die surface (paper 18) minus half the 6 um core = 13.5 um. The die surface is taken as the substrate top.",
+      "tag": "derived"
     }
   },
   "mla": {
@@ -334,14 +346,14 @@
     "dof_um": {
       "value": 11.1,
       "unit": "um",
-      "source": "ASSUMED direct input. Default = 2 lambda/NA_eff^2 at 1310 nm with NA_eff 0.486 (SWIR DHM report v5 Sec. 5.2 formula). Change freely.",
-      "tag": "assumed"
+      "source": "CALCULATED by us: DOF = 2 lambda / NA_eff^2 (SWIR DHM report v5 Sec. 5.2) with NA_eff 0.486 at 1310 nm. Not stated in the paper. Direct input, change freely.",
+      "tag": "calculated"
     },
     "na_eff": {
       "value": 0.486,
       "unit": "",
-      "source": "ASSUMED, derived: Abbe R = lambda/NA (APL 129, 011101 (2026), Eq. 1) with R = 2.19 um at 1064 nm (paper Sec. Resolution, Fig. 4). Paper does not state NA; NA = 1.064/2.19 = 0.486.",
-      "tag": "assumed"
+      "source": "CALCULATED by us: Abbe R = lambda/NA (APL 129, 011101 Eq. 1) with R = 2.19 um at 1064 nm gives NA = 1.064/2.19 = 0.486. The paper does not state an NA.",
+      "tag": "calculated"
     },
     "dof_source": {
       "value": "direct",
@@ -442,9 +454,9 @@
       "tag": "assumed"
     },
     "phase_noise_rad": {
-      "value": 0.05,
+      "value": 0.03,
       "unit": "rad",
-      "source": "ASSUMED: std of additive phase noise. Paper 161 Fig. 2 holds its measured value; not read yet.",
+      "source": "APL 129, 011101 (2026, paper 161) Fig. 2: phase noise about 0.02 to 0.035 rad for 1 to 20 averaged frames. That setup is reflection at 1064 nm; ours is transmission at 1310 nm. 0.03 is a transfer assumption, adjustable.",
       "tag": "assumed"
     },
     "amp_noise_frac": {

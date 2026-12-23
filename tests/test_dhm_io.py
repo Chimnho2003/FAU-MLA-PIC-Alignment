@@ -21,7 +21,7 @@ class TestDhmIO(unittest.TestCase):
         gp = p.value("mla", "gap_to_pic_um"); sag = p.value("mla", "lens_sag_um")
         self.assertEqual(float(opd[:, (x > 0.5) & (x < gp - sag - 1)].max()), 0.0)
         self.assertGreater(opd[:, (x > gp - sag) & (x <= gp)].max(), 30.0)
-        self.assertGreater(opd[:, x < 0].min(), 700.0)
+        self.assertGreater(opd[:, x < 0].min(), 100.0)   # PLC default chip OPD about 144 um; silicon preset gives 700+
 
     def test_mat_roundtrip_and_readback_finds_waveguides(self):
         p = _p()

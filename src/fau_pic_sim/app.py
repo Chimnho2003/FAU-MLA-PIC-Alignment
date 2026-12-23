@@ -123,6 +123,13 @@ class Handler(BaseHTTPRequestHandler):
             status_file = ROOT / "runtime" / "status.json"
             status = json.loads(status_file.read_text(encoding="utf-8")) if status_file.exists() else None
             self._json(200, {"running": RUNNING_COMMIT, "started": STARTED, "status": status})
+        elif self.path.startswith("/api/preset/"):
+            name = self.path[len("/api/preset/"):]
+            allowed = {p.stem: p for p in (ROOT / "params" / "presets").glob("*.json")}
+            if name in allowed:
+                self._json(200, json.loads(allowed[name].read_text(encoding="utf-8")))
+            else:
+                self._send(404, "not found", "text/plain")
         elif self.path == "/api/params":
             data, src = current_params()
             data["_source"] = src

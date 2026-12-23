@@ -15,13 +15,13 @@ class TestDhm(unittest.TestCase):
     def test_opd_matches_layer_sum_without_waveguide_core(self):
         p = _params()
         x, y, opd, amp, lam = dhm.pic_object(p, pixel_um=5.0)
-        nSi, nOx = p.value("materials", "silicon_n_1310"), p.value("materials", "sio2_n_1310")
+        nBulk, nCore, nOx = p.value("materials", "pic_bulk_n_1310"), p.value("materials", "pic_core_n_1310"), p.value("materials", "sio2_n_1310")
         chipT = p.value("pic", "chip_thickness_um"); lc = p.value("pic", "lower_cladding_um")
         wgH = p.value("pic", "waveguide_height_um"); uc = max(0.05, p.value("pic", "core_height_um") - wgH / 2)
-        base = (nSi - 1) * chipT + (nOx - 1) * (lc + uc) + (nOx - 1) * wgH
+        base = (nBulk - 1) * chipT + (nOx - 1) * (lc + uc) + (nOx - 1) * wgH
         self.assertAlmostEqual(opd.min(), base, places=6)        # far from waveguides: SiO2 in core layer
         # sub-pixel coverage at dx=5 um: waveguide adds between 0 and its full step
-        self.assertTrue(base < opd.max() <= base + (nSi - nOx) * wgH + 1e-9)
+        self.assertTrue(base < opd.max() <= base + (nCore - nOx) * wgH + 1e-9)
 
     def test_angular_spectrum_zero_distance_is_identity(self):
         rng = np.random.default_rng(0)
@@ -44,7 +44,7 @@ class TestDhm(unittest.TestCase):
         p = _params()
         out = dhm.simulate(p, pixel_um=5.0)
         s = dhm.summary(p, out)
-        self.assertGreater(s["phase_cycles_max"], 500)           # hundreds of wraps through the chip
+        self.assertGreater(s["phase_cycles_max"], 50)            # PLC default: about 110 wraps (silicon preset gives several hundred)
         self.assertTrue(np.all(out["sensor_I_noisy"] >= 0))
 
 
