@@ -71,7 +71,8 @@ class App:
     def __init__(self, appdata, **env):
         self.base = Path(appdata) / "PML CPO"
         full = dict(os.environ, APPDATA=str(appdata), FAU_PIC_CHECK_SECONDS="20", FAU_PIC_UPDATE_REF=OLD_REF,
-                    FAU_PIC_DEBUG_PORT=str(CDP), **env)
+                    FAU_PIC_DEBUG_PORT=str(CDP))
+        full.update(env)
         self.proc = subprocess.Popen([str(INSTALL / EXE)], env=full)
 
     def running(self):
@@ -268,7 +269,9 @@ exit 0""").splitlines()}
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         id_file = next(INSTALL.rglob("build_id.txt"))
         id_file.write_text("0")      # pretend this program is an older build
-        app = App(appdata, FAU_PIC_RELEASE_API=f"http://127.0.0.1:{srv.server_port}/release")
+        state_file = app.base / "versions" / "state.json"      # and that it downloaded its code itself
+        state_file.write_text(json.dumps(dict(json.loads(state_file.read_text()), build=0)))
+        app = App(appdata, FAU_PIC_UPDATE_REF=commit, FAU_PIC_RELEASE_API=f"http://127.0.0.1:{srv.server_port}/release")
         app.running()
         wait("the Setup is offered", lambda: (app.base / "updates" / setup.name).exists(), 120)
 
@@ -281,7 +284,8 @@ exit 0""").splitlines()}
             print("click:", type(e).__name__, str(e)[:200])
         app.proc.wait(60)
         wait("the Setup replaces the program", lambda: id_file.read_text().strip() == str(manifest["build"]), 180)
-        assert app.running() == commit[:7], "restarted program should run its own newer code"
+        got = app.running()
+        assert got == commit[:7], f"restarted program runs {got}, expected its own newer code"
         assert api("/api/params").get("desktop_test") == "kept", "setting lost in the program update"
         assert (INSTALL / "my note.md").read_text() == "keep me", "the user's file in the folder is gone"
         time.sleep(5)
