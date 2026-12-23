@@ -193,8 +193,10 @@ $s = New-Object Net.Security.SslStream($c.GetStream()); $s.AuthenticateAsClient(
 $ch = New-Object Security.Cryptography.X509Certificates.X509Chain; $ch.ChainPolicy.RevocationMode = 'NoCheck'
 [void]$ch.Build((New-Object Security.Cryptography.X509Certificates.X509Certificate2($s.RemoteCertificate)))
 $ch.ChainElements | ForEach-Object { $_.Certificate.Subject }
-$root = $ch.ChainElements[$ch.ChainElements.Count - 1].Certificate.Thumbprint
-foreach ($st in 'Root', 'AuthRoot') { Remove-Item "Cert:\\LocalMachine\\$st\\$root" -ErrorAction SilentlyContinue }""").splitlines()}
+Get-ChildItem Cert:\\LocalMachine\\Root, Cert:\\LocalMachine\\AuthRoot |
+  Where-Object Subject -Match 'Sectigo|USERTrust|COMODO|AAA Certificate' |
+  ForEach-Object { "removed from Windows: " + $_.Subject; Remove-Item $_.PSPath -ErrorAction SilentlyContinue }
+exit 0""").splitlines()}
         plain = subprocess.run([sys.executable, "-c", "import urllib.request as u; u.urlopen('https://api.github.com/', timeout=20)"],
                                capture_output=True, text=True)
         r["3_certificate"]["plain_python"] = "works" if plain.returncode == 0 else plain.stderr.strip().splitlines()[-1]
