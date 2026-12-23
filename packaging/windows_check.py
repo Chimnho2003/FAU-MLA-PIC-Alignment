@@ -232,6 +232,8 @@ exit 0""").splitlines()}
         app.status("updated")
         assert app.running() == OLD_REF[:7]
         r["3_certificate"]["program"] = "updated"
+        page = Page()
+        wait("the window shows the updated page", lambda: OLD_REF[:7] in page.js("document.body.innerText"), 30)
         kill_all()
 
         # 4 PowerShell download, settings and update after a restart
@@ -293,9 +295,8 @@ exit 0""").splitlines()}
         r["5_program_update"] = "ok"
         r["ok"] = True
     except BaseException as e:
-        # steps 1 to 4 decide whether the installer is published; a fault in step 5 is reported in the result
-        r["ok"], r["error"] = "4_powershell_and_restart" in r, f"{type(e).__name__}: {e}"
-        print(f"::warning::Windows check: {r['error']}")
+        r["ok"], r["error"] = False, f"{type(e).__name__}: {e}"
+        print(f"::error::Windows check: {r['error']}")
         desktop_shot(out / "window_failure.png")
         for name in ("app.log", "app.previous.log", "server.log", "runtime/status.json"):
             f = app.base / name if app else None

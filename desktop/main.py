@@ -183,7 +183,8 @@ def update_step(srv, bundled, data, window, reload=True):
             updater.save_state(data, st)
             write_status(data, "updated", f"running {sha[:7]}", sha[:7])
             if reload:
-                window.load_url(f"http://127.0.0.1:{srv.port}/")
+                # not load_url: WebView2 ignores the address it already shows, so the old page would stay
+                window.run_js("location.reload()")
         else:
             srv.stop()
             st.setdefault("bad", []).append(sha[:7])
@@ -249,14 +250,14 @@ class Api:
 
 
 def gui():
-    import webview   # pywebview: the window uses Edge WebView2 on Windows (built into Windows 10/11)
-
-    if os.environ.get("FAU_PIC_DEBUG_PORT"):   # tests only: lets the Windows check drive the real window
-        webview.settings["REMOTE_DEBUGGING_PORT"] = int(os.environ["FAU_PIC_DEBUG_PORT"])
     use_windows_certificates()
     data = data_dir()
     data.mkdir(parents=True, exist_ok=True)
     _ensure_stdio(data)
+    import webview   # the window: Edge WebView2 on Windows 10/11. Imported after app.log is open, so it logs there
+
+    if os.environ.get("FAU_PIC_DEBUG_PORT"):   # tests only: lets the Windows check drive the real window
+        webview.settings["REMOTE_DEBUGGING_PORT"] = int(os.environ["FAU_PIC_DEBUG_PORT"])
     copied = migrate_settings(data)
     if copied:
         print("Settings copied from", copied)
