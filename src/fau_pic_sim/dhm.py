@@ -130,12 +130,32 @@ def _mla_nm1(p, U, V, zrel):
     return np.where(in_lens, n_l - 1, np.where(in_plate, n_s - 1, 0.0))
 
 
-def ray_opd(p, part, X, Y, q, dz_um=0.15, pitch_dx=None):
+def refraction_shift(q, T_um, n=1.4468, piv=(0.0, 0.0, 0.0)):
+    """Lateral (x, y) shift of a vertical ray after a tilted parallel slab of thickness T_um (normal to faces)
+    with pose q: enter at the bottom face, leave at the top face, both faces tilted by R. Exact vector Snell.
+    The emerging ray is vertical again (parallel faces), displaced by p1 = (x, y) of the exit point."""
+    R = rot_matrix(q)
+    N = R @ np.array([0.0, 0.0, 1.0])            # face normal (points up, toward the sensor)
+    if abs(q["p"]) < 1e-12 and abs(q["r"]) < 1e-12:
+        return 0.0, 0.0
+    d = np.array([0.0, 0.0, 1.0])                 # light travels up from the source
+    Nin = -N                                      # normal facing the incident side
+    cosi = -float(Nin @ d)
+    cosr = np.sqrt(max(0.0, 1.0 - (1.0 - cosi * cosi) / (n * n)))
+    dp = d / n + (cosi / n - cosr) * Nin          # refracted direction into the slab
+    s_ = T_um / float(N @ dp)                     # path to the top face (plane N.p = T)
+    p1 = s_ * dp
+    return float(p1[0]), float(p1[1])
+
+
+def ray_opd(p, part, X, Y, q, dz_um=0.15, pitch_dx=None, shift=(0.0, 0.0)):
     """OPD (um) of a rigid part with full pose q, by vertical rays: the object's chord length through
     the body along each vertical ray, weighted by (n - 1). Rigid body => no phase ramp from a plain tilt
     (entry and exit heights differ by a constant). No refraction (see pose_notes)."""
     R = rot_matrix(q)
     Rt = R.T
+    X = X - shift[0]          # body image moved by the refraction shift: sample the body at X - shift
+    Y = Y - shift[1]
     zc = -p.value("pic", "core_height_um")
     piv = np.array([part_origin_xy(p, part)[0], part_origin_xy(p, part)[1], zc])
     t = np.array([q["x"], q["y"], q["z"]])
@@ -178,6 +198,38 @@ def ray_opd(p, part, X, Y, q, dz_um=0.15, pitch_dx=None):
         else:
             acc += _mla_nm1(p, Pm[0], Pm[1], Pm[2] - zc) * dz_um
     out[sel] = acc
+    return out
+
+
+def part_ref_z(p, part, q, x):
+    """World height of the part's reference plane (object z = 0) at x, under pose q (zero tilt: q z)."""
+    R = rot_matrix(q)
+    zc = -p.value("pic", "core_height_um")
+    piv = np.array([part_origin_xy(p, part)[0], part_origin_xy(p, part)[1], zc])
+    P = np.stack([np.asarray(x, float) - piv[0], np.zeros_like(np.asarray(x, float)) - piv[1],
+                  np.full_like(np.asarray(x, float), -piv[2])])
+    return (R @ P)[2] + piv[2] + q["z"]
+
+
+def tilted_propagate(p, part, fpart, x, lam, D, q, width_um=50.0):
+    """Propagate one part's field (f - 1) to the sensor for a tilted pose. The part is split into
+    overlapping tiles along x (cos^2 windows, sum to 1). Each tile uses its own reference height z_ref
+    (exp(i k z_ref) and distance D - z_ref). Net phase ramp of a plain tilt cancels; only the
+    distance change (defocus) remains, handled per tile."""
+    dx = float(x[1] - x[0])
+    xs = x
+    out = np.zeros_like(fpart)
+    hop = width_um / 2.0
+    c0 = np.floor(xs.min() / hop) * hop
+    centres = np.arange(c0 - hop, xs.max() + 2 * hop, hop)
+    for xc in centres:
+        w = np.cos(np.pi * np.clip((xs - xc) / (2 * hop), -0.5, 0.5)) ** 2
+        w = np.where(np.abs(xs - xc) < hop, w, 0.0)
+        if not np.any(w):
+            continue
+        zr = float(part_ref_z(p, part, q, xc))
+        W = np.broadcast_to(w[None, :], fpart.shape) if fpart.ndim == 2 else w
+        out += np.exp(1j * 2 * np.pi * zr / lam) * angular_spectrum(fpart * W, dx, D - zr, lam)
     return out
 
 
@@ -250,9 +302,12 @@ def object_parts(p, pixel_um=None, include_mla=True, pose=None):
     opd_p = np.where(Xp <= 0, _pic_opd(p, Xp, Yp, dx, G, N, pitch, chipT, lc, wgH, uc), 0.0)
     opd_m = _mla_opd(p, X, Y, pose=mla_pose) if include_mla else np.zeros_like(opd_p)
     if pose is not None and "pic" in pose and (abs(pose["pic"]["p"]) > 1e-9 or abs(pose["pic"]["r"]) > 1e-9):
-        opd_p = ray_opd(p, "pic", X, Y, pose["pic"], pitch_dx=dx)
+        T_pic = p.value("pic", "chip_thickness_um") + p.value("pic", "core_height_um") + p.value("pic", "waveguide_height_um") / 2
+        sh = refraction_shift(pose["pic"], T_pic)
+        opd_p = ray_opd(p, "pic", X, Y, pose["pic"], pitch_dx=dx, shift=sh)
     if pose is not None and include_mla and "mla" in pose and (abs(pose["mla"]["p"]) > 1e-9 or abs(pose["mla"]["r"]) > 1e-9):
-        opd_m = ray_opd(p, "mla", X, Y, pose["mla"], pitch_dx=dx)
+        sh = refraction_shift(pose["mla"], p.value("mla", "plate_height_um"))
+        opd_m = ray_opd(p, "mla", X, Y, pose["mla"], pitch_dx=dx, shift=sh)
     alpha = p.value("dhm", "alpha_per_cm") * 1e-4
     amp_p = np.exp(-0.5 * alpha * opd_p)
     amp_m = np.exp(-0.5 * alpha * opd_m)
@@ -338,11 +393,19 @@ def simulate(p, seed=None, pixel_um=None, pose=None):
     # Air is field 1 and is propagated once, at D; the parts add as (field - 1).
     z = p.value("dhm", "sensor_distance_um")
     # incident plane wave has phase k*Z at height Z (uniform shift = global phase, cancels with propagation)
-    fp = np.exp(1j * 2 * np.pi * z_p / lam) * (amp_p * np.exp(1j * 2 * np.pi * opd_p / lam) - 1.0)
-    fm = np.exp(1j * 2 * np.pi * z_m / lam) * (amp_m * np.exp(1j * 2 * np.pi * opd_m / lam) - 1.0)
-    field_s = (angular_spectrum(np.ones_like(fp), dx, z, lam)
-               + angular_spectrum(fp, dx, z - z_p, lam)
-               + angular_spectrum(fm, dx, z - z_m, lam))
+    fp0 = amp_p * np.exp(1j * 2 * np.pi * opd_p / lam) - 1.0
+    fm0 = amp_m * np.exp(1j * 2 * np.pi * opd_m / lam) - 1.0
+    def tilted(part):
+        return pose is not None and part in pose and (abs(pose[part]["p"]) > 1e-9 or abs(pose[part]["r"]) > 1e-9)
+    if tilted("pic"):
+        term_p = tilted_propagate(p, "pic", fp0, x, lam, z, pose["pic"])
+    else:
+        term_p = angular_spectrum(np.exp(1j * 2 * np.pi * z_p / lam) * fp0, dx, z - z_p, lam)
+    if tilted("mla"):
+        term_m = tilted_propagate(p, "mla", fm0, x, lam, z, pose["mla"])
+    else:
+        term_m = angular_spectrum(np.exp(1j * 2 * np.pi * z_m / lam) * fm0, dx, z - z_m, lam)
+    field_s = angular_spectrum(np.ones_like(fp0), dx, z, lam) + term_p + term_m
     I = np.abs(field_s) ** 2
     rng = np.random.default_rng(p.value("sampling", "seed") if seed is None else seed)
     sigma = p.value("dhm", "noise_frac") * I.mean()
