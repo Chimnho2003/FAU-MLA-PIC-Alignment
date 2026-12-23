@@ -733,7 +733,6 @@ let cubeHover = null;
 function drawCube(ctx, W) {
   const g = cubeAt(W), shape = pts => { ctx.beginPath(); pts.forEach((P, i) => { const q = onCube(P, g); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); };
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = ctx.lineCap = 'round';
-  ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.arc(g.cx, g.cy, 88, 0, 7); ctx.fill();
   // coloured axes from the left-front-bottom corner, along the cube edges and beyond
   const axis = (k, from, to) => { const P = t => [0, 1, 2].map(i => i === k ? t : -1.0), col = [GCOL.x, GCOL.y, GCOL.z][k]; ctx.strokeStyle = col; ctx.lineWidth = 2.4; shape([P(from), P(to)]); ctx.stroke(); };
   const axisEnd = k => { axis(k, 1, 1.5); const q = onCube([0, 1, 2].map(i => i === k ? 1.88 : -1), g); ctx.fillStyle = [GCOL.x, GCOL.y, GCOL.z][k]; ctx.font = '700 13px system-ui, sans-serif'; ctx.fillText('XYZ'[k], q[0], q[1]); };
