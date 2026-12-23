@@ -39,6 +39,8 @@ def merge_saved(defaults, saved, path=()):
                 node["value"] = saved[k]["value"]
         else:
             merge_saved(node, saved[k], path + (k,))
+    if not path:
+        defaults.update({k: v for k, v in saved.items() if k not in defaults})   # extra sections are kept
     return defaults
 
 
@@ -152,6 +154,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, json.loads(allowed[name].read_text(encoding="utf-8")))
             else:
                 self._send(404, "not found", "text/plain")
+        elif self.path == "/api/alignment-check":
+            from . import dhm
+            self._json(200, dhm.ALIGNMENT_CHECK)
         elif self.path == "/api/params":
             data, src = current_params()
             data["_source"] = src

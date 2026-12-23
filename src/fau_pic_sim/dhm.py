@@ -741,31 +741,29 @@ def save_figure(path, arr, title, unit, extent_um, mask=None, fmt="PNG"):
     canvas.save(path, format=fmt)
 
 
-def pose_notes(pose):
-    """What the DHM model can and cannot take from the shared 6-DOF pose (shown in the app)."""
-    if not pose:
-        return []
-    notes = ["In-plane X, Y and yaw applied to PIC and MLA (top-view thin object). Z applied as each part's propagation distance (D - Z)."]
-    for part in ("pic", "mla"):
-        q = pose.get(part)
-        if q and (abs(q["p"]) > 1e-9 or abs(q["r"]) > 1e-9):
+def pose_notes(pose, p):
+    """Plain notes on what limits the DHM image at this pose (shown in the app)."""
+    notes = []
+    lam = p.value("wavelength_nm") / 1000.0
+    H, n = p.value("mla", "plate_height_um"), p.value("mla", "substrate_n_1310") or 1.45
+    contrast = 2.0 * abs(np.sin(np.pi * (n - 1) * H / lam))
+    if contrast < 0.2:
+        notes.append(f"MLA plate edge almost invisible: {(n - 1) * H / lam:.2f} phase cycles through {H:g} um of glass, "
+                     f"close to a whole number. A height change of about {lam / (n - 1) / 2:.1f} um brings it back.")
+    top = -p.value("pic", "core_height_um") + H / 2 + (pose["mla"]["z"] if pose and "mla" in pose else 0.0)
+    room = p.value("dhm", "sensor_distance_um") - top
+    if room < 100:
+        notes.append(f"MLA top is only {room:.1f} um below the sensor (assumed distance)." if room > 0 else
+                     f"MLA top is {-room:.1f} um above the sensor: this setup is not possible.")
+    notes.append("Model treats each part as a thin sheet. For a part this tall the real edge can shift by several um.")
+    for part, T in (("pic", p.value("pic", "chip_thickness_um")), ("mla", H)):
+        q = pose.get(part) if pose else None
+        if q and max(abs(q["p"]), abs(q["r"])) > 1e-9:
             th = np.deg2rad(max(abs(q["p"]), abs(q["r"])))
-            n = 1.4468
-            if part == "pic":
-                T, L = 319.5, 2000.0
-            else:
-                # vertical path through the MLA = plate height (ASSUMED guess, 140 um). The 760 um
-                # Sumita thickness is along the optical axis (in-plane in the top view), not on this path.
-                T, L = 140.0, 2000.0
-            refr = T * np.sin(th) * (1 - np.cos(th) / np.sqrt(n * n - np.sin(th) ** 2))
-            defoc = L * np.sin(th)
-            notes.append(f"{part.upper()} pitch/roll: vertical-ray chord (shear by depth, no ramp). "
-                         f"NOT modelled: refraction (about {refr:.2f} um lateral) and defocus across the field "
-                         f"(about {defoc:.1f} um of distance change). Checked against a direct point sum: "
-                         f"1 to 3 % error up to 1 deg for features >= 120 um. Fine-feature defocus (8 um) NOT validated.")
-    q = pose.get("fau")
+            notes.append(f"{part.upper()} tilt smears its edge over {T * np.sin(th):.1f} um.")
+    q = pose.get("fau") if pose else None
     if q and any(abs(q[k]) > 1e-9 for k in ("x", "y", "z", "p", "yw", "r")):
-        notes.append("FAU: not in the DHM object (FAU off in this transmission model); ignored.")
+        notes.append("FAU is not in the DHM model.")
     return notes
 
 
@@ -787,6 +785,22 @@ ACCEPTANCE_V5 = {
     "cases": ("Case 1 = tolerance the link budget allows (v5 Sec. 4). Case 2 = acceptance limit for the DHM "
               "measurement with per-part calibration, i.e. what remains after the DHM's own uncertainty (v5 Sec. 5)."),
     "note": "Design proposals to verify on hardware, not vendor or standard values.",
+}
+
+
+# The same Case 1 limits in the APP axes. The handoff uses other names: its Z is the light axis (app X),
+# its X runs along the array (app Y), its Y is the chip normal (app Z). Pitch, yaw, roll turn about the same
+# physical axes in both. The limits were derived for a FAU facing the PIC directly, not for the MLA.
+ALIGNMENT_CHECK = {
+    "rows": [
+        {"key": "x", "name": "X (light)", "limit": ACCEPTANCE_V5["Z"]["case1"], "unit": "um"},
+        {"key": "yz", "name": "Y and Z (side)", "limit": 9.2, "unit": "um"},
+        {"key": "p", "name": "Pitch", "limit": ACCEPTANCE_V5["pitch"]["case1"], "unit": "deg"},
+        {"key": "yw", "name": "Yaw", "limit": ACCEPTANCE_V5["yaw"]["case1"], "unit": "deg"},
+        {"key": "r", "name": "Roll", "limit": ACCEPTANCE_V5["roll"]["case1"], "unit": "deg"},
+    ],
+    "note": ("Limits: handoff v5, Case 1. They were worked out for a fibre array facing the PIC directly, "
+             "not for this MLA. Y and Z count together, as distance from the light axis, and their limit is for first light only."),
 }
 
 
@@ -812,7 +826,7 @@ def dhm_bundle(p, pose=None):
     s["alias_fraction"] = rec["alias_fraction"]
     s["noise_rad"] = rec["phase_noise_rad"]
     s["resolution_um"] = rec["resolution_um"]
-    return {"summary": s, "images": figs, "pose_notes": pose_notes(pose), "targets": ACCEPTANCE_V5}
+    return {"summary": s, "images": figs, "pose_notes": pose_notes(pose, p), "targets": ACCEPTANCE_V5}
 
 
 def _edge_1d(u, coords, plate_side, contrast_min=0.2, half_w=6):

@@ -334,7 +334,7 @@
       "tag": "guess"
     },
     "view_points_per_part": {
-      "value": 24000,
+      "value": 40000,
       "unit": "",
       "source": "Points drawn per part in the 3D view.",
       "tag": "our choice"

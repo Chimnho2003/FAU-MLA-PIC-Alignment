@@ -29,12 +29,22 @@ class ViewerDhmMap(unittest.TestCase):
 
     def test_notes(self):
         zero = {"x": 0, "y": 0, "z": 0, "p": 0, "yw": 0, "r": 0}
-        self.assertEqual(dhm.pose_notes(None), [])
-        n = dhm.pose_notes({"mla": dict(zero, z=5.0), "fau": dict(zero, x=1.0)})
-        self.assertFalse(any("MLA" in s and "pitch/roll" in s for s in n))  # Z alone: no note
-        n_tilt = dhm.pose_notes({"mla": dict(zero, p=0.3)})
-        self.assertTrue(any("MLA" in s and "pitch/roll" in s for s in n_tilt))
-        self.assertTrue(any("FAU" in s for s in n))
+        p = _params()                                                       # default MLA height, 2000 um
+        text = " ".join(dhm.pose_notes(None, p))
+        self.assertIn("almost invisible", text)
+        self.assertIn("16.5 um below the sensor", text)
+        n = " ".join(dhm.pose_notes({"mla": dict(zero, z=5.0), "fau": dict(zero, x=1.0)}, p))
+        self.assertIn("11.5 um below the sensor", n)
+        self.assertIn("FAU", n)
+        self.assertNotIn("tilt smears", n)
+        self.assertIn("MLA tilt smears its edge over 17.5 um", " ".join(dhm.pose_notes({"mla": dict(zero, r=0.5)}, p)))
+        p.set_value("mla", "plate_height_um", value=1001.0)
+        self.assertNotIn("almost invisible", " ".join(dhm.pose_notes(None, p)))
+
+    def test_alignment_check_uses_app_axes(self):
+        """The handoff's Z is the light axis: its +-2.37 um limit belongs to X in the app, not to Z."""
+        rows = {r["key"]: r["limit"] for r in dhm.ALIGNMENT_CHECK["rows"]}
+        self.assertEqual(rows, {"x": 2.37, "yz": 9.2, "p": 0.270, "yw": 0.139, "r": 0.056})
 
 
 class ObjectWithPose(unittest.TestCase):

@@ -96,7 +96,9 @@ class Stage1(unittest.TestCase):
         del old["pic"]["chip_width_um"], old["sampling"]["side_share"]
         old["mla"]["plate_height_um"]["value"] = 140          # old default: replaced
         old["pic"]["chip_thickness_um"]["value"] = 420        # user's own choice: kept
+        old["extra_section"] = "kept"
         out = merge_saved(new, old)
+        self.assertEqual(out["extra_section"], "kept")
         self.assertEqual(out["mla"]["plate_height_um"]["value"], 2000)
         self.assertEqual(out["pic"]["chip_thickness_um"]["value"], 420)
         self.assertEqual(out["pic"]["chip_width_um"]["value"], 5000)
