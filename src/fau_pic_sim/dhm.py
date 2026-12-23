@@ -59,6 +59,14 @@ def _pose_map(X, Y, dx, dy, rot_deg):
     return np.cos(th) * Xs + np.sin(th) * Ys, -np.sin(th) * Xs + np.cos(th) * Ys
 
 
+def part_origin_xy(p, name):
+    """In-plane origin of a part (x, y): PIC = facet, waveguide 1 (lowest y); MLA = vertex of lens 1 (lowest y)."""
+    yF = -(p.value("pic", "waveguide_count") - 1) * p.value("pic", "channel_pitch_um") / 2.0
+    if name == "pic":
+        return (0.0, yF)
+    return (p.value("mla", "gap_to_pic_um") - p.value("mla", "lens_sag_um"), yF)
+
+
 def dhm_pose_from_viewer(q, piv):
     """Viewer pose (X, Y, Z, pitch, yaw, roll; pivot piv = (x, y) of the part) -> in-plane DHM pose.
     Viewer map: P' = R(yaw)(P - piv) + piv + t. Equivalent grid form: nominal = R(-yaw)(P' - d),
@@ -128,9 +136,9 @@ def object_opd(p, pixel_um=None, include_mla=True, pose=None):
         chipL = p.value("pic", "chip_length_um")
         Gp, thk = p.value("mla", "gap_to_pic_um"), p.value("mla", "substrate_thickness_um")
         if "pic" in pose:
-            pic_pose = dhm_pose_from_viewer(pose["pic"], (-chipL / 2.0, 0.0))
+            pic_pose = dhm_pose_from_viewer(pose["pic"], part_origin_xy(p, "pic"))
         if "mla" in pose:
-            mla_pose = dhm_pose_from_viewer(pose["mla"], (Gp + thk / 2.0, 0.0))
+            mla_pose = dhm_pose_from_viewer(pose["mla"], part_origin_xy(p, "mla"))
     Xp, Yp = X, Y
     if pic_pose is not None:
         Xp, Yp = _pose_map(X, Y, *pic_pose)
@@ -605,7 +613,16 @@ def mla_outline_pose(path, thr=0.3, ref_x_nom_um=None):
     rot = 0.5 * (theta_b + theta_e)
     y_ref = 0.5 * ((a_u + m_u * ref_x_nom_um) + (a_l + m_l * ref_x_nom_um))
     x_ref = (ab + kb * y_ref) - back0
-    return {"dx_ref_um": float(x_ref), "dy_ref_um": float(y_ref), "rot_deg": float(rot),
+    # displacement of the MLA origin (lens 1 vertex): rigid map about the reference point, viewer sense
+    pp_o = _load_default_params()
+    Ox, Oy = part_origin_xy(pp_o, "mla")
+    th = np.deg2rad(-rot)                      # viewer yaw = -(DHM rot)
+    c_, s_ = np.cos(th), np.sin(th)
+    ox_rel, oy_rel = Ox - ref_x_nom_um, Oy
+    origin_dx = (c_ - 1.0) * ox_rel - s_ * oy_rel + x_ref
+    origin_dy = s_ * ox_rel + (c_ - 1.0) * oy_rel + y_ref
+    return {"origin_dx_um": float(origin_dx), "origin_dy_um": float(origin_dy),
+            "dx_ref_um": float(x_ref), "dy_ref_um": float(y_ref), "rot_deg": float(rot),
             "rot_from_back_edge_deg": float(theta_b), "rot_from_ends_deg": float(theta_e),
             "ref_x_nom_um": ref_x_nom_um, "back_edge_points": nb,
             "end_points": [n_l, n_u],

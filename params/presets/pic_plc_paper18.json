@@ -3,8 +3,8 @@
   "pic": {
     "waveguide_width_um": 6.0,
     "waveguide_height_um": 6.0,
-    "lower_cladding_um": 13.5,
-    "core_height_um": 5.0,
+    "lower_cladding_um": 0.0,
+    "core_height_um": 16.5,
     "chip_thickness_um": 300
   },
   "materials": {

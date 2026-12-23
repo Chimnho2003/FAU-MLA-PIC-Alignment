@@ -41,7 +41,7 @@ class ObjectWithPose(unittest.TestCase):
         p = _params()
         x, y, opd_pose, _, _ = dhm.object_opd(p, pixel_um=5.0, include_mla=True,
                                               pose={"mla": q})
-        dx, dy, rot = dhm.dhm_pose_from_viewer(q, (p.value("mla", "gap_to_pic_um") + p.value("mla", "substrate_thickness_um") / 2, 0.0))
+        dx, dy, rot = dhm.dhm_pose_from_viewer(q, dhm.part_origin_xy(p, "mla"))
         d = json.load(open(DEFAULT_PATH, encoding="utf-8"))
         d["dhm"]["mla_pose_dx_um"]["value"] = dx
         d["dhm"]["mla_pose_dy_um"]["value"] = dy

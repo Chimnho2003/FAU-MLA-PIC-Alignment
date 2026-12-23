@@ -84,7 +84,7 @@
     "waveguide_count": {
       "value": 16,
       "unit": "",
-      "source": "Pitch 127 um: paper 18 (agrees). Paper 18 probe has 3 cores on the incident face and 10 on the exit face: a test sample, not the MLA lens count. Kept at 16 to match the MLA (adjustable).",
+      "source": "Pitch 127 um: paper 18 (agrees). Paper 18 PLC die has 3 incident and 10 exit ports (Sec. II.B, Fig. 5(a,b); 3-to-10 splitter Sec. III.A). Our PIC keeps 16 channels to match the MLA (adjustable).",
       "tag": "sourced"
     },
     "channel_pitch_um": {
@@ -94,10 +94,10 @@
       "tag": "sourced"
     },
     "core_height_um": {
-      "value": 5.0,
+      "value": 16.5,
       "unit": "um",
-      "source": "Assumed: upper cladding 2 um (paper 18 does not give it) plus half the 6 um core = 5 um depth of core centre below top. Typical PLC overcladding is larger; check.",
-      "tag": "assumed"
+      "source": "Paper 18 (ITRI/ASE probe, Sec. II.B, Fig. 5(d)): core centre 16.5 um BELOW the top surface (13.5 um cladding above the core, 6.19 um core). Upper cladding = 16.5 - 3 = 13.5 um (derived in code).",
+      "tag": "sourced"
     },
     "roughness_Sq_nm": {
       "value": 1.9,
@@ -142,10 +142,10 @@
       "tag": "guess"
     },
     "lower_cladding_um": {
-      "value": 13.5,
+      "value": 0.0,
       "unit": "um",
-      "source": "Derived: core centre 16.5 um above the die surface (paper 18) minus half the 6 um core = 13.5 um. The die surface is taken as the substrate top.",
-      "tag": "derived"
+      "source": "ASSUMED: paper 18 Fig. 5(d) does not show cladding below the core. Core taken to sit on the quartz substrate (coordinator inference from sample on quartz). Set to 0. Check.",
+      "tag": "assumed"
     }
   },
   "mla": {

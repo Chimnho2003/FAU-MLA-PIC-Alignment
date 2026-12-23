@@ -706,12 +706,21 @@ function legend() {
 
 function zeroPose() { return { x: 0, y: 0, z: 0, p: 0, yw: 0, r: 0 }; }
 function isZero(q) { return !q.x && !q.y && !q.z && !q.p && !q.yw && !q.r; }
+// Part origins: PIC = core centre of waveguide 1 at the facet (lowest y); MLA = vertex of lens 1 (lowest y).
+// FAU keeps its block centre. Rotations turn about these origins.
+function partPivot(name, G) {
+  const yF = -(G.N - 1) * G.pitch / 2;
+  const zc = G.zAxis !== undefined ? G.zAxis : -G.coreDepth;
+  if (name === 'pic') return [0, yF, zc];
+  if (name === 'mla') return [G.Gp - G.sag, yF, zc];
+  return [G.XF + G.blockL / 2, 0, 0];
+}
 function makePose(name) {
   const q = POSE[name];
   if (name === 'pic' && picLocked) return null;
   if (isZero(q)) return null;
   const G = sceneG || geom();
-  const piv = name === 'pic' ? [-G.chipL / 2, 0, 0] : name === 'mla' ? [G.Gp + G.thk / 2, 0, G.zAxis] : [G.XF + G.blockL / 2, 0, 0];
+  const piv = partPivot(name, G);
   const d = Math.PI / 180;
   const ca = Math.cos(q.yw * d), sa = Math.sin(q.yw * d), cb = Math.cos(q.p * d), sb = Math.sin(q.p * d), cc = Math.cos(q.r * d), sc = Math.sin(q.r * d);
   const R = [
@@ -772,7 +781,7 @@ function gizmoGeom() {
   if (!params) return null;
   const name = document.getElementById('pose-part').value, G = sceneG || geom(), q = POSE[name];
   if (name === 'pic' && picLocked) return null;
-  const piv = name === 'pic' ? [-G.chipL / 2, 0, 0] : name === 'mla' ? [G.Gp + G.thk / 2, 0, G.zAxis] : [G.XF + G.blockL / 2, 0, 0];
+  const piv = partPivot(name, G);
   return { name, c: [piv[0] + q.x, piv[1] + q.y, piv[2] + q.z], L: 110 / view.scale, R: 75 / view.scale };
 }
 function ringPts(geo, key, N = 72) { const out = []; for (let i = 0; i < N; i++) out.push(ringPoint(geo.c, key, 2 * Math.PI * i / N, geo.R)); return out; }
