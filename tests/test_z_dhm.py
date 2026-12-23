@@ -30,7 +30,7 @@ class ZInDhm(unittest.TestCase):
         D = p.value("dhm", "sensor_distance_um")
         dx = float(x[1] - x[0])
         fp = amp_p * np.exp(1j * 2 * np.pi * opd_p / lam) - 1
-        fm = amp_m * np.exp(1j * 2 * np.pi * opd_m / lam) - 1
+        fm = np.exp(1j * 2 * np.pi * 12.0 / lam) * (amp_m * np.exp(1j * 2 * np.pi * opd_m / lam) - 1)
         ref = (dhm.angular_spectrum(np.ones_like(fp), dx, D, lam)
                + dhm.angular_spectrum(fp, dx, D, lam)
                + dhm.angular_spectrum(fm, dx, D - 12.0, lam))

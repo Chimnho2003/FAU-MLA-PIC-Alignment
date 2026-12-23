@@ -1036,7 +1036,9 @@ document.getElementById('dhm').addEventListener('click', async () => {
       const sel = q ? `MLA pose applied: X ${q.x.toFixed(2)} um, Y ${q.y.toFixed(2)} um, Z ${q.z.toFixed(2)} um, yaw ${q.yw.toFixed(3)} deg. ` : '';
       txt.textContent += ` ${sel}Targets (handoff v5, Case 1 tolerance / Case 2 DHM limit): Z +-${t.Z.case1} um / +-${t.Z.case2} um; `
         + `pitch +-${t.pitch.case1} / +-${t.pitch.case2} deg; yaw +-${t.yaw.case1} / +-${t.yaw.case2} deg; `
-        + `roll +-${t.roll.case1} / +-${t.roll.case2} deg. X, Y: ${t.X_Y}. Position read-back is script-only (not in this panel).`;
+        + `roll +-${t.roll.case1} / +-${t.roll.case2} deg. `
+        + `X: ${t.X.case1}; Case 2: ${t.X.case2}. Y: ${t.Y.case1}; Case 2: ${t.Y.case2}. Y reason: ${t.Y.why} `
+        + `${t.cases} Position read-back is script-only (not in this panel).`;
     }
     for (const [k, b64] of Object.entries(d.images)) {
       const im = document.createElement('img'); im.src = 'data:image/png;base64,' + b64; im.style.height = '260px'; im.title = k;

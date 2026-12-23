@@ -77,6 +77,110 @@ def dhm_pose_from_viewer(q, piv):
     return piv[0] + q["x"] - rx, piv[1] + q["y"] - ry, float(-q["yw"])
 
 
+def rot_matrix(q):
+    """Viewer rotation R = Rz(yaw) Ry(pitch) Rx(roll) (same matrix as web/index.html makePose)."""
+    d = np.pi / 180.0
+    ca, sa = np.cos(q["yw"] * d), np.sin(q["yw"] * d)
+    cb, sb = np.cos(q["p"] * d), np.sin(q["p"] * d)
+    cc, sc = np.cos(q["r"] * d), np.sin(q["r"] * d)
+    return np.array([[ca * cb, ca * sb * sc - sa * cc, ca * sb * cc + sa * sc],
+                     [sa * cb, sa * sb * sc + ca * cc, sa * sb * cc - ca * sc],
+                     [-sb, cb * sc, cb * cc]])
+
+
+def _pic_nm1(p, U, V, depth, dx, G, N, pitch, halfY, lc, wgH, uc, chipT):
+    """(n - 1) at object points (U, V, depth below the top surface). Layers: cladding to core top,
+    core (waveguide coverage), lower cladding, bulk chip. Zero outside the chip."""
+    nSi, nOx, nCore = _n(p, "pic_bulk_n_1310"), _n(p, "sio2_n_1310"), _n(p, "pic_core_n_1310")
+    cov = np.zeros_like(U)
+    hw = _waveguide_halfwidth(U, G)
+    for i in range(N):
+        yc = (i - (N - 1) / 2) * pitch
+        cov = np.maximum(cov, np.clip((hw - np.abs(V - yc)) / dx + 0.5, 0.0, 1.0))
+    Dtot = uc + wgH + lc + chipT
+    core_nm1 = (nCore - 1) * cov + (nOx - 1) * (1 - cov)
+    val = np.where(depth < uc, nOx - 1,
+          np.where(depth < uc + wgH, core_nm1,
+          np.where(depth < uc + wgH + lc, nOx - 1, nSi - 1)))
+    inside = (U <= 0) & (depth >= 0) & (depth <= Dtot) & (np.abs(V) <= halfY)
+    return np.where(inside, val, 0.0)
+
+
+def _mla_nm1(p, U, V, zrel):
+    """(n - 1) at MLA object points; zrel = height from the lens axis. Same bodies as _mla_opd."""
+    N = p.value("mla", "lens_count")
+    pitch = p.value("mla", "lens_pitch_um")
+    R = p.value("mla", "lens_radius_um")
+    a = p.value("mla", "lens_base_diameter_um") / 2.0
+    sag = p.value("mla", "lens_sag_um")
+    Gp = p.value("mla", "gap_to_pic_um")
+    thk = p.value("mla", "substrate_thickness_um")
+    plateH = p.value("mla", "plate_height_um")
+    halfY = (N - 1) * pitch / 2 + pitch / 2
+    n_l = p.value("mla", "lens_n_1310") or 1.5
+    n_s = p.value("mla", "substrate_n_1310") or 1.45
+    Cx = Gp - sag + R
+    u = Cx - U
+    rho2 = np.where(u >= 0, R * R - u * u, a * a)
+    rho = np.sqrt(np.clip(np.minimum(rho2, a * a), 0.0, None))
+    idx = np.clip(np.round(V / pitch + (N - 1) / 2), 0, N - 1)
+    dy = V - ((idx - (N - 1) / 2) * pitch)
+    in_lens = (U >= Gp - sag) & (U <= Gp) & (dy * dy + zrel * zrel <= rho * rho)
+    in_plate = (U > Gp) & (U <= Gp + thk) & (np.abs(V) <= halfY) & (np.abs(zrel) <= plateH / 2)
+    return np.where(in_lens, n_l - 1, np.where(in_plate, n_s - 1, 0.0))
+
+
+def ray_opd(p, part, X, Y, q, dz_um=0.15, pitch_dx=None):
+    """OPD (um) of a rigid part with full pose q, by vertical rays: the object's chord length through
+    the body along each vertical ray, weighted by (n - 1). Rigid body => no phase ramp from a plain tilt
+    (entry and exit heights differ by a constant). No refraction (see pose_notes)."""
+    R = rot_matrix(q)
+    Rt = R.T
+    zc = -p.value("pic", "core_height_um")
+    piv = np.array([part_origin_xy(p, part)[0], part_origin_xy(p, part)[1], zc])
+    t = np.array([q["x"], q["y"], q["z"]])
+    N = p.value("pic", "waveguide_count")
+    pitch = p.value("pic", "channel_pitch_um")
+    halfY = (N - 1) * pitch / 2 + 2 * pitch
+    chipT = p.value("pic", "chip_thickness_um")
+    lc = p.value("pic", "lower_cladding_um")
+    wgH = p.value("pic", "waveguide_height_um")
+    uc = max(0.05, p.value("pic", "core_height_um") - wgH / 2)
+    G = {"wgF": p.value("pic", "waveguide_facet_width_um"), "wgW": p.value("pic", "waveguide_width_um"),
+         "taperL": p.value("pic", "waveguide_taper_length_um")}
+    dx = pitch_dx if pitch_dx else p.value("dhm", "pixel_um")
+    if part == "pic":
+        z_lo, z_hi = -(uc + wgH + lc + chipT) - 2.0, 2.0
+    else:
+        z_lo, z_hi = zc - p.value("mla", "plate_height_um") / 2 - 2.0, zc + p.value("mla", "lens_radius_um") + 2.0
+    # a tilt moves the body up or down by (lateral distance) * sin(tilt): widen the sampled z window
+    rmax = float(np.hypot(X - piv[0], Y - piv[1]).max())
+    ext = rmax * (abs(np.sin(np.deg2rad(q["p"]))) + abs(np.sin(np.deg2rad(q["r"])))) + 5.0
+    z_lo, z_hi = z_lo - ext - abs(t[2]), z_hi + ext + abs(t[2])
+    # only pixels near the part: work in its x window (plus the tilt reach) and leave the rest at 0
+    x_ext = ext + 10.0
+    if part == "pic":
+        sel = X <= x_ext
+    else:
+        sel = (X >= p.value("mla", "gap_to_pic_um") - p.value("mla", "lens_sag_um") - x_ext) & \
+              (X <= p.value("mla", "gap_to_pic_um") + p.value("mla", "substrate_thickness_um") + x_ext)
+    out = np.zeros_like(X, dtype=float)
+    Xs, Ys = X[sel], Y[sel]
+    acc = np.zeros(Xs.shape, dtype=float)
+    # sample midpoints of cells whose edges are multiples of dz: z = 0, 13.5, 19.5, 319.5 are all cell edges for 0.15
+    k0, k1 = int(np.floor(z_lo / dz_um)), int(np.ceil(z_hi / dz_um))
+    zs = (np.arange(k0, k1) + 0.5) * dz_um
+    for zk in zs:
+        Q = np.stack([Xs - t[0], Ys - t[1], np.full_like(Xs, zk) - t[2]], axis=0) - piv[:, None]
+        Pm = np.tensordot(Rt, Q, axes=(1, 0)) + piv[:, None]
+        if part == "pic":
+            acc += _pic_nm1(p, Pm[0], Pm[1], -Pm[2], dx, G, N, pitch, halfY, lc, wgH, uc, chipT) * dz_um
+        else:
+            acc += _mla_nm1(p, Pm[0], Pm[1], Pm[2] - zc) * dz_um
+    out[sel] = acc
+    return out
+
+
 def _mla_pose_xy(p, X, Y, pose=None):
     if pose is not None:
         return _pose_map(X, Y, *pose)
@@ -145,6 +249,10 @@ def object_parts(p, pixel_um=None, include_mla=True, pose=None):
         Xp, Yp = _pose_map(X, Y, *pic_pose)
     opd_p = np.where(Xp <= 0, _pic_opd(p, Xp, Yp, dx, G, N, pitch, chipT, lc, wgH, uc), 0.0)
     opd_m = _mla_opd(p, X, Y, pose=mla_pose) if include_mla else np.zeros_like(opd_p)
+    if pose is not None and "pic" in pose and (abs(pose["pic"]["p"]) > 1e-9 or abs(pose["pic"]["r"]) > 1e-9):
+        opd_p = ray_opd(p, "pic", X, Y, pose["pic"], pitch_dx=dx)
+    if pose is not None and include_mla and "mla" in pose and (abs(pose["mla"]["p"]) > 1e-9 or abs(pose["mla"]["r"]) > 1e-9):
+        opd_m = ray_opd(p, "mla", X, Y, pose["mla"], pitch_dx=dx)
     alpha = p.value("dhm", "alpha_per_cm") * 1e-4
     amp_p = np.exp(-0.5 * alpha * opd_p)
     amp_m = np.exp(-0.5 * alpha * opd_m)
@@ -229,8 +337,9 @@ def simulate(p, seed=None, pixel_um=None, pose=None):
     # each part is propagated over its own distance: D - Z (Z up = toward the sensor).
     # Air is field 1 and is propagated once, at D; the parts add as (field - 1).
     z = p.value("dhm", "sensor_distance_um")
-    fp = amp_p * np.exp(1j * 2 * np.pi * opd_p / lam) - 1.0
-    fm = amp_m * np.exp(1j * 2 * np.pi * opd_m / lam) - 1.0
+    # incident plane wave has phase k*Z at height Z (uniform shift = global phase, cancels with propagation)
+    fp = np.exp(1j * 2 * np.pi * z_p / lam) * (amp_p * np.exp(1j * 2 * np.pi * opd_p / lam) - 1.0)
+    fm = np.exp(1j * 2 * np.pi * z_m / lam) * (amp_m * np.exp(1j * 2 * np.pi * opd_m / lam) - 1.0)
     field_s = (angular_spectrum(np.ones_like(fp), dx, z, lam)
                + angular_spectrum(fp, dx, z - z_p, lam)
                + angular_spectrum(fm, dx, z - z_m, lam))
@@ -443,8 +552,18 @@ def pose_notes(pose):
     notes = ["In-plane X, Y and yaw applied to PIC and MLA (top-view thin object). Z applied as each part's propagation distance (D - Z)."]
     for part in ("pic", "mla"):
         q = pose.get(part)
-        if q and any(abs(q[k]) > 1e-9 for k in ("p", "r")):
-            notes.append(f"{part.upper()}: pitch and roll are not in the DHM model yet; ignored.")
+        if q and (abs(q["p"]) > 1e-9 or abs(q["r"]) > 1e-9):
+            th = np.deg2rad(max(abs(q["p"]), abs(q["r"])))
+            n = 1.4468
+            if part == "pic":
+                T, L = 319.5, 2000.0
+            else:
+                T, L = 140.0, 2000.0
+            refr = T * np.sin(th) * (1 - np.cos(th) / np.sqrt(n * n - np.sin(th) ** 2))
+            defoc = L * np.sin(th)
+            notes.append(f"{part.upper()} pitch/roll: vertical-ray chord (shear by depth, no ramp). "
+                         f"NOT modelled: refraction (about {refr:.2f} um lateral) and defocus across the field "
+                         f"(about {defoc:.1f} um of distance change). Usable only for small tilt.")
     q = pose.get("fau")
     if q and any(abs(q[k]) > 1e-9 for k in ("x", "y", "z", "p", "yw", "r")):
         notes.append("FAU: not in the DHM object (FAU off in this transmission model); ignored.")
@@ -459,8 +578,16 @@ ACCEPTANCE_V5 = {
     "pitch": {"case1": 0.270, "case2": 0.250, "unit": "deg"},
     "yaw": {"case1": 0.139, "case2": "0.119 to 0.121", "unit": "deg"},
     "roll": {"case1": 0.056, "case2": 0.036, "unit": "deg"},
-    "X_Y": "no target in v5 (only a common Y offset lever, 0.77 to 0.94 um)",
-    "note": "Case 2 assumes per-part end-face calibration. Design proposals to verify on hardware.",
+    "X": {"case1": "radial X-Y <= 9.2 um for direct first light; |X| < 63.5 um (half pitch)",
+          "case2": "X only through PIC fiducials (conditional)", "unit": "um"},
+    "Y": {"case1": "same radial limit 9.2 um",
+          "case2": "not verifiable top-down",
+          "why": ("Y-only datum terms (FAU lid-to-core height, Corning block thickness +-0.1 mm, PIC coupler depth) "
+                  "are not in the uncertainty budget, and the top view cannot see them. The coarse Y error must land "
+                  "inside the fine-scan capture range, or a side view, per-part core map or wide Y scan is needed.")},
+    "cases": ("Case 1 = tolerance the link budget allows (v5 Sec. 4). Case 2 = acceptance limit for the DHM "
+              "measurement with per-part calibration, i.e. what remains after the DHM's own uncertainty (v5 Sec. 5)."),
+    "note": "Design proposals to verify on hardware, not vendor or standard values.",
 }
 
 

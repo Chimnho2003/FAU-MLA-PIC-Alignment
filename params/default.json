@@ -84,8 +84,8 @@
     "waveguide_count": {
       "value": 16,
       "unit": "",
-      "source": "Pitch 127 um: paper 18 (agrees). Paper 18 PLC die has 3 incident and 10 exit ports (Sec. II.B, Fig. 5(a,b); 3-to-10 splitter Sec. III.A). Our PIC keeps 16 channels to match the MLA (adjustable).",
-      "tag": "sourced"
+      "source": "CD choice: 16 channels, kept for the MLA. Paper 18 PLC die: 3 incident and 10 exit ports (Sec. II.B, Fig. 5(a,b)). Pitch 127 um agrees with paper 18. Adjustable.",
+      "tag": "chosen by CD"
     },
     "channel_pitch_um": {
       "value": 127,
@@ -144,8 +144,8 @@
     "lower_cladding_um": {
       "value": 0.0,
       "unit": "um",
-      "source": "ASSUMED: paper 18 Fig. 5(d) does not show cladding below the core. Core taken to sit on the quartz substrate (coordinator inference from sample on quartz). Set to 0. Check.",
-      "tag": "assumed"
+      "source": "OUR CHOICE, not measured: paper 18 Fig. 5(d) shows no cladding below the core. Set to 0 (core on quartz, inferred from the quartz sample). Check.",
+      "tag": "our choice"
     }
   },
   "mla": {
@@ -158,8 +158,8 @@
     "lens_count": {
       "value": 16,
       "unit": "",
-      "source": "guess; 1D row of 16 lenses at 127 um pitch to match FAU; array size not in catalogue",
-      "tag": "guess"
+      "source": "CD choice: 16 lenses kept. Sumita catalogue lists 40 lenses; other vendors under search (MLA thread).",
+      "tag": "chosen by CD"
     },
     "lens_pitch_um": {
       "value": 127,

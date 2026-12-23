@@ -31,9 +31,9 @@ class ViewerDhmMap(unittest.TestCase):
         zero = {"x": 0, "y": 0, "z": 0, "p": 0, "yw": 0, "r": 0}
         self.assertEqual(dhm.pose_notes(None), [])
         n = dhm.pose_notes({"mla": dict(zero, z=5.0), "fau": dict(zero, x=1.0)})
-        self.assertFalse(any("MLA" in s and "pitch and roll" in s for s in n))  # Z alone: no note
+        self.assertFalse(any("MLA" in s and "pitch/roll" in s for s in n))  # Z alone: no note
         n_tilt = dhm.pose_notes({"mla": dict(zero, p=0.3)})
-        self.assertTrue(any("MLA" in s and "pitch and roll" in s for s in n_tilt))
+        self.assertTrue(any("MLA" in s and "pitch/roll" in s for s in n_tilt))
         self.assertTrue(any("FAU" in s for s in n))
 
 
