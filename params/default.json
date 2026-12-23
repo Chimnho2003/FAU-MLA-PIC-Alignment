@@ -392,10 +392,10 @@
       "tag": "sourced"
     },
     "paper_phase_noise_rad": {
-      "value": null,
+      "value": 0.03,
       "unit": "rad",
-      "source": "UNKNOWN: phase noise std is plotted in paper Fig. 2 (value not read). Read from figure before use.",
-      "tag": "unknown"
+      "source": "APL 129, 011101 (2026, paper 161) Fig. 2: phase noise about 0.02 to 0.035 rad for 1 to 20 averaged frames (read from the plot, approximate). Same value as dhm.phase_noise_rad.",
+      "tag": "sourced"
     },
     "depth_of_field_formula": {
       "value": "DOF = 2 lambda / NA^2 (air, report v5 Sec. 5.2); NA_eff from Abbe R = lambda/NA (paper Eq. 1)",

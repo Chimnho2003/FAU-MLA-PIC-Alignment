@@ -672,14 +672,19 @@ function drawAxes(ctx, W, H) {
   const o = proj([0, 0, 0]);
   const ox = 40, oy = H - 40, Lp = 26;
   ctx.font = '11px system-ui, sans-serif'; ctx.lineWidth = 1.2;
-  for (const [p, name] of [[[1, 0, 0], 'x'], [[0, 1, 0], 'y'], [[0, 0, 1], 'z']]) {
+  [[[1, 0, 0], 'x'], [[0, 1, 0], 'y'], [[0, 0, 1], 'z']].forEach(([p, name], i) => {
     const q = proj(p);
-    const dx = q[0] - o[0], dy = q[1] - o[1], m = Math.hypot(dx, dy) || 1;
-    const ex = ox + dx / m * Lp, ey = oy + dy / m * Lp;
+    const dx = q[0] - o[0], dy = q[1] - o[1], m = Math.hypot(dx, dy);
+    // a nearly edge-on axis (e.g. x from the X+ view) has a tiny projection: keep a fixed short arrow
+    // and stagger its label so x and y do not land on each other
+    const L = m < 0.3 ? Lp * 0.5 : Lp;
+    const ux = m < 1e-9 ? (i === 0 ? 1 : 0) : dx / m, uy = m < 1e-9 ? (i === 1 ? -1 : 0) : dy / m;
+    const ex = ox + ux * L, ey = oy + uy * L;
+    const lx = ex + 3 + (m < 0.3 ? i * 6 : 0), ly = ey + 3 + (m < 0.3 ? i * 14 : 0);
     ctx.strokeStyle = '#334155'; ctx.fillStyle = '#334155';
     ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
-    ctx.fillText(name, ex + 3, ey + 3);
-  }
+    ctx.fillText(name, lx, ly);
+  });
 }
 
 function legend() {
@@ -696,7 +701,7 @@ function legend() {
     const D = dofMap.D;
     const dofTxt = D.src === 'na' ? `DOF = 2 lambda/NA_eff^2 = ${D.dof.toFixed(1)} um (NA_eff ${D.NA}, assumed from paper 161 Eq. 1)` : `DOF = ${D.dof.toFixed(1)} um (direct input, assumed)`;
     rows.push(`<div class="note">${dofTxt}. Spacing: ${D.mode === 'step' ? '2 um focus step' : 'DOF + 2 um gap'}. ${D.K} shared layers along z for PIC and MLA (same focus positions).</div>`);
-    rows.push(`<div class="note">Setup (CD): IR source below, transmission up to the lensless DHM sensor, top view. Not applied yet: depth in glass or Si is apparent depth x n; transmission phase = 2 pi (n-1) t / lambda.</div>`);
+    rows.push(`<div class="note">Setup (CD): IR source below, transmission up to the lensless DHM sensor, top view. Applied in the DHM: transmission phase 2 pi (n-1) t / lambda through glass and Si. Not applied: apparent depth (depth x n) in the layer view, which shows true depth.</div>`);
     rows.push(`<div class="note">Display only: layer gap ${dofMap.dispGap.toFixed(1)} um (true ${D.gap} um), layer thickness ${dofMap.dispT.toFixed(1)} um, PIC-MLA separation ${document.getElementById('lay-exag').checked ? SEP_EXAG + ' um extra' : 'true'}. ${document.getElementById('lay-exag').checked ? 'Lens sag x' + LENS_EXAG + '.' : 'No exaggeration.'} True PIC-MLA gap ${(params.mla.gap_to_pic_um.value)} um.</div>`);
   }
   if (!isZero(POSE.pic) || !isZero(POSE.mla) || !isZero(POSE.fau)) rows.push(`<div class="note">Moved parts: the DHM uses the moved PIC and MLA (X, Y, Z, yaw, pitch, roll). FAU is not in the DHM. The analysis read-back is script-only and uses the nominal positions.</div>`);
@@ -934,6 +939,7 @@ function setViewDir(v) {
   const u = v.map(x => x / n);
   view.elev = Math.max(-89, Math.min(89, Math.asin(Math.max(-1, Math.min(1, u[2]))) * 180 / Math.PI));
   view.yaw = Math.atan2(-u[0], -u[1]) * 180 / Math.PI;
+  fitDone = false;                       // centre and fit the visible parts in the new view
   draw();
 }
 
