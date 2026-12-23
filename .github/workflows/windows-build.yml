@@ -86,6 +86,8 @@ jobs:
 
   release:
     needs: [code, tests, build]
+    # a commit message with [check only] tests the newest simulation code without offering CD a new program
+    if: ${{ !contains(github.event.head_commit.message, '[check only]') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
