@@ -33,6 +33,12 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(updater.commit_name(v), "abc1234")
         self.assertEqual(updater.commit_name(self.bundled), "built-in")
 
+    def test_newer_program_prefers_its_own_code(self):
+        v = make_code(self.data / "versions", "abc1234", exe_build=1)
+        updater.save_state(self.data, {"active": v.name, "bad": [], "build": 7})
+        self.assertEqual(updater.choose_code(self.bundled, self.data, 1, 7), v)
+        self.assertEqual(updater.choose_code(self.bundled, self.data, 1, 8), self.bundled)
+
     def test_download_needing_newer_exe_is_not_used(self):
         v = make_code(self.data / "versions", "abc1234", exe_build=2)
         updater.save_state(self.data, {"active": v.name, "bad": []})

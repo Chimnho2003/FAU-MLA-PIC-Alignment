@@ -72,9 +72,31 @@ def migrate_settings(data):
     return None
 
 
+def _wait_for_exit(pid):
+    """Block until process `pid` has ended."""
+    if sys.platform == "win32":
+        import ctypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.OpenProcess.restype = ctypes.c_void_p
+        k.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        handle = k.OpenProcess(0x00100000, False, pid)   # SYNCHRONIZE
+        if handle:
+            k.WaitForSingleObject(handle, 0xFFFFFFFF)
+    else:
+        while os.getppid() == pid:
+            time.sleep(1)
+
+
+def _exit_with_parent(pid):
+    _wait_for_exit(pid)
+    os._exit(0)
+
+
 def serve(argv):
-    """Child process: run the viewer server from the code folder argv[0] on port argv[1]."""
+    """Child process: run the viewer server from the code folder argv[0] on port argv[1].
+    argv[3] is the window's process: if it ends (also by a crash), the server ends too."""
     code, port, commit = Path(argv[0]), argv[1], argv[2]
+    threading.Thread(target=_exit_with_parent, args=(int(argv[3]),), daemon=True).start()
     sys.path.insert(0, str(code / "src"))
     from fau_pic_sim import app
     # settings and status always go to the per-user folder, even if the downloaded app.py is older
@@ -114,13 +136,13 @@ class Server:
             env = dict(os.environ, PYTHONPATH=str(REPO_ROOT))
         env["FAU_PIC_USER_FILE"] = str(self.data / "user.json")
         env["FAU_PIC_RUNTIME_DIR"] = str(self.data / "runtime")
-        cmd += ["--serve", str(code_dir), str(self.port), commit]
+        cmd += ["--serve", str(code_dir), str(self.port), commit, str(os.getpid())]
         self.expected = commit
         log = open(self.data / "server.log", "a", encoding="utf-8")
         self.proc = subprocess.Popen(cmd, cwd=str(cwd), env=env, stdout=log, stderr=subprocess.STDOUT,
                                      creationflags=NO_WINDOW)
 
-    def healthy(self, wait_s=30):
+    def healthy(self, wait_s=90):
         """True only if OUR child answers with the commit we started. Another server on the port does not count."""
         url = f"http://127.0.0.1:{self.port}/api/version"
         t0 = time.time()
@@ -148,13 +170,13 @@ class Server:
 
 def update_step(srv, bundled, data, window):
     """One update check. Keeps the running version if anything fails."""
-    kind, value, sha = updater.check(bundled, data, config.EXE_BUILD)
+    kind, value, sha = updater.check(bundled, data, config.EXE_BUILD, build_id())
     if kind == "update":
         st = updater.load_state(data)
         srv.stop()
         srv.start(value, sha[:7])
         if srv.healthy():
-            st["active"] = value.name
+            st["active"], st["build"] = value.name, build_id()
             updater.save_state(data, st)
             write_status(data, "updated", f"running {sha[:7]}", sha[:7])
             if window is not None:
@@ -163,7 +185,7 @@ def update_step(srv, bundled, data, window):
             srv.stop()
             st.setdefault("bad", []).append(sha[:7])
             updater.save_state(data, st)
-            code = updater.choose_code(bundled, data, config.EXE_BUILD)
+            code = updater.choose_code(bundled, data, config.EXE_BUILD, build_id())
             srv.start(code, updater.commit_name(code))
             write_status(data, "rolled back", f"{sha[:7]} did not start; running {updater.commit_name(code)}",
                          updater.commit_name(code))
@@ -171,9 +193,11 @@ def update_step(srv, bundled, data, window):
                 window.load_html(f"<h2>The viewer did not start.</h2><p>See {data / 'server.log'}</p>")
     elif kind == "needs_exe":
         write_status(data, "needs new program", value, updater.commit_name(
-            updater.choose_code(bundled, data, config.EXE_BUILD)))
+            updater.choose_code(bundled, data, config.EXE_BUILD, build_id())))
     elif kind == "offline":
         write_status(data, "offline", value, None)
+    else:
+        write_status(data, "up to date", "", sha[:7])
 
 
 def use_windows_certificates():
@@ -207,12 +231,13 @@ class Api:
     """Called from the page's Update button."""
 
     def __init__(self, state):
-        self.state = state
+        self._state = state   # underscore: pywebview must not expose it to the page
 
     def install_update(self):
-        self.state["install"] = True
-        if self.state.get("window") is not None:
-            threading.Thread(target=self.state["window"].destroy, daemon=True).start()
+        if self._state["pending"] is None:
+            return False
+        self._state["install"] = True
+        threading.Thread(target=self._state["window"].destroy, daemon=True).start()
         return True
 
 
@@ -227,8 +252,10 @@ def gui():
     if copied:
         print("Settings copied from", copied)
     bundled = bundled_code_dir()
-    code = updater.choose_code(bundled, data, config.EXE_BUILD)
+    code = updater.choose_code(bundled, data, config.EXE_BUILD, build_id())
     commit = updater.commit_name(code)
+    # replace the last session's status, or the top bar shows an old error until the first check is done
+    write_status(data, "checking for updates", "", commit)
     srv = Server(data, pick_port())
     print("Viewer port", srv.port)
     srv.start(code, commit)
@@ -264,7 +291,7 @@ def gui():
             except Exception as e:   # never let an update check close the app
                 print("update check failed:", e)
             try:
-                if state["pending"] is None:
+                if FROZEN and state["pending"] is None:
                     got = updater.installer_offer(build_id(), data)
                     if got is not None:
                         state["pending"] = got
@@ -279,9 +306,17 @@ def gui():
         stop.set()
         srv.stop()
         if state["install"] and state["pending"] is not None:
-            # the program has closed; run the Setup, which replaces it (silent, per user)
-            subprocess.Popen([str(state["pending"][0]), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
-                              "/CURRENTUSER"], creationflags=NO_WINDOW)
+            run_setup(*state["pending"])
+
+
+def run_setup(setup, build, sha256):
+    """The window has closed: replace the program. Same folder as before; the Setup starts the app again."""
+    if updater.file_sha256(setup) != sha256:
+        print("Setup file changed after the download; not running it")
+        return
+    print("installing program build", build)
+    subprocess.Popen([str(setup), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/relaunch=1"],
+                     creationflags=NO_WINDOW)
 
 
 def run(argv=None):

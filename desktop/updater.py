@@ -99,10 +99,11 @@ def save_state(data_dir, state):
     (d / "state.json").write_text(json.dumps(state, indent=1), encoding="utf-8")
 
 
-def choose_code(bundled, data_dir, exe_build):
-    """Downloaded code if it is active and this program can run it, else the code built into the program."""
+def choose_code(bundled, data_dir, exe_build, build_id=0):
+    """Downloaded code if it is active and this program can run it, else the code built into the program.
+    Code downloaded by an older program build is skipped: the newer program carries newer code."""
     st = load_state(data_dir)
-    if st.get("active"):
+    if st.get("active") and st.get("build", 0) >= build_id:
         cand = Path(data_dir) / "versions" / st["active"]
         if (cand / "src").is_dir() and required_exe_build(cand) <= exe_build:
             return cand
@@ -141,11 +142,11 @@ def download_code(sha, data_dir, get=_get):
     return dest
 
 
-def check(bundled, data_dir, exe_build, get=_get):
+def check(bundled, data_dir, exe_build, build_id=0, get=_get):
     """One code check. Returns (kind, value, sha):
     kind 'offline' (value = message), 'current' (value = None),
     'needs_exe' (value = message), 'update' (value = code dir)."""
-    current = choose_code(bundled, data_dir, exe_build)
+    current = choose_code(bundled, data_dir, exe_build, build_id)
     try:
         sha = remote_commit(get=get)
     except (OSError, ValueError, KeyError) as e:
@@ -168,24 +169,40 @@ def check(bundled, data_dir, exe_build, get=_get):
 
 # ---- program (Setup.exe) updates ----
 
+def file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _release_url():
+    test = os.environ.get("FAU_PIC_RELEASE_API", "")
+    if test.startswith("http://127.0.0.1:"):   # tests only: a release served by this same computer
+        return test
+    return f"https://api.github.com/repos/{config.REPO}/releases/tags/{config.RELEASE_TAG}"
+
+
 def installer_offer(build_id, data_dir, get=_get):
-    """Newer program on the release? Returns (setup_path, build) after the sha256 check, or None.
-    Raises OSError on network trouble; the caller keeps running."""
-    rel = json.loads(get(f"https://api.github.com/repos/{config.REPO}/releases/tags/{config.RELEASE_TAG}",
-                         accept="application/vnd.github+json").decode("utf-8"))
+    """Newer program on the release? Returns (setup_path, build, sha256) after the sha256 check, or None.
+    Raises OSError on network trouble or a wrong checksum; the caller keeps running."""
+    rel = json.loads(get(_release_url(), accept="application/vnd.github+json").decode("utf-8"))
     assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
     if "build.json" not in assets or config.SETUP_NAME not in assets:
         return None
     man = json.loads(get(assets["build.json"]).decode("utf-8"))
-    build = int(man["build"])
+    build, want = int(man["build"]), man["sha256"].lower()
     if build <= int(build_id):
         return None
     updates = Path(data_dir) / "updates"
     updates.mkdir(parents=True, exist_ok=True)
     setup = updates / config.SETUP_NAME
+    if setup.exists() and file_sha256(setup) == want:
+        return setup, build, want
     blob = get(assets[config.SETUP_NAME], timeout=300)
     digest = hashlib.sha256(blob).hexdigest()
-    if digest != man["sha256"].lower():
-        raise OSError(f"Setup download failed the sha256 check (got {digest[:12]}, expected {man['sha256'][:12]})")
+    if digest != want:
+        raise OSError(f"Setup download failed the sha256 check (got {digest[:12]}, expected {want[:12]})")
     setup.write_bytes(blob)
-    return setup, build
+    return setup, build, want

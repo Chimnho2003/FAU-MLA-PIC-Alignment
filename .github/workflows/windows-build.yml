@@ -5,101 +5,102 @@ on:
     branches: [claude/project-thread-niug95]
   workflow_dispatch:
 
+concurrency:
+  group: windows-build
+  cancel-in-progress: true
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build:
+  # one commit of the simulation for all jobs, even if someone pushes in between
+  code:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.head.outputs.sha }}
+    steps:
+      - id: head
+        run: |
+          sha=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/claude/project-thread-xga2wo | cut -f1)
+          test -n "$sha"
+          echo "sha=$sha" | tee -a "$GITHUB_OUTPUT"
+
+  tests:
+    needs: code
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Take the latest simulation code from the update branch (bundled into the program)
+          cache: pip
+      - name: Take the simulation code and its tests from the update branch
         shell: pwsh
         run: |
-          git fetch origin claude/project-thread-xga2wo
-          git checkout FETCH_HEAD -- src web params
-          git rev-parse FETCH_HEAD | Set-Content -Encoding ascii built_commit.txt
-          "$env:GITHUB_RUN_NUMBER" | Set-Content -Encoding ascii build_id.txt
-          Get-Content built_commit.txt, build_id.txt
+          git fetch --depth 1 origin ${{ needs.code.outputs.sha }}
+          git checkout FETCH_HEAD -- src web params tests
+      - run: python -m pip install -r requirements.txt
+      - run: python packaging/run_tests.py
 
-      - name: Install dependencies
+  build:
+    needs: code
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Bundle the simulation code from the update branch
+        shell: pwsh
         run: |
-          python -m pip install -r requirements.txt -r requirements-desktop.txt
-
-      - name: Run tests
-        env:
-          PYTHONPATH: src
-        run: python -m unittest discover -s tests -v
-
+          git fetch --depth 1 origin ${{ needs.code.outputs.sha }}
+          git checkout FETCH_HEAD -- src web params
+          "${{ needs.code.outputs.sha }}" | Set-Content -Encoding ascii built_commit.txt
+          "$env:GITHUB_RUN_NUMBER" | Set-Content -Encoding ascii build_id.txt
+      - run: python -m pip install -r requirements-desktop.txt playwright
       - name: Build the program folder (PyInstaller)
         run: python -m PyInstaller --noconfirm packaging/app.spec
-
-      - name: Install Inno Setup
-        run: choco install innosetup -y --no-progress
-
       - name: Build the installer (Inno Setup)
         shell: pwsh
-        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\setup.iss'
-
-      - name: Write build.json (build number and sha256 of the Setup, for the in-app update)
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc /Qp packaging\setup.iss
+      - name: Write build.json (build number and sha256, for the in-app program update)
         shell: pwsh
         run: |
           $hash = (Get-FileHash dist\PML-CPO-Setup.exe -Algorithm SHA256).Hash.ToLower()
-          @{ build = [int]$env:GITHUB_RUN_NUMBER; sha256 = $hash; setup = 'PML-CPO-Setup.exe' } |
-            ConvertTo-Json | Set-Content -Encoding ascii dist\build.json
+          @{ build = [int]$env:GITHUB_RUN_NUMBER; sha256 = $hash } | ConvertTo-Json | Set-Content -Encoding ascii dist\build.json
           Get-Content dist\build.json
-
-      - name: Install the program silently, as a user would
-        shell: pwsh
-        run: |
-          Start-Process -Wait -FilePath dist\PML-CPO-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER'
-          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\PML CPO\PML CPO.exe")) { throw "installed exe not found" }
-
-      - name: Start the installed program and check the viewer
-        shell: pwsh
-        run: |
-          python -m pip install playwright
-          python -m playwright install chromium
-          python packaging\smoke_test.py "$env:LOCALAPPDATA\Programs\PML CPO\PML CPO.exe" smoke
-
-      - name: Screenshot of the Windows desktop after start
-        if: always()
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          New-Item -ItemType Directory -Force smoke | Out-Null
-          $bmp.Save("smoke\desktop.png")
-
+      - name: Check the installed program in its window
+        run: python packaging/windows_check.py dist/PML-CPO-Setup.exe dist/build.json ${{ needs.code.outputs.sha }} dist/check
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: PML-CPO-Windows
           path: |
             dist/PML-CPO-Setup.exe
             dist/build.json
-            smoke/
+            dist/check/
 
-      - name: Publish the download link (release, only when the check passed)
-        if: github.ref == 'refs/heads/claude/project-thread-niug95' && success()
-        uses: softprops/action-gh-release@v2
+  release:
+    needs: [code, tests, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PML-CPO-Windows
+      - uses: softprops/action-gh-release@v2
         with:
           tag_name: desktop-latest
           name: PML CPO (latest build)
-          body: "Download PML-CPO-Setup.exe and run it. Built from commit ${{ github.sha }}."
+          body: "Download PML-CPO-Setup.exe and run it. Simulation code ${{ needs.code.outputs.sha }}, build ${{ github.run_number }}."
           files: |
-            dist/PML-CPO-Setup.exe
-            dist/build.json
-            smoke/desktop.png
-            smoke/viewer.png
-            smoke/desktop_running.png
-            smoke/result.json
+            PML-CPO-Setup.exe
+            build.json
+            check/*
           make_latest: true
           fail_on_unmatched_files: true

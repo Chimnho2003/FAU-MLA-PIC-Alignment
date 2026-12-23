@@ -6,3 +6,7 @@ out/
 .venv/
 runtime/
 params/user.json
+build/
+dist/
+built_commit.txt
+build_id.txt
