@@ -100,3 +100,62 @@ class TestSettingsMigration(unittest.TestCase):
             self.assertEqual((data / "user.json").read_text(), '{"x": 2}')
         finally:
             cfg.LEGACY_USER_FILES = old
+
+
+class TestServerHealth(unittest.TestCase):
+    """A foreign server on the port must not count as our viewer (CD's old browser launcher on 8765)."""
+
+    def _serve(self, running):
+        import http.server
+        import json as _json
+        import threading
+
+        body = _json.dumps({"running": running}).encode()
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        return srv.server_address[1]
+
+    def _alive(self):
+        class P:
+            def poll(self):
+                return None
+        return P()
+
+    def test_foreign_server_is_not_healthy(self):
+        from desktop.main import Server
+        port = self._serve("old-code")
+        srv = Server(tempfile.mkdtemp(), port)
+        srv.start = None
+        srv.proc = self._alive()
+        srv.expected = "new1234"
+        self.assertFalse(srv.healthy(wait_s=2))
+
+    def test_own_commit_is_healthy(self):
+        from desktop.main import Server
+        port = self._serve("new1234")
+        srv = Server(tempfile.mkdtemp(), port)
+        srv.proc = self._alive()
+        srv.expected = "new1234"
+        self.assertTrue(srv.healthy(wait_s=2))
+
+    def test_pick_port_skips_busy_port(self):
+        import socket
+        from desktop.main import pick_port
+        busy = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        busy.bind(("127.0.0.1", 0))
+        busy.listen(1)
+        self.addCleanup(busy.close)
+        taken = busy.getsockname()[1]
+        self.assertNotEqual(pick_port(taken, tries=5), taken)

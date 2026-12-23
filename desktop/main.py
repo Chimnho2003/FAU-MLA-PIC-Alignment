@@ -74,10 +74,25 @@ def serve(argv):
     app.main(["--port", port, "--no-browser", "--commit", commit])
 
 
+def pick_port(first=config.PORT, tries=20):
+    """First free port from `first` on. Another program (e.g. the old browser launcher) may hold 8765."""
+    import socket
+    for port in range(first, first + tries):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                continue
+    raise OSError(f"no free port from {first} to {first + tries - 1}")
+
+
 class Server:
-    def __init__(self, data):
+    def __init__(self, data, port):
         self.data = Path(data)
+        self.port = port
         self.proc = None
+        self.expected = None
 
     def start(self, code_dir, commit):
         if FROZEN:
@@ -90,22 +105,26 @@ class Server:
             env = dict(os.environ, PYTHONPATH=str(REPO_ROOT))
         env["FAU_PIC_USER_FILE"] = str(self.data / "user.json")
         env["FAU_PIC_RUNTIME_DIR"] = str(self.data / "runtime")
-        cmd += ["--serve", str(code_dir), str(config.PORT), commit]
+        cmd += ["--serve", str(code_dir), str(self.port), commit]
+        self.expected = commit
         log = open(self.data / "server.log", "a", encoding="utf-8")
         self.proc = subprocess.Popen(cmd, cwd=str(cwd), env=env, stdout=log, stderr=subprocess.STDOUT,
                                      creationflags=NO_WINDOW)
 
     def healthy(self, wait_s=30):
-        url = f"http://127.0.0.1:{config.PORT}/api/version"
+        """True only if OUR child answers with the commit we started. Another server on the port does not count."""
+        url = f"http://127.0.0.1:{self.port}/api/version"
         t0 = time.time()
         while time.time() - t0 < wait_s:
             if self.proc is None or self.proc.poll() is not None:
                 return False
             try:
                 with urllib.request.urlopen(url, timeout=1) as r:
-                    return r.status == 200
-            except OSError:
-                time.sleep(0.5)
+                    if r.status == 200 and json.loads(r.read().decode("utf-8")).get("running") == self.expected:
+                        return True
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.5)
         return False
 
     def stop(self):
@@ -130,7 +149,7 @@ def update_step(srv, bundled, data, window):
             updater.save_state(data, st)
             write_status(data, "updated", f"running {sha[:7]}", sha[:7])
             if window is not None:
-                window.load_url(f"http://127.0.0.1:{config.PORT}/")
+                window.load_url(f"http://127.0.0.1:{srv.port}/")
         else:
             srv.stop()
             st.setdefault("bad", []).append(sha[:7])
@@ -139,6 +158,8 @@ def update_step(srv, bundled, data, window):
             srv.start(code, updater.commit_name(code))
             write_status(data, "rolled back", f"{sha[:7]} did not start; running {updater.commit_name(code)}",
                          updater.commit_name(code))
+            if not srv.healthy() and window is not None:
+                window.load_html(f"<h2>The viewer did not start.</h2><p>See {data / 'server.log'}</p>")
     elif kind == "needs_exe":
         write_status(data, "needs new program", value, updater.commit_name(
             updater.choose_code(bundled, data, config.EXE_BUILD)))
@@ -146,8 +167,20 @@ def update_step(srv, bundled, data, window):
         write_status(data, "offline", value, None)
 
 
+def use_windows_certificates():
+    """Company or antivirus HTTPS inspection adds its own certificate, which Python does not trust by default.
+    truststore makes urllib use the Windows certificate store instead."""
+    try:
+        import truststore
+        truststore.inject_into_ssl()
+    except ImportError:
+        pass
+
+
 def gui():
     import webview   # pywebview: the window uses Edge WebView2 on Windows (built into Windows 10/11)
+
+    use_windows_certificates()
 
     data = data_dir()
     data.mkdir(parents=True, exist_ok=True)
@@ -158,9 +191,10 @@ def gui():
     bundled = bundled_code_dir()
     code = updater.choose_code(bundled, data, config.EXE_BUILD)
     commit = updater.commit_name(code)
-    srv = Server(data)
+    srv = Server(data, pick_port())
+    print("Viewer port", srv.port)
     srv.start(code, commit)
-    url = f"http://127.0.0.1:{config.PORT}/"
+    url = f"http://127.0.0.1:{srv.port}/"
     if srv.healthy():
         window = webview.create_window(config.APP_NAME, url=url, width=1400, height=900, min_size=(1000, 650))
     else:
@@ -172,7 +206,9 @@ def gui():
 
     def background():
         every = int(os.environ.get("FAU_PIC_CHECK_SECONDS") or config.CHECK_SECONDS)   # tests shorten it
-        while not stop.wait(every):
+        delay = 5   # first check soon after start, so a fresh install gets the latest code at once
+        while not stop.wait(delay):
+            delay = every
             try:
                 update_step(srv, bundled, data, window)
             except Exception as e:   # never let an update check close the app
