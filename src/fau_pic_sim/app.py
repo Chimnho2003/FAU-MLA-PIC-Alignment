@@ -7,6 +7,7 @@ Binds to 127.0.0.1 only. Saves edits to params/user.json (defaults stay in param
 import argparse
 import copy
 import json
+import os
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -18,7 +19,9 @@ from .params import DEFAULT_PATH, Params
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB_INDEX = ROOT / "web" / "index.html"
-USER_PATH = ROOT / "params" / "user.json"
+# the desktop app sets these to a per-user folder (settings and status survive updates)
+USER_PATH = Path(os.environ.get("FAU_PIC_USER_FILE") or ROOT / "params" / "user.json")
+RUNTIME_DIR = Path(os.environ.get("FAU_PIC_RUNTIME_DIR") or ROOT / "runtime")
 
 
 def current_params():
@@ -120,7 +123,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/", "/index.html"):
             self._send(200, WEB_INDEX.read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/api/version":
-            status_file = ROOT / "runtime" / "status.json"
+            status_file = RUNTIME_DIR / "status.json"
             status = json.loads(status_file.read_text(encoding="utf-8")) if status_file.exists() else None
             self._json(200, {"running": RUNNING_COMMIT, "started": STARTED, "status": status})
         elif self.path.startswith("/api/preset/"):

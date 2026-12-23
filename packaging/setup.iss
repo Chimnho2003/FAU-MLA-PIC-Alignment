@@ -1,0 +1,37 @@
+; Inno Setup script: builds PML-CPO-Aligner-Setup.exe (the one file CD runs).
+; Build (Windows, after PyInstaller):  "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\setup.iss
+; Installs per user (no administrator password needed). Start menu and Desktop icons.
+
+#define MyAppName "PML CPO Aligner"
+#define MyAppVersion "0.1.0"
+#define MyAppExe "PML CPO Aligner.exe"
+
+[Setup]
+AppId={{6C1F3B8E-2D4A-4C7B-9E21-0A1B2C3D4E5F}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+DefaultDirName={localappdata}\Programs\{#MyAppName}
+DefaultGroupName={#MyAppName}
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+OutputDir=..\dist
+OutputBaseFilename=PML-CPO-Aligner-Setup
+SetupIconFile=..\assets\app.ico
+UninstallDisplayIcon={app}\{#MyAppExe}
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a Desktop icon"; GroupDescription: "Icons:"
+
+[Files]
+Source: "..\dist\PML CPO Aligner\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"
+Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#MyAppExe}"; Description: "Start {#MyAppName}"; Flags: nowait postinstall skipifsilent

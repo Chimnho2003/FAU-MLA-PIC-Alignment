@@ -1,0 +1,81 @@
+"""Desktop app update logic (no network, no GUI)."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from desktop import updater
+
+
+def make_code(root, name, exe_build=None):
+    d = Path(root) / name
+    (d / "src" / "fau_pic_sim").mkdir(parents=True)
+    (d / "src" / "fau_pic_sim" / "app.py").write_text("# test\n")
+    if exe_build is not None:
+        (d / "exe_build.txt").write_text(f"{exe_build}\n")
+    return d
+
+
+class TestUpdater(unittest.TestCase):
+    def setUp(self):
+        self.td = Path(tempfile.mkdtemp())
+        self.bundled = make_code(self.td, "bundled", exe_build=1)
+        self.data = self.td / "data"
+        self.data.mkdir()
+
+    def test_bundled_used_when_no_download(self):
+        self.assertEqual(updater.choose_code(self.bundled, self.data, 1), self.bundled)
+
+    def test_active_download_used(self):
+        v = make_code(self.data / "versions", "abc1234", exe_build=1)
+        updater.save_state(self.data, {"active": v.name, "bad": []})
+        self.assertEqual(updater.choose_code(self.bundled, self.data, 1), v)
+        self.assertEqual(updater.commit_name(v), "abc1234")
+        self.assertEqual(updater.commit_name(self.bundled), "built-in")
+
+    def test_download_needing_newer_exe_is_not_used(self):
+        v = make_code(self.data / "versions", "abc1234", exe_build=2)
+        updater.save_state(self.data, {"active": v.name, "bad": []})
+        self.assertEqual(updater.choose_code(self.bundled, self.data, 1), self.bundled)
+
+    def test_check_offline_keeps_running(self):
+        def fail(url, accept=None, timeout=0):
+            raise OSError("no network")
+        kind, msg, sha = updater.check(self.bundled, self.data, 1, get=fail)
+        self.assertEqual(kind, "offline")
+        self.assertIn("no network", msg)
+
+    def test_check_current_when_same_commit(self):
+        v = make_code(self.data / "versions", "abc1234", exe_build=1)
+        updater.save_state(self.data, {"active": v.name, "bad": []})
+        sha = "abc1234" + "0" * 33
+
+        def get(url, accept=None, timeout=0):
+            return json.dumps({"sha": sha}).encode()
+        self.assertEqual(updater.check(self.bundled, self.data, 1, get=get)[0], "current")
+
+    def test_check_needs_new_exe_message(self):
+        sha = "f" * 40
+        zip_root = self.td / "zipsrc" / f"REPO-{sha}"
+        (zip_root / "src").mkdir(parents=True)
+        (zip_root / "exe_build.txt").write_text("2\n")
+        import io
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            for p in zip_root.rglob("*"):
+                if p.is_file():
+                    zf.write(p, p.relative_to(self.td / "zipsrc"))
+
+        def get(url, accept=None, timeout=0):
+            if "api.github.com" in url:
+                return json.dumps({"sha": sha}).encode()
+            return buf.getvalue()
+        kind, msg, _ = updater.check(self.bundled, self.data, 1, get=get)
+        self.assertEqual(kind, "needs_exe")
+        self.assertIn("newer program", msg)
+        self.assertIn("releases", msg)
+
+
+if __name__ == "__main__":
+    unittest.main()

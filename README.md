@@ -52,3 +52,13 @@ Run: `PYTHONPATH=src python -m fau_pic_sim.app` (opens http://127.0.0.1:8765).
 - Views: PIC, MLA and FAU are separate solids. PIC shows substrate, lower cladding, waveguide layer (orange, display width) and upper cladding. MLA shows lens layer and substrate with lens caps. FAU is off by default.
 - DOF focus layers (toolbar): one layer = points in focus at one SWIR DHM focus position. Thickness = depth of field, DOF = 2 lambda / NA^2 (air), from SWIR DHM handoff report v5, Sec. 5.2. Spacing = DOF + 2 um gap, or a 2 um focus step (setting). Step through layers with the slider; PIC points outside the current layer are hidden when "in-focus only" is on.
 - Unknown and marked as guesses in `params/default.json` (`optics`): objective NA (0.14, guess), magnification and pixel pitch (not received, so the DOF detector term is not applied). Depth in glass/Si is apparent depth x n (not applied). Top view assumed.
+
+## Desktop app (Windows, in progress)
+
+Own window, own taskbar icon, no browser. Code: `desktop/`, packaging: `packaging/`, build: `.github/workflows/windows-build.yml`.
+
+- Name and icon are placeholders. Change `desktop/config.py` (`APP_NAME`) and `assets/app.ico` when approved.
+- Settings: `%APPDATA%\PML CPO Aligner\user.json` (not `params\user.json` in the old folder). Old settings are not copied automatically.
+- Updates: new Python code from branch `UPDATE_BRANCH` is downloaded every 5 minutes. A new `.exe` is needed when `exe_build.txt` in the code is higher than the `.exe` build (`EXE_BUILD` in `desktop/config.py`). Then the app shows a message with the release link and keeps the current code.
+- Install (after a build is ready): download `PML-CPO-Aligner-Setup.exe` from the GitHub Actions run, double-click, Next, Next, Install, Finish. Windows may show "Windows protected your PC": click More info, then Run anyway.
+- From source (dev): `pip install -r requirements-desktop.txt`, then `python -m desktop.main`.

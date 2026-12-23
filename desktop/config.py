@@ -1,0 +1,11 @@
+"""Settings for the desktop app. Change the app name, icon or update branch here only."""
+
+APP_NAME = "PML CPO Aligner"          # working name; CD has not confirmed it yet
+APP_FOLDER = "PML CPO Aligner"        # folder under %APPDATA% for settings and downloaded code
+REPO = "Chimnho2003/FAU-MLA-PIC-Alignment"
+UPDATE_BRANCH = "claude/project-thread-xga2wo"   # branch the app checks for new Python code
+EXE_BUILD = 1                         # build number of this .exe; new code may need a higher one
+PORT = 8765                           # same port as the browser version (run one at a time)
+CHECK_SECONDS = 300                   # how often the app checks GitHub for new code
+RELEASES_URL = f"https://github.com/{REPO}/releases"
+ICON_RELATIVE = "assets/app.ico"      # placeholder icon, replaced when the logo is approved
