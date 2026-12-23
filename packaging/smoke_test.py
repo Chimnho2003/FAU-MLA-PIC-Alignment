@@ -45,11 +45,11 @@ def main(argv):
                 page = b.new_page(viewport={"width": 1400, "height": 900}, device_scale_factor=1)
                 page.on("pageerror", lambda e: result["page_errors"].append(str(e)))
                 page.goto(f"http://127.0.0.1:{PORT}/", wait_until="load")
-                page.wait_for_selector("#stage", timeout=30000)
+                page.wait_for_selector("#stage canvas", timeout=30000)
                 time.sleep(4)
-                box = page.eval_on_selector("#stage", "c => ({w: c.width, h: c.height})")
+                box = page.eval_on_selector("#stage canvas", "c => ({w: c.width, h: c.height})")
                 ink = page.evaluate("""() => {
-                    const c = document.getElementById('stage');
+                    const c = document.querySelector('#stage canvas');
                     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
                     let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
                     return n;
