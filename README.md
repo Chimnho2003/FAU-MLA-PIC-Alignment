@@ -53,6 +53,8 @@ Run: `PYTHONPATH=src python -m fau_pic_sim.app` (opens http://127.0.0.1:8765).
 - App axes: X = along the light, Y = along the row, Z = up toward the DHM sensor. Origins: PIC = core centre of waveguide 1 at the facet, MLA = tip of lens 1.
 - Moving a part shows its original origin, a faint copy, a line, and the change on all six axes. Undo: button or Ctrl+Z.
 - View cube (top right): click a side, edge or corner, drag it to orbit, or use the 90 degree arrows.
+- Ground grid: level plane 100 um below the lowest part, main lines every 1 mm, faint lines every 0.2 mm, fainter with distance, spacing fixed at every zoom.
+- Perspective / Flat switch under the view cube. Perspective: far parts look smaller, and the scale bar holds at the origin of the selected part. Flat: same size at any distance.
 - Focus layers: one layer = points in focus at one height. Thickness = depth of field, 2 lambda / NA^2.
 - Alignment check (off by default): MLA pose relative to the PIC against the handoff v5 Case 1 limits. The handoff names its axes differently: its Z is the light axis, X in this app.
 - DHM limits: parts are thin sheets in the model. At the assumed 2 mm MLA height real edges can shift by several um, and at exactly 2000 um the plate edge has almost no phase contrast.

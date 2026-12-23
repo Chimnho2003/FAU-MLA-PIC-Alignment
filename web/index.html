@@ -53,6 +53,9 @@
   .toolbar .sep { width: 1px; height: 20px; background: var(--line2); margin: 0 4px; }
   .swatch { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; }
   #stage { flex: 1; position: relative; min-height: 0; background: #fff; }
+  canvas#cvgrid { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #projsw { position: absolute; top: 158px; right: 10px; z-index: 2; background: #fff; }
+  #projsw button { padding: 4px 8px; font-size: 12px; }
   canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
   #movebox { position: absolute; pointer-events: none; background: rgba(15,23,42,.92); color: #fff; border-radius: 6px; padding: 6px 9px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #movebox table { border-collapse: collapse; } #movebox td { padding: 0 0 0 10px; text-align: right; } #movebox td:first-child { padding: 0; text-align: left; color: #CBD5E1; }
@@ -125,6 +128,7 @@
       <button class="btn on" id="show-mla" aria-pressed="true"><span class="swatch" style="background:#0D9488"></span>MLA</button>
       <button class="btn" id="show-fau" aria-pressed="false"><span class="swatch" style="background:#8B5CF6"></span>FAU</button>
       <div class="sep"></div>
+      <button class="btn on" id="lay-grid" aria-pressed="true" title="Main lines every 1 mm, faint lines every 0.2 mm" aria-label="Ground grid">Grid</button>
       <button class="btn" id="lay-dof" aria-pressed="false" title="Highlight the points that are in focus at one height">Focus layers</button>
       <button class="btn" id="lay-exag" aria-pressed="false" title="Fixed factors, written below the view. Off = true scale">Enlarge small features</button>
       <div class="sep"></div>
@@ -132,6 +136,8 @@
       <button class="btn" id="analyse">Analyse surface</button>
     </div>
     <div id="stage">
+      <canvas id="cvgrid" aria-hidden="true"></canvas>
+      <div class="seg" id="projsw" role="group" aria-label="Projection"><button aria-pressed="true" data-persp="1" title="Far things look smaller">Perspective</button><button aria-pressed="false" data-persp="" title="Same size at any distance: best for comparing sizes">Flat</button></div>
       <canvas id="cv" tabindex="0" aria-label="3D point cloud view"></canvas>
       <div id="movebox" hidden></div>
       <div class="float" id="dhmbox" hidden>
@@ -150,7 +156,7 @@
       <span id="lay-kv"></span>
       <label class="chk" style="margin:0"><input type="checkbox" id="lay-focus"> Only points in focus</label>
     </div>
-    <div id="foot"><b id="scale-note" style="font-weight:600;color:var(--ink2)"></b><span><span class="swatch" style="background:#EA6A0A"></span>Waveguides</span><span><span class="swatch" style="background:#C026D3"></span>Lenses</span><span>Simulated points, sizes in um</span><span id="status" role="status"></span></div>
+    <div id="foot"><b id="scale-note" style="font-weight:600;color:var(--ink2)"></b><span><span class="swatch" style="background:#EA6A0A"></span>Waveguides</span><span><span class="swatch" style="background:#C026D3"></span>Lenses</span><span id="grid-note">Grid: 1 mm, faint lines 0.2 mm</span><span>Simulated points</span><span id="status" role="status"></span></div>
   </div>
   <aside id="tools">
     <div class="card">
@@ -192,7 +198,7 @@ let clouds = null;         // { pic, mla, fau }: points in each part's own frame
 let analysed = false;      // clouds come from "Analyse surface" (edge and normal error per point)
 let checkSpec = null;
 const HOME = { yaw: 145, elev: 25, roll: 0 };          // 145: the lens side faces the viewer
-const view = { ox: 0, oy: 0, scale: 0.1, ...HOME };
+const view = { ox: 0, oy: 0, scale: 0.1, persp: true, ...HOME };
 let fitDone = false, touched = false;                 // touched: the user zoomed or panned, so a resize keeps the view
 const AXES = ['x', 'y', 'z', 'p', 'yw', 'r'];
 const AXNAME = { x: 'X', y: 'Y', z: 'Z', p: 'Pitch', yw: 'Yaw', r: 'Roll' };
@@ -204,7 +210,7 @@ const POSE = { pic: zeroPose(), mla: zeroPose(), fau: zeroPose() };
 let poseFns = { pic: null, mla: null, fau: null };
 let part = 'mla', picLocked = true, gizmo = null, hover = null;
 const undo = [];
-const on = { 'show-pic': true, 'show-mla': true, 'show-fau': false, 'lay-dof': false, 'lay-exag': false };
+const on = { 'show-pic': true, 'show-mla': true, 'show-fau': false, 'lay-grid': true, 'lay-dof': false, 'lay-exag': false };
 
 // ---------- settings form ----------
 const isLeaf = o => o && typeof o === 'object' && 'value' in o && 'tag' in o;
@@ -360,7 +366,11 @@ function focusInfo(G) {
 }
 
 // ---------- projection ----------
+// The camera looks at the centre of the visible parts from a fixed distance. Zoom and pan only magnify and shift
+// that picture, so zooming never bends the parts and the camera never flies through them.
 let cam = null;
+const eye = { c: [0, 0, 0], d: 13000 };                 // centre and distance in um, set by fitView
+const NEAR = 0.05;                                       // nothing closer to the camera than 5 % of its distance is drawn
 function setCam() {
   const d = Math.PI / 180, t = view.yaw * d, e = view.elev * d, r = view.roll * d;
   const ct = Math.cos(t), st = Math.sin(t), ce = Math.cos(e), se = Math.sin(e), cr = Math.cos(r), sr = Math.sin(r);
@@ -368,15 +378,82 @@ function setCam() {
   cam = { sx: sx.map((v, i) => v * cr - sy[i] * sr), sy: sx.map((v, i) => v * sr + sy[i] * cr), in: [st * ce, ct * ce, -se] };
 }
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const proj = P => [dot(cam.sx, P), dot(cam.sy, P)];
-const toScr = (P, W, H) => { const s = proj(P); return [W / 2 + (s[0] - view.ox) * view.scale, H / 2 + (s[1] - view.oy) * view.scale]; };
+const depth = P => dot(cam.in, P) - dot(cam.in, eye.c);                                     // um behind the centre plane
+const nearness = P => view.persp ? 1 / Math.max(NEAR, 1 + depth(P) / eye.d) : 1;            // 1 at the centre, less when farther
+const proj = P => { const n = nearness(P), v = [P[0] - eye.c[0], P[1] - eye.c[1], P[2] - eye.c[2]]; return [dot(cam.sx, v) * n, dot(cam.sy, v) * n]; };
+const pic2scr = (s, W, H) => [W / 2 + (s[0] - view.ox) * view.scale, H / 2 + (s[1] - view.oy) * view.scale];
+const toScr = (P, W, H) => pic2scr(proj(P), W, H);
+// how the picture point of P shifts when P moves by v (exact derivative of proj)
+function projMove(P, v) {
+  const n = nearness(P), s = proj(P), k = view.persp ? n * dot(cam.in, v) / eye.d : 0;
+  return [dot(cam.sx, v) * n - s[0] * k, dot(cam.sy, v) * n - s[1] * k];
+}
 function fitView(W, H, G, F) {
   const B = boxes(G), pts = [];
-  for (const n of ['pic', 'mla', 'fau']) if (on['show-' + n]) for (let P of corners(B[n])) { if (poseFns[n]) P = poseFns[n](P); if (F) P[2] = F.show(P[2]); pts.push(proj(P)); }
+  for (const n of ['pic', 'mla', 'fau']) if (on['show-' + n]) for (let P of corners(B[n])) { if (poseFns[n]) P = poseFns[n](P); if (F) P[2] = F.show(P[2]); pts.push(P); }
   if (!pts.length) return;
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const range = i => { const v = pts.map(p => p[i]); return [Math.min(...v), Math.max(...v)]; }, R = [0, 1, 2].map(range);
+  eye.c = R.map(r => (r[0] + r[1]) / 2); eye.d = 1.6 * Math.hypot(...R.map(r => r[1] - r[0])) + 1;
+  const q = pts.map(proj), xs = q.map(p => p[0]), ys = q.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   view.scale = Math.min(W * 0.84 / (x1 - x0 + 1), H * 0.8 / (y1 - y0 + 1));
   view.ox = (x0 + x1) / 2; view.oy = (y0 + y1) / 2; touched = false;
+}
+// change the camera but keep the selected part's origin at the same place in the picture
+function keepOrigin(change) {
+  const o = pivot(part, geom()), q = POSE[part], P = [o[0] + q.x, o[1] + q.y, o[2] + q.z], a = proj(P);
+  change(); setCam();
+  const b = proj(P); view.ox += b[0] - a[0]; view.oy += b[1] - a[1];
+}
+
+// ---------- ground grid ----------
+// A level plane 100 um below the lowest part, fixed in true micrometres: zoom never changes it.
+const GRID_MAIN = 1000, GRID_FINE = 200, GRID_HALF = 100000, FINE_HALF = 30000;
+let gridKey = '';
+function drawGrid(W, H, dpr, G, F) {            // own canvas under the points, redrawn only when the view changes
+  const B = boxes(G); let z = Infinity;
+  for (const n of ['pic', 'mla', 'fau']) if (on['show-' + n]) for (let P of corners(B[n])) { if (poseFns[n]) P = poseFns[n](P); z = Math.min(z, F ? F.show(P[2]) : P[2]); }
+  z -= 100;
+  const key = [on['lay-grid'], W, H, dpr, z, eye.c, eye.d, ...Object.values(view)].join(); if (key === gridKey) return; gridKey = key;
+  const cg = $('cvgrid'), pw = Math.round(W * dpr), ph = Math.round(H * dpr); if (cg.width !== pw || cg.height !== ph) { cg.width = pw; cg.height = ph; }
+  const ctx = cg.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  if (!on['lay-grid'] || !isFinite(z)) return;
+  // how much the plane faces the viewer: 0 = seen edge-on, nothing to show
+  const tilt = view.persp ? Math.abs(eye.c[2] - cam.in[2] * eye.d - z) / eye.d : Math.abs(cam.in[2]), flat = Math.min(1, tilt / 0.08); if (flat < 0.02) return;
+  const cx = Math.round(eye.c[0] / GRID_MAIN) * GRID_MAIN, cy = Math.round(eye.c[1] / GRID_MAIN) * GRID_MAIN, lim = eye.d * (NEAR - 1);
+  const line = (A, B2) => {                      // cut at the camera, then at the picture border, so coordinates stay small
+    if (view.persp) {
+      const a = depth(A) - lim - 1, b = depth(B2) - lim - 1; if (a <= 0 && b <= 0) return;
+      if (a < 0 || b < 0) { const t = a / (a - b), M = [A[0] + (B2[0] - A[0]) * t, A[1] + (B2[1] - A[1]) * t, z]; if (a < 0) A = M; else B2 = M; }
+    }
+    const p = toScr(A, W, H), q = toScr(B2, W, H), dx = q[0] - p[0], dy = q[1] - p[1]; let t0 = 0, t1 = 1;
+    for (const [e, r] of [[-dx, p[0] + 2], [dx, W + 2 - p[0]], [-dy, p[1] + 2], [dy, H + 2 - p[1]]]) {
+      if (e === 0) { if (r < 0) return; } else if (e < 0) t0 = Math.max(t0, r / e); else t1 = Math.min(t1, r / e);
+    }
+    if (t0 >= t1) return;
+    ctx.beginPath(); ctx.moveTo(p[0] + dx * t0, p[1] + dy * t0); ctx.lineTo(p[0] + dx * t1, p[1] + dy * t1); ctx.stroke();
+  };
+  const lines = (step, half, skip, col, w) => {
+    ctx.strokeStyle = col; ctx.lineWidth = w;
+    for (let i = -half / step; i <= half / step; i++) if (!skip || i % skip) {
+      line([cx + i * step, cy - half, z], [cx + i * step, cy + half, z]); line([cx - half, cy + i * step, z], [cx + half, cy + i * step, z]);
+    }
+  };
+  // Fade with distance. On the plane, nearness (perspective) or depth (flat) changes evenly across the picture, so one linear gradient is exact.
+  const P0 = [eye.c[0], eye.c[1], z], Q = P => view.persp ? nearness(P) : -depth(P) / eye.d;
+  const s0 = toScr(P0, W, H), q0 = Q(P0), [e1, e2] = [[500, 0, 0], [0, 500, 0]].map(v => { const P = [P0[0] + v[0], P0[1] + v[1], z], s = toScr(P, W, H); return [s[0] - s0[0], s[1] - s0[1], Q(P) - q0]; });
+  const det = e1[0] * e2[1] - e1[1] * e2[0], g = [(e1[2] * e2[1] - e2[2] * e1[1]) / det, (e2[2] * e1[0] - e1[2] * e2[0]) / det], gg = g[0] * g[0] + g[1] * g[1];
+  const fade = (full, none) => {                 // full strength at the first value, gone at the second
+    const at = v => [s0[0] + g[0] * (v - q0) / gg, s0[1] + g[1] * (v - q0) / gg];
+    ctx.save(); ctx.globalCompositeOperation = 'destination-out';
+    if (Math.sqrt(gg) * Math.hypot(W, H) < 1e-3) ctx.fillStyle = `rgba(0,0,0,${Math.max(0, Math.min(1, (full - q0) / (full - none)))})`;
+    else { const gr = ctx.createLinearGradient(...at(full), ...at(none)); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(0,0,0,.62)'); gr.addColorStop(1, '#000'); ctx.fillStyle = gr; }
+    ctx.fillRect(0, 0, W, H); ctx.restore();
+  };
+  // lines closer than a few pixels would turn into a grey sheet: let them fade out
+  const clear = step => Math.max(0, Math.min(1, (step * view.scale * Math.min(1, tilt * 1.5) - 2.5) / 6)) * flat, fine = clear(GRID_FINE), main = clear(GRID_MAIN);
+  if (fine > 0) { lines(GRID_FINE, FINE_HALF, GRID_MAIN / GRID_FINE, `rgba(51,65,85,${0.3 * fine})`, 0.7); if (view.persp) fade(1.2, 0.5); else fade(0.3, -0.7); }
+  if (main > 0) lines(GRID_MAIN, GRID_HALF, 0, `rgba(15,23,42,${0.72 * main})`, 1.3);
+  if (view.persp) fade(1.1, 0.36); else fade(0.2, -1.1);
 }
 
 // ---------- points ----------
@@ -392,7 +469,7 @@ function localToWorld(name, c, i, G) {
 // Points go straight into the pixel buffer: fast enough for a smooth drag. Farther points are paler.
 function drawPoints(ctx, W, H, dpr, G, F) {
   if (!clouds) return;
-  const pw = ctx.canvas.width, ph = ctx.canvas.height, img = ctx.getImageData(0, 0, pw, ph), buf = new Uint32Array(img.data.buffer);
+  const pw = ctx.canvas.width, ph = ctx.canvas.height, img = ctx.createImageData(pw, ph), buf = new Uint32Array(img.data.buffer);
   const s = Math.max(1, Math.round(1.7 * dpr)), mode = analysed ? $('mode').value : '', only = F && $('lay-focus').checked;
   const names = ['pic', 'mla', 'fau'].filter(n => on['show-' + n] && clouds[n]);
   let near = Infinity, far = -Infinity;
@@ -400,6 +477,7 @@ function drawPoints(ctx, W, H, dpr, G, F) {
   for (const n of names) for (const P of corners(B[n])) { const d = dot(cam.in, P); near = Math.min(near, d); far = Math.max(far, d); }
   const pack = (c, f) => (255 << 24 | Math.round(c[2] + (255 - c[2]) * f) << 16 | Math.round(c[1] + (255 - c[1]) * f) << 8 | Math.round(c[0] + (255 - c[0]) * f)) >>> 0;
   const plot = (P, col, size) => {
+    if (view.persp && depth(P) < eye.d * (NEAR - 1)) return;               // behind the camera
     const q = toScr(P, W, H), X = Math.round(q[0] * dpr - size / 2), Y = Math.round(q[1] * dpr - size / 2);
     if (X < 0 || Y < 0 || X + size > pw || Y + size > ph) return;
     for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) buf[(Y + j) * pw + X + i] = col;
@@ -439,35 +517,40 @@ function gizmoGeom(G) {
   const o = pivot(part, G), q = POSE[part];
   return { o, c: [o[0] + q.x, o[1] + q.y, o[2] + q.z], L: 104 / view.scale, R: 70 / view.scale };
 }
+// Handles keep one size on screen; each axis points exactly where the part will move in the picture.
+function handleScr(c, W, H) {
+  const s = proj(c), n = nearness(c);
+  return P => { const m = projMove(c, [P[0] - c[0], P[1] - c[1], P[2] - c[2]]); return pic2scr([s[0] + m[0] / n, s[1] + m[1] / n], W, H); };
+}
 function segDist(px, py, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, t = L2 ? Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / L2)) : 0;
   return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy);
 }
 function gizmoHit(mx, my, W, H) {
   const g = params && gizmoGeom(geom()); if (!g) return null;
-  const c2 = toScr(g.c, W, H); let best = null, bd = 9;
+  const S = handleScr(g.c, W, H), c2 = S(g.c); let best = null, bd = 9;
   for (const k of ['x', 'y', 'z']) {
-    const tip = toScr(vadd(g.c, vmul(AXV[k], g.L)), W, H);
+    const tip = S(vadd(g.c, vmul(AXV[k], g.L)));
     if (Math.hypot(tip[0] - c2[0], tip[1] - c2[1]) < 12) continue;       // axis points at the viewer: not draggable
     const d = segDist(mx, my, c2, tip); if (d < bd) { bd = d; best = { key: k }; }
   }
   if (best) return best;
   for (const k of ['p', 'yw', 'r']) for (let i = 0; i < 72; i++) {
-    const t = i * Math.PI / 36, d = segDist(mx, my, toScr(ringPt(g.c, k, t, g.R), W, H), toScr(ringPt(g.c, k, t + Math.PI / 36, g.R), W, H));
+    const t = i * Math.PI / 36, d = segDist(mx, my, S(ringPt(g.c, k, t, g.R)), S(ringPt(g.c, k, t + Math.PI / 36, g.R)));
     if (d < bd) { bd = d; best = { key: k, th: t }; }
   }
   return best;
 }
 function drawGizmo(ctx, W, H, G) {
   const g = gizmoGeom(G); if (!g) return;
-  const S = P => toScr(P, W, H), c2 = S(g.c), q = POSE[part];
+  const S = handleScr(g.c, W, H), c2 = S(g.c), q = POSE[part];
   const path = pts => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); };
   ctx.save(); ctx.font = '600 12px system-ui, sans-serif'; ctx.lineJoin = 'round';
   if ($('ghost').checked && !isZero(q)) {                                  // original origin, and the line to the new one
-    const o2 = S(g.o);
+    const S0 = handleScr(g.o, W, H), o2 = S0(g.o);
     ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]); path([o2, c2]); ctx.stroke(); ctx.setLineDash([]);
     ctx.globalAlpha = 0.45;
-    for (const k of ['x', 'y', 'z']) { ctx.strokeStyle = GCOL[k]; ctx.lineWidth = 2; path([o2, S(vadd(g.o, vmul(AXV[k], g.L * 0.45)))]); ctx.stroke(); }
+    for (const k of ['x', 'y', 'z']) { ctx.strokeStyle = GCOL[k]; ctx.lineWidth = 2; path([o2, S0(vadd(g.o, vmul(AXV[k], g.L * 0.45)))]); ctx.stroke(); }
     ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(o2[0], o2[1], 5, 0, 7); ctx.fill(); ctx.stroke();
   }
   const hot = k => (gizmo ? gizmo.key : hover && hover.key) === k;
@@ -507,8 +590,8 @@ function placeMoveBox(W, H, G) {                                            // c
 }
 function dragGizmo(mx, my) {
   const g = gizmoGeom(geom()), q = POSE[part], k = gizmo.key; if (!g) return;
-  const a = isAngle(k) ? proj(ringPt(g.c, k, gizmo.th + 1e-3, g.R)) : proj(vadd(g.c, AXV[k])), b = isAngle(k) ? proj(ringPt(g.c, k, gizmo.th, g.R)) : proj(g.c);
-  const u = [a[0] - b[0], a[1] - b[1]], uu = u[0] * u[0] + u[1] * u[1]; if (uu < 1e-14) return;
+  const way = isAngle(k) ? vadd(ringPt([0, 0, 0], k, gizmo.th + 1e-3, g.R), vmul(ringPt([0, 0, 0], k, gizmo.th, g.R), -1)) : AXV[k];
+  const u = projMove(g.c, way), uu = u[0] * u[0] + u[1] * u[1]; if (uu < 1e-14) return;
   gizmo.raw += ((mx - gizmo.lx) * u[0] + (my - gizmo.ly) * u[1]) / (view.scale * uu) * (isAngle(k) ? 1e-3 * 180 / Math.PI : 1);
   gizmo.lx = mx; gizmo.ly = my;
   q[k] = +gizmo.raw.toFixed(isAngle(k) ? 3 : 2);
@@ -569,7 +652,7 @@ const CUBE = [];
 for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) { const n = Math.abs(x) + Math.abs(y) + Math.abs(z); if (n) CUBE.push({ dir: [x, y, z], kind: ['face', 'edge', 'corner'][n - 1] }); }
 const cubeAt = W => ({ cx: W - 74, cy: 78, s: 25 });
 const facing = d => -dot(cam.in, d) / Math.hypot(...d);
-const onCube = (P, g) => { const s = proj(P); return [g.cx + g.s * s[0], g.cy + g.s * s[1]]; };
+const onCube = (P, g) => { return [g.cx + g.s * dot(cam.sx, P), g.cy + g.s * dot(cam.sy, P)]; };
 function facePoly(d, g) {
   const ax = d.findIndex(v => v), o = [0, 1, 2].filter(i => i !== ax);
   return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const P = [...d]; P[o[0]] = a; P[o[1]] = b; return onCube(P, g); });
@@ -650,27 +733,37 @@ function draw() {
   if (!params) return;
   const cv = $('cv'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
   const pw = Math.round(W * dpr), ph = Math.round(H * dpr); if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
-  const ctx = cv.getContext('2d', { willReadFrequently: true }); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
   setCam();
   const G = geom(), F = focusInfo(G);
   for (const n of ['pic', 'mla', 'fau']) poseFns[n] = makePose(n, G);
   if (!fitDone) { fitView(W, H, G, F); fitDone = true; }
+  drawGrid(W, H, dpr, G, F);
   drawPoints(ctx, W, H, dpr, G, F);
   drawGizmo(ctx, W, H, G); drawScale(ctx, W, H); drawCube(ctx, W); placeMoveBox(W, H, G);
+  $('grid-note').hidden = !on['lay-grid'];
   $('scale-note').textContent = G.ex ? `Enlarged: lens height x${LENS_EXAG}, PIC to MLA gap +${SEP_EXAG} um` + (F && F.gap ? `, layer gap x${GAP_EXAG}` : '') : 'True scale';
+  if (view.persp) $('scale-note').textContent += ', far parts look smaller';
 }
 function drawScale(ctx, W, H) {
-  let L = 120 / view.scale; const e = 10 ** Math.floor(Math.log10(L)); L = [5, 2, 1].map(m => m * e).find(v => v <= L);
-  const w = L * view.scale, x = 16, y = H - 16;
+  const o = pivot(part, geom()), q = POSE[part], k = view.scale * nearness([o[0] + q.x, o[1] + q.y, o[2] + q.z]);   // perspective: true at this part's origin
+  let L = 120 / k; const e = 10 ** Math.floor(Math.log10(L)); L = [5, 2, 1].map(m => m * e).find(v => v <= L);
+  const w = L * k, x = 16, y = H - 16;
   ctx.save(); ctx.strokeStyle = ctx.fillStyle = '#334155'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y - 5); ctx.stroke();
-  ctx.font = '12px system-ui, sans-serif'; ctx.fillText(L >= 1000 ? L / 1000 + ' mm' : +L.toPrecision(2) + ' um', x + 5, y - 6); ctx.restore();
+  const txt = (L >= 1000 ? L / 1000 + ' mm' : +L.toPrecision(2) + ' um') + (view.persp ? ` at ${part.toUpperCase()} origin` : '');
+  ctx.font = '12px system-ui, sans-serif'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.strokeText(txt, x + 5, y - 7); ctx.fillText(txt, x + 5, y - 7); ctx.restore();
 }
 
 // ---------- mouse and keys ----------
+document.querySelectorAll('#projsw button').forEach(b => b.addEventListener('click', () => {
+  const v = !!b.dataset.persp; if (v === view.persp || !cam) return;
+  cancelAnimationFrame(anim); keepOrigin(() => { view.persp = v; }); if (!touched) fitDone = false;
+  document.querySelectorAll('#projsw button').forEach(x => x.setAttribute('aria-pressed', !!x.dataset.persp === v)); draw();
+}));
 const cvEl = $('cv'); let drag = null;
 const xy = e => { const r = cvEl.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-function orbit(dx, dy) { view.yaw = (view.yaw - dx * 0.4) % 360; view.elev = Math.max(-90, Math.min(90, view.elev + dy * 0.4)); }
+function orbit(dx, dy) { keepOrigin(() => { view.yaw = (view.yaw - dx * 0.4) % 360; view.elev = Math.max(-90, Math.min(90, view.elev + dy * 0.4)); }); }
 cvEl.addEventListener('mousedown', e => {
   if (e.button === 1) e.preventDefault();
   if (!params) return;
