@@ -14,6 +14,10 @@ datas = [
     (os.path.join(ROOT, "assets"), "assets"),
 ]
 datas += collect_data_files("webview")
+# written by the Windows workflow: the code commit this build carries, and the build number
+for name, dest in (("built_commit.txt", "code"), ("build_id.txt", ".")):
+    if os.path.exists(os.path.join(ROOT, name)):
+        datas.append((os.path.join(ROOT, name), dest))
 
 a = Analysis(   # noqa: F821
     [os.path.join(ROOT, "packaging", "entry.py")],

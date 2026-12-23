@@ -20,6 +20,10 @@ from pathlib import Path
 
 PORT = 8765
 MARKER = "desktop-test-kept"
+# an older commit of the update branch: the bundled code differs, so the program must download it.
+# The download goes through PowerShell (forced), the path a company certificate would use.
+OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"
+OLD_SHORT = "9a588ad"
 
 
 def get_json(path):
@@ -98,7 +102,8 @@ def main(argv):
     out.mkdir(parents=True, exist_ok=True)
     appdata = Path(tempfile.mkdtemp())
     base = appdata / "PML CPO"
-    env = dict(os.environ, APPDATA=str(appdata), FAU_PIC_CHECK_SECONDS="20")
+    env = dict(os.environ, APPDATA=str(appdata), FAU_PIC_CHECK_SECONDS="20",
+               FAU_PIC_UPDATE_REF=OLD_REF, FAU_PIC_FORCE_POWERSHELL="1")
     r = {"exe_found": exe.is_file(), "built_in_commit": None, "update_status": None,
          "running_after_update": None, "setting_saved": False}
 
@@ -146,7 +151,8 @@ def main(argv):
           and not r.get("viewer", {}).get("page_errors")
           and st.get("state") == "updated"
           and r.get("running_after_restart") == r.get("running_after_update")
-          and r.get("running_after_update") not in (None, "built-in", r.get("built_in_commit")))
+          and r.get("built_in_commit") not in (None, "built-in")
+          and r.get("running_after_update") == OLD_SHORT)
     r["ok"] = bool(ok)
     (out / "result.json").write_text(json.dumps(r, indent=1), encoding="utf-8")
     print(json.dumps(r, indent=1))

@@ -159,3 +159,44 @@ class TestServerHealth(unittest.TestCase):
         self.addCleanup(busy.close)
         taken = busy.getsockname()[1]
         self.assertNotEqual(pick_port(taken, tries=5), taken)
+
+
+class TestProgramUpdate(unittest.TestCase):
+    def _release(self, build, blob, sha256=None):
+        import hashlib
+        setup_url = "https://example.invalid/setup.exe"
+        man = {"build": build, "sha256": sha256 or hashlib.sha256(blob).hexdigest()}
+        rel = {"assets": [{"name": "build.json", "browser_download_url": "https://example.invalid/build.json"},
+                          {"name": "PML-CPO-Setup.exe", "browser_download_url": setup_url}]}
+
+        def get(url, accept=None, timeout=0):
+            if "releases/tags" in url:
+                return json.dumps(rel).encode()
+            if url.endswith("build.json"):
+                return json.dumps(man).encode()
+            return blob
+        return get
+
+    def test_newer_build_offered_after_sha_check(self):
+        data = Path(tempfile.mkdtemp())
+        got = updater.installer_offer(3, data, get=self._release(5, b"exe-bytes"))
+        self.assertIsNotNone(got)
+        self.assertEqual(got[1], 5)
+        self.assertEqual(got[0].read_bytes(), b"exe-bytes")
+
+    def test_same_or_older_build_not_offered(self):
+        data = Path(tempfile.mkdtemp())
+        self.assertIsNone(updater.installer_offer(5, data, get=self._release(5, b"x")))
+        self.assertIsNone(updater.installer_offer(9, data, get=self._release(5, b"x")))
+
+    def test_bad_sha_refused(self):
+        data = Path(tempfile.mkdtemp())
+        with self.assertRaises(OSError):
+            updater.installer_offer(3, data, get=self._release(5, b"x", sha256="0" * 64))
+
+    def test_built_commit_names_bundled_code(self):
+        d = Path(tempfile.mkdtemp()) / "bundled"
+        d.mkdir()
+        self.assertEqual(updater.commit_name(d), "built-in")
+        (d / "built_commit.txt").write_text("edd4d6a1234567890\n")
+        self.assertEqual(updater.commit_name(d), "edd4d6a")

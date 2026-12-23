@@ -18,6 +18,15 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Take the latest simulation code from the update branch (bundled into the program)
+        shell: pwsh
+        run: |
+          git fetch origin claude/project-thread-xga2wo
+          git checkout FETCH_HEAD -- src web params
+          git rev-parse FETCH_HEAD | Set-Content -Encoding ascii built_commit.txt
+          "$env:GITHUB_RUN_NUMBER" | Set-Content -Encoding ascii build_id.txt
+          Get-Content built_commit.txt, build_id.txt
+
       - name: Install dependencies
         run: |
           python -m pip install -r requirements.txt -r requirements-desktop.txt
@@ -36,6 +45,14 @@ jobs:
       - name: Build the installer (Inno Setup)
         shell: pwsh
         run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\setup.iss'
+
+      - name: Write build.json (build number and sha256 of the Setup, for the in-app update)
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist\PML-CPO-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          @{ build = [int]$env:GITHUB_RUN_NUMBER; sha256 = $hash; setup = 'PML-CPO-Setup.exe' } |
+            ConvertTo-Json | Set-Content -Encoding ascii dist\build.json
+          Get-Content dist\build.json
 
       - name: Install the program silently, as a user would
         shell: pwsh
@@ -67,6 +84,7 @@ jobs:
           name: PML-CPO-Windows
           path: |
             dist/PML-CPO-Setup.exe
+            dist/build.json
             smoke/
 
       - name: Publish the download link (release, only when the check passed)
@@ -78,6 +96,7 @@ jobs:
           body: "Download PML-CPO-Setup.exe and run it. Built from commit ${{ github.sha }}."
           files: |
             dist/PML-CPO-Setup.exe
+            dist/build.json
             smoke/desktop.png
             smoke/viewer.png
             smoke/desktop_running.png

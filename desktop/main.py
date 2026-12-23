@@ -31,6 +31,15 @@ def icon_path():
     return base / config.ICON_RELATIVE
 
 
+def build_id():
+    """Build number of this program, written by the Windows build (0 when run from source)."""
+    base = Path(sys._MEIPASS) if FROZEN else REPO_ROOT
+    try:
+        return int((base / "build_id.txt").read_text(encoding="ascii").strip())
+    except (OSError, ValueError):
+        return 0
+
+
 def data_dir():
     return Path(os.environ.get("APPDATA") or Path.home()) / config.APP_FOLDER
 
@@ -177,11 +186,40 @@ def use_windows_certificates():
         pass
 
 
+BANNER_JS = """(function () {
+  if (document.getElementById('pml-update')) return;
+  var d = document.createElement('div');
+  d.id = 'pml-update';
+  d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#0f766e;color:#fff;' +
+    'padding:6px 12px;font:13px sans-serif;display:flex;gap:12px;align-items:center';
+  var t = document.createElement('span');
+  t.textContent = 'A new PML CPO program version is ready.';
+  var b = document.createElement('button');
+  b.textContent = 'Update now';
+  b.style.cssText = 'padding:3px 10px;cursor:pointer';
+  b.onclick = function () { window.pywebview.api.install_update(); };
+  d.appendChild(t); d.appendChild(b);
+  document.body.appendChild(d);
+})();"""
+
+
+class Api:
+    """Called from the page's Update button."""
+
+    def __init__(self, state):
+        self.state = state
+
+    def install_update(self):
+        self.state["install"] = True
+        if self.state.get("window") is not None:
+            threading.Thread(target=self.state["window"].destroy, daemon=True).start()
+        return True
+
+
 def gui():
     import webview   # pywebview: the window uses Edge WebView2 on Windows (built into Windows 10/11)
 
     use_windows_certificates()
-
     data = data_dir()
     data.mkdir(parents=True, exist_ok=True)
     _ensure_stdio(data)
@@ -195,14 +233,26 @@ def gui():
     print("Viewer port", srv.port)
     srv.start(code, commit)
     url = f"http://127.0.0.1:{srv.port}/"
+    state = {"window": None, "pending": None, "install": False}
     if srv.healthy():
-        window = webview.create_window(config.APP_NAME, url=url, width=1400, height=900, min_size=(1000, 650))
+        window = webview.create_window(config.APP_NAME, url=url, width=1400, height=900, min_size=(1000, 650),
+                                       js_api=Api(state))
     else:
         window = webview.create_window(
             config.APP_NAME,
             html=f"<h2>The viewer did not start.</h2><p>See {data / 'server.log'}</p>",
             width=900, height=400)
+    state["window"] = window
     stop = threading.Event()
+
+    def show_banner():
+        if state["pending"] is not None:
+            try:
+                window.evaluate_js(BANNER_JS)
+            except Exception as e:   # page not ready yet; the next check tries again
+                print("banner:", e)
+
+    window.events.loaded += show_banner
 
     def background():
         every = int(os.environ.get("FAU_PIC_CHECK_SECONDS") or config.CHECK_SECONDS)   # tests shorten it
@@ -213,12 +263,25 @@ def gui():
                 update_step(srv, bundled, data, window)
             except Exception as e:   # never let an update check close the app
                 print("update check failed:", e)
+            try:
+                if state["pending"] is None:
+                    got = updater.installer_offer(build_id(), data)
+                    if got is not None:
+                        state["pending"] = got
+                        write_status(data, "program update ready", f"build {got[1]}: click Update now", None)
+                        show_banner()
+            except Exception as e:
+                print("program update check failed:", e)
 
     try:
         webview.start(background, icon=str(icon_path()))
     finally:
         stop.set()
         srv.stop()
+        if state["install"] and state["pending"] is not None:
+            # the program has closed; run the Setup, which replaces it (silent, per user)
+            subprocess.Popen([str(state["pending"][0]), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
+                              "/CURRENTUSER"], creationflags=NO_WINDOW)
 
 
 def run(argv=None):
