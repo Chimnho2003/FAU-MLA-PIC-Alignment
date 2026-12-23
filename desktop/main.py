@@ -201,8 +201,9 @@ def update_step(srv, bundled, data, window):
 
 
 def use_windows_certificates():
-    """Company or antivirus HTTPS inspection adds its own certificate, which Python does not trust by default.
-    truststore makes urllib use the Windows certificate store instead."""
+    """Windows fetches many root certificates only when they are first needed. Python reads just those already
+    there, so GitHub can fail with CERTIFICATE_VERIFY_FAILED on a PC whose browser works.
+    truststore lets Windows itself verify the certificate. This also covers company certificates."""
     try:
         import truststore
         truststore.inject_into_ssl()

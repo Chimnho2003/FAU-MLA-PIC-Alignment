@@ -4,7 +4,8 @@
 
 1 install      silent, into a folder like CD's (spaces, dots, a note of the user inside)
 2 offline      firewall blocks the program: bundled code runs, gap label does not change on zoom
-3 certificate  GitHub's root certificate removed from the Windows store: the code update still works
+3 certificate  GitHub's root certificate not yet in the Windows store (Windows fetches it on demand, Python
+               alone fails, as on CD's PC): the code update still works
 4 powershell   the fallback download works; a saved setting and the update survive a restart
 5 program      an older program finds a newer Setup, "Update now" is clicked, Setup replaces it and restarts it
 
@@ -193,13 +194,17 @@ $s = New-Object Net.Security.SslStream($c.GetStream()); $s.AuthenticateAsClient(
 $ch = New-Object Security.Cryptography.X509Certificates.X509Chain; $ch.ChainPolicy.RevocationMode = 'NoCheck'
 [void]$ch.Build((New-Object Security.Cryptography.X509Certificates.X509Certificate2($s.RemoteCertificate)))
 $ch.ChainElements | ForEach-Object { $_.Certificate.Subject }
+# the runner switches Windows' automatic root certificates off; a normal PC has them on
+Set-ItemProperty HKLM:\\SOFTWARE\\Policies\\Microsoft\\SystemCertificates\\AuthRoot DisableRootAutoUpdate 0 -Type DWord
+Remove-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\SystemCertificates\\AuthRoot\\AutoUpdate SyncDeltaTime, LastSyncTime -ErrorAction SilentlyContinue
 Get-ChildItem Cert:\\LocalMachine\\Root, Cert:\\LocalMachine\\AuthRoot |
   Where-Object Subject -Match 'Sectigo|USERTrust|COMODO|AAA Certificate' |
-  ForEach-Object { "removed from Windows: " + $_.Subject; Remove-Item $_.PSPath -ErrorAction SilentlyContinue }
+  Remove-Item -ErrorAction SilentlyContinue
 exit 0""").splitlines()}
         plain = subprocess.run([sys.executable, "-c", "import urllib.request as u; u.urlopen('https://api.github.com/', timeout=20)"],
                                capture_output=True, text=True)
         r["3_certificate"]["plain_python"] = "works" if plain.returncode == 0 else plain.stderr.strip().splitlines()[-1]
+        assert "CERTIFICATE_VERIFY_FAILED" in r["3_certificate"]["plain_python"], "fault not reproduced"
         app = App(new_appdata())
         app.status("updated")
         assert app.running() == OLD_REF[:7]

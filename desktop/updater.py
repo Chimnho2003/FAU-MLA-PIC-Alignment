@@ -7,8 +7,8 @@
    When its build is newer than this program, the Setup is downloaded, its sha256 is checked,
    and the app offers "Update now". Nothing runs until the user clicks.
 
-Certificates: Python's urllib first. On Windows, a certificate error (company or antivirus HTTPS
-inspection) falls back to PowerShell, which uses the Windows certificate store. Verification stays on.
+Certificates: Windows itself verifies them (see main.use_windows_certificates). If that still gives a
+certificate error, the download is tried through PowerShell. Verification stays on in both.
 """
 import hashlib
 import json
