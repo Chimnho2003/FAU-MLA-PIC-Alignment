@@ -80,6 +80,7 @@ jobs:
             dist/PML-CPO-Setup.exe
             smoke/desktop.png
             smoke/viewer.png
+            smoke/desktop_running.png
             smoke/result.json
           make_latest: true
           fail_on_unmatched_files: true
