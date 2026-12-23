@@ -7,7 +7,9 @@
 3 certificate  GitHub's root certificate not yet in the Windows store (Windows fetches it on demand, Python
                alone fails, as on CD's PC): the code update still works
 4 powershell   the fallback download works; a saved setting and the update survive a restart
-5 program      an older program finds a newer Setup, "Update now" is clicked, Setup replaces it and restarts it
+5 self-update  the window opens with FROM_REF, then updates itself to the newest code: the old server is
+               replaced and the page works with the new one
+6 program      an older program finds a newer Setup, "Update now" is clicked, Setup replaces it and restarts it
 
 The window is driven through WebView2's debugging port. Needs: pip install websocket-client
 """
@@ -26,6 +28,7 @@ EXE = "PML CPO.exe"
 PORT = 8765
 CDP = 9333
 OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"   # older commit of the update branch: forces a download
+FROM_REF = "a63c195"        # version before the last change of the page addresses (/api/axes): self-update starts here
 INSTALL = Path(r"D:\check\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
 
 
@@ -251,7 +254,31 @@ exit 0""").splitlines()}
         r["4_powershell_and_restart"] = "ok"
         kill_all()
 
-        # 5 program update by a click
+        # 5 self-update from the version before to the newest code
+        if not commit.startswith(FROM_REF):
+            data5 = new_appdata()
+            app = App(data5, FAU_PIC_UPDATE_REF=FROM_REF)
+            app.status("updated")
+            assert app.running() == FROM_REF, app.running()
+            kill_all()
+            app = App(data5, FAU_PIC_UPDATE_REF=commit)
+            first = app.running()
+            assert first == FROM_REF, f"started with {first}, expected {FROM_REF}"
+            wait("the server of the newest code", lambda: api("/api/version")["running"] == commit[:7], 150)
+            page = Page()
+            wait("the window shows the newest page", lambda: commit[:7] in page.js("document.body.innerText"), 60)
+            view = view_check(page)
+            # every address the page asks for at its start answers, seen from the page itself
+            failed = page.js("performance.getEntriesByType('resource').filter(e => e.responseStatus >= 400).map(e => e.name)")
+            asked = page.js("performance.getEntriesByType('resource').map(e => new URL(e.name).pathname)")
+            fields = page.js("document.querySelectorAll('input').length")
+            r["5_self_update"] = {"from": first, "to": commit[:7], "asked": sorted(set(asked)), "failed": failed,
+                                  "input_fields": fields, "view": view}
+            assert not failed and fields > 20 and view["orbit_changes_picture"], r["5_self_update"]
+            desktop_shot(out / "window_after_self_update.png")
+            kill_all()
+
+        # 6 program update by a click
         class Release(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 name = self.path.strip("/")
@@ -269,9 +296,10 @@ exit 0""").splitlines()}
                 pass
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Release)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = Path(appdata) / "PML CPO"
         id_file = next(INSTALL.rglob("build_id.txt"))
         id_file.write_text("0")      # pretend this program is an older build
-        state_file = app.base / "versions" / "state.json"      # and that it downloaded its code itself
+        state_file = base / "versions" / "state.json"      # and that it downloaded its code itself
         state_file.write_text(json.dumps(dict(json.loads(state_file.read_text()), build=0)))
         app = App(appdata, FAU_PIC_UPDATE_REF=commit, FAU_PIC_RELEASE_API=f"http://127.0.0.1:{srv.server_port}/release")
         app.running()
@@ -292,7 +320,7 @@ exit 0""").splitlines()}
         assert (INSTALL / "my note.md").read_text() == "keep me", "the user's file in the folder is gone"
         time.sleep(5)
         desktop_shot(out / "window_after_update.png")
-        r["5_program_update"] = "ok"
+        r["6_program_update"] = "ok"
         r["ok"] = True
     except BaseException as e:
         r["ok"], r["error"] = False, f"{type(e).__name__}: {e}"
