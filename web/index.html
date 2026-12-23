@@ -135,7 +135,7 @@
       <button class="btn" id="show-fau" aria-pressed="false"><span class="swatch" style="background:#8B5CF6"></span>FAU</button>
       <div class="sep"></div>
       <button class="btn on" id="lay-grid" aria-pressed="true" title="Main lines every 1 mm, faint lines every 0.2 mm" aria-label="Ground grid">Grid</button>
-      <button class="btn on" id="lay-global" aria-pressed="true" title="Fixed X, Y, Z on the ground, straight below the original place of waveguide 1. Never moves with a part">Global</button>
+      <button class="btn on" id="lay-global" aria-pressed="true" title="Fixed X, Y, Z on the ground, 5 mm from the nearest part in X, Y and Z. Never moves with a part">Global</button>
       <button class="btn" id="lay-dof" aria-pressed="false" title="Highlight the points that are in focus at one height">Focus layers</button>
       <button class="btn" id="lay-exag" aria-pressed="false" title="Fixed factors, written below the view. Off = true scale">Enlarge small features</button>
       <div class="sep"></div>
@@ -174,6 +174,7 @@
       </div>
       <div id="lockrow" hidden><p class="hint" style="margin:0 0 8px">PIC is locked in place on its holder.</p><button class="btn" id="pic-lock">Unlock PIC</button></div>
       <div id="posearea">
+        <p class="hint" id="posehead" style="margin:0 0 8px"></p>
         <div class="pose" id="pose"></div>
         <div class="steps">
           <label>Step, um<select id="step-um"><option>0.1</option><option selected>1</option><option>10</option><option>100</option></select></label>
@@ -207,7 +208,7 @@ let params = null;
 let clouds = null;         // { pic, mla, fau }: points in each part's own frame
 let analysed = false;      // clouds come from "Analyse surface" (edge and normal error per point)
 let checkSpec = null;
-const HOME = { yaw: 145, elev: 25, roll: 0 };          // 145: the lens side faces the viewer
+const HOME = { yaw: 50, elev: 28, roll: 0 };           // the lens side faces the viewer, the global origin stands clear at the right
 const view = { ox: 0, oy: 0, scale: 0.1, persp: true, ...HOME };
 let fitDone = false, touched = false;                 // touched: the user zoomed or panned, so a resize keeps the view
 const AXES = ['x', 'y', 'z', 'p', 'yw', 'r'];
@@ -314,7 +315,7 @@ $('newver').addEventListener('click', () => location.reload());
 async function loadParams() {
   if (!axesSpec) axesSpec = await api('/api/axes');
   params = await api('/api/params');
-  renderForms(); checkVersion();
+  renderForms(); checkVersion(); showPose();
   await generate(true);
 }
 let genNo = 0;
@@ -353,9 +354,9 @@ function boxes(G) {        // [x0, x1, y0, y1, z0, z1]; used for fit only, never
   };
 }
 const corners = b => [0, 1, 2, 3, 4, 5, 6, 7].map(i => [b[i & 1], b[2 + (i >> 1 & 1)], b[4 + (i >> 2)]]);
-// Part origins: core centre of waveguide 1 at the facet; tip of lens 1 (number 1 = lowest y); FAU block centre.
+// Part origins: core centre of waveguide 1 at the facet; tip of lens 1 (number 1 = lowest global Y, as first_y in axes.py); FAU block centre.
 function pivot(name, G) {
-  const y1 = -(G.N - 1) * G.pitch / 2;
+  const y1 = -globalDir('y')[1] * (G.N - 1) * G.pitch / 2;
   return name === 'pic' ? [0, y1, G.zAxis] : name === 'mla' ? [G.Gp - G.sag, y1, G.zAxis] : [G.XF + G.blockL / 2, 0, 0];
 }
 function rotM(q) {                                      // q and result in the model frame: Rz(yaw) Ry(pitch) Rx(roll)
@@ -425,6 +426,7 @@ const ranges = pts => [0, 1, 2].map(i => { const v = pts.map(p => p[i]); return 
 // so turning the view never needs another zoom.
 function fitView(W, H, G, F) {
   const pts = visibleCorners(G, F); if (!pts.length) return;
+  if (on['lay-global']) pts.push(globalOrigin(G, F ? F.show(groundZ(G)) : groundZ(G)));
   const R = ranges(pts), now = { yaw: view.yaw, elev: view.elev, roll: view.roll };
   eye.c = R.map(r => (r[0] + r[1]) / 2); eye.d = 1.6 * Math.hypot(...R.map(r => r[1] - r[0])) + 1;
   let k = Infinity;
@@ -467,10 +469,18 @@ function cubeCentre() {                                  // zoomed in so far tha
 }
 
 // ---------- ground grid ----------
-// A level plane 100 um below the lowest part at the original positions. Zoom and moves never change it. Not drawn when seen from below.
-// Global origin: on the ground, straight below the original place of waveguide 1. Main grid lines cross there. Axes as for the PIC.
-const groundZ = G => { const B = boxes(G); return Math.min(B.pic[4], B.mla[4], B.fau[4]) - 100; };     // from the original positions: moving a part never moves the ground
-const globalOrigin = (G, z = groundZ(G)) => { const o = pivot('pic', G); return [o[0], o[1], z]; };
+// A level plane 5 mm below the lowest part at the original positions. Zoom and moves never change it. Not drawn when seen from below.
+// Global origin: on the ground, 5 mm from the nearest part along X, Y and Z (hidden parts count too), at the original positions.
+// So every part lies at positive X, Y, Z. Main grid lines cross at the origin.
+const GLOBAL_FREE = 5000, groundZ = G => { const B = boxes(G); return Math.min(B.pic[4], B.mla[4], B.fau[4]) - GLOBAL_FREE; };     // from the original positions: moving a part never moves the ground
+function globalOrigin(G, z = groundZ(G)) {
+  const o = pivot('pic', G), all = Object.values(boxes(geom(false))).flatMap(corners), O = [0, 0, z];
+  for (const [k, i] of [['z', 0], ['y', 1]]) {
+    const s = globalDir(k)[i], low = Math.min(...all.map(P => s * (P[i] - o[i])));                       // lowest edge, seen from waveguide 1
+    O[i] = o[i] + s * (low - GLOBAL_FREE);
+  }
+  return O;
+}
 const GRID_MAIN = 1000, GRID_FINE = 200, GRID_HALF = 100000, FINE_HALF = 30000;
 let gridKey = '';
 function drawGrid(W, H, dpr, G, F) {            // own canvas under the points, redrawn only when the view changes
@@ -527,7 +537,7 @@ function gridLines(ctx, W, H, O) {
   if (view.persp) fade(1.1, 0.36); else fade(0.2, -1.1);
 }
 
-const globalDir = k => basis('pic')[AXK.indexOf(k)];
+const globalDir = k => basis('global')[AXK.indexOf(k)];
 // Fixed size on screen, thinner than the move handles, with a square at the origin.
 function drawGlobal(ctx, W, H, O) {
   if (view.persp && depth(O) < eye.d * (NEAR - 1)) return;                   // behind the camera
@@ -678,7 +688,7 @@ function placeMoveBox(W, H, G) {                                            // c
   if (!g || !pending(part)) { box.hidden = true; return; }
   const tb = $('movetab'); tb.textContent = '';
   for (const k of AXES) if (q[k]) { const r = tb.insertRow(); r.insertCell().textContent = AXNAME[k]; r.insertCell().textContent = fmt(k, q[k]); }
-  $('movehead').textContent = part.toUpperCase() + ' from original'; box.hidden = false;
+  $('movehead').textContent = part.toUpperCase() + ' from original, own axes'; box.hidden = false;
   const c = toScr(g.c, W, H), bw = box.offsetWidth, bh = box.offsetHeight;
   let x = c[0] + 128; if (x + bw > W - 8) x = c[0] - 128 - bw;
   box.style.left = Math.max(8, Math.min(W - bw - 8, x)) + 'px'; box.style.top = Math.max(8, Math.min(H - bh - 8, c[1] - bh / 2)) + 'px';
@@ -713,6 +723,7 @@ function undoMove() { const u = undo.pop(); if (!u) return; POSE[u[0]] = u[1]; C
 function showPose(typing) {
   const q = POSE[part], locked = part === 'pic' && picLocked;
   document.querySelectorAll('[data-part]').forEach(b => b.setAttribute('aria-pressed', b.dataset.part === part));
+  if (axesSpec) $('posehead').textContent = `Along the ${part.toUpperCase()}'s own axes. +Z goes toward the ${axDir('z')[0] > 0 ? (part === 'fau' ? 'fibres' : part === 'mla' ? 'FAU' : 'MLA') : (part === 'pic' ? 'back of the PIC' : 'PIC')}.`;
   $('lockrow').hidden = !locked; $('posearea').hidden = locked; $('pic-relock').hidden = part !== 'pic';
   for (const k of AXES) { if (inputs[k] !== typing) inputs[k].value = +q[k].toFixed(4); inputs[k].classList.toggle('moved', !!q[k]); }
   $('moved').textContent = isZero(q) ? 'At the original position' : `Moved ${dist(q).toFixed(2)} um from original` + (pending(part) ? '' : ', confirmed');
@@ -726,7 +737,7 @@ function globalPos(n) {
 }
 function showGlobal() {
   const box = $('globalpos'); box.textContent = ''; if (!params || !axesSpec) return;
-  const head = document.createElement('b'), row = document.createElement('div'); head.textContent = `${part.toUpperCase()} origin in global axes, um`;
+  const head = document.createElement('b'), row = document.createElement('div'); head.textContent = `${part.toUpperCase()} origin in the global axes, um`;
   globalPos(part).forEach((v, i) => { const s = document.createElement('span'), l = document.createElement('b'); l.textContent = AXNAME[AXK[i]] + ' '; l.style.color = GCOL[AXK[i]]; s.append(l, (Math.abs(v) < 0.005 ? 0 : v).toFixed(2).replace('-', '\u2212')); row.append(s); });
   box.append(head, row);
 }
@@ -755,7 +766,7 @@ function showCheck() {
 }
 
 // ---------- view cube with turn arrows ----------
-// n, r, d in the model frame. Top = up = X+, Front = low row side, Right = FAU side, Left = PIC side. Text runs along r (right) and d (down) when the side is seen from outside.
+// n, r, d in the model frame. Top = up = X+, Front = low model y, Right = FAU side, Left = PIC side. Text runs along r (right) and d (down) when the side is seen from outside.
 const FACES = [
   { n: [0, 0, 1], name: 'TOP', r: [1, 0, 0], d: [0, -1, 0] }, { n: [0, 0, -1], name: 'BOTTOM', r: [1, 0, 0], d: [0, 1, 0] },
   { n: [0, -1, 0], name: 'FRONT', r: [1, 0, 0], d: [0, 0, -1] }, { n: [0, 1, 0], name: 'BACK', r: [-1, 0, 0], d: [0, 0, -1] },
@@ -789,11 +800,11 @@ let cubeHover = null;
 function drawCube(ctx, W) {
   const g = cubeAt(W), shape = pts => { ctx.beginPath(); pts.forEach((P, i) => { const q = onCube(P, g); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); };
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = ctx.lineCap = 'round';
-  // coloured user axes of the selected part, from the corner where all three start, along the cube edges and beyond
-  const org = [0, 1, 2].map(i => -(axDir('x')[i] + axDir('y')[i] + axDir('z')[i])), along = (k, t) => vadd(org, vmul(axDir(k), t + 1));
+  // coloured global axes, from the corner where all three start, along the cube edges and beyond
+  const org = [0, 1, 2].map(i => -(globalDir('x')[i] + globalDir('y')[i] + globalDir('z')[i])), along = (k, t) => vadd(org, vmul(globalDir(k), t + 1));
   const axis = (k, from, to) => { ctx.strokeStyle = GCOL[k]; ctx.lineWidth = 2.4; shape([along(k, from), along(k, to)]); ctx.stroke(); };
-  const axisEnd = k => { axis(k, 1, 1.4); const q = onCube(along(k, 1.74), g); ctx.fillStyle = GCOL[k]; ctx.font = '700 13px system-ui, sans-serif'; ctx.fillText(AXNAME[k], q[0], q[1]); };
-  for (const k of AXK) if (dot(cam.in, axDir(k)) > 0) axisEnd(k);                // points away from the viewer: behind the cube
+  const axisEnd = k => { axis(k, 1, 1.4); const q = onCube(along(k, 1.74), g); ctx.fillStyle = GCOL[k]; ctx.font = '700 13px system-ui, sans-serif'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeText(AXNAME[k], q[0], q[1]); ctx.fillText(AXNAME[k], q[0], q[1]); };
+  for (const k of AXK) if (dot(cam.in, globalDir(k)) > 0) axisEnd(k);                // points away from the viewer: behind the cube
   for (const f of FACES) if (facing(f.n) > 0.02) {
     const corner = (u, v) => [0, 1, 2].map(i => f.n[i] + f.r[i] * u + f.d[i] * v), o = onCube(f.n, g), light = Math.round(222 + 22 * f.n[2] * (f.n[2] > 0 ? 1 : 0.4) + 9 * Math.abs(f.n[0]));
     shape([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)]); ctx.closePath(); ctx.fillStyle = `rgb(${light},${light},${light + 3})`; ctx.fill();
@@ -804,8 +815,8 @@ function drawCube(ctx, W) {
     ctx.fillStyle = '#334155'; ctx.font = `700 ${f.name.length > 5 ? 10.5 : 13}px system-ui, sans-serif`; ctx.fillText(f.name, 0, 0.5); ctx.restore();
   }
   for (const k of AXK) {
-    if (FACES.some(f => dot(f.n, axDir(k)) === 0 && dot(f.n, org) > 0 && facing(f.n) > 0.02)) axis(k, -1, 1);   // this cube edge is on a visible side
-    if (dot(cam.in, axDir(k)) <= 0) axisEnd(k);
+    if (FACES.some(f => dot(f.n, globalDir(k)) === 0 && dot(f.n, org) > 0 && facing(f.n) > 0.02)) axis(k, -1, 1);   // this cube edge is on a visible side
+    if (dot(cam.in, globalDir(k)) <= 0) axisEnd(k);
   }
   for (const b of TURN) {
     const x = g.cx + b.x, y = g.cy + b.y; ctx.fillStyle = ctx.strokeStyle = cubeHover && cubeHover.turn === b.id ? '#0E7490' : '#64748B'; ctx.lineWidth = 2;

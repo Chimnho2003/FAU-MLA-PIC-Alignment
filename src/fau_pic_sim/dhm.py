@@ -64,8 +64,8 @@ def _pose_map(X, Y, dx, dy, rot_deg):
 
 
 def part_origin_xy(p, name):
-    """In-plane origin of a part (x, y): PIC = facet, waveguide 1 (lowest y); MLA = vertex of lens 1 (lowest y)."""
-    yF = -(p.value("pic", "waveguide_count") - 1) * p.value("pic", "channel_pitch_um") / 2.0
+    """In-plane origin of a part (x, y): PIC = facet, waveguide 1; MLA = vertex of lens 1."""
+    yF = axes.first_y(p.value("pic", "waveguide_count"), p.value("pic", "channel_pitch_um"))
     if name == "pic":
         return (0.0, yF)
     return (p.value("mla", "gap_to_pic_um") - p.value("mla", "lens_sag_um"), yF)
@@ -639,8 +639,10 @@ def export_mat(path, p, out, rec):
         "amplitude": rec["amp"], "phase_wrapped": rec["phase_wrapped"], "phase_rel": rec["phase_rel"],
         "phase_unwrapped_rel": rec["phase_unwrapped_rel"],
         "pixel_um": float(out["dx_um"]), "wavelength_um": float(out["lam_um"]),
-        # user axes of the image (frame of the PIC): columns run along -Z, rows along Y
-        "z_um": -out["x"], "y_um": out["y"], "axes": axes.describe() + "; image: columns = Z, rows = Y",
+        # global axes: columns run along Z, rows along Y. axis_signs = model (y, x) direction of (Y, Z)
+        "z_um": axes.basis("global")[2, 0] * out["x"], "y_um": axes.basis("global")[1, 1] * out["y"],
+        "axis_signs": np.array([axes.basis("global")[1, 1], axes.basis("global")[2, 0]]),
+        "axes": axes.describe() + "; image: columns = Z, rows = Y",
         "resolution_um": float(rec["resolution_um"]),
         "phase_noise_rad": float(rec["phase_noise_rad"]),
         "alias": rec["alias"].astype(np.uint8),
@@ -650,10 +652,12 @@ def export_mat(path, p, out, rec):
 
 
 def mat_grid(m):
-    """Column and row positions of a .mat in the model frame. New files carry Z (= -model x);
-    files saved before the axis change carry x_um."""
-    x = -m["z_um"].squeeze() if "z_um" in m else m["x_um"].squeeze()
-    return x, m["y_um"].squeeze()
+    """Column and row positions of a .mat in the model frame. Files without axis_signs: z_um means
+    -model x (commit 95faa16), x_um means model x (older)."""
+    if "z_um" not in m:
+        return m["x_um"].squeeze(), m["y_um"].squeeze()
+    sy, sz = np.ravel(m["axis_signs"]) if "axis_signs" in m else (1.0, -1.0)
+    return sz * m["z_um"].squeeze(), sy * m["y_um"].squeeze()
 
 
 def true_width_um(p, x_um):
@@ -710,8 +714,8 @@ def readback(path, x_col_um=-100.0, thr_rad=0.25):   # 0.25 rad = 5 x phase nois
 
 
 def save_figure(path, arr, title, unit, extent_um, mask=None, fmt="PNG"):
-    """PNG with title, colour bar (min/max), a 100 um scale bar and the user axes (frame of the PIC).
-    Top view: image up = +Y, image right = model +x = -Z."""
+    """PNG with title, colour bar (min/max), a 100 um scale bar and the global axes.
+    Top view: image right = model +x (PIC to MLA), image up = model +y."""
     from PIL import Image, ImageDraw, ImageFont
     a = np.asarray(arr, dtype=float)
     lo, hi = float(np.nanpercentile(a, 0.5)), float(np.nanpercentile(a, 99.5))
@@ -748,13 +752,15 @@ def save_figure(path, arr, title, unit, extent_um, mask=None, fmt="PNG"):
     yb = canvas.size[1] - 20
     d.line([(pad, yb), (pad + sb_px, yb)], fill="black", width=3)
     d.text((pad, yb + 6), "100 um", fill="black", font=font)
-    ox, oy = pad + img.size[0] - 12, yb + 10                      # axis cross, bottom right: Z to the left, Y up, X toward the viewer
-    for (ex, ey), name, tx, ty in (((-34, 0), "Z", -46, -6), ((0, -22), "Y", 5, -26)):
+    B = axes.basis("global")
+    zr, yu = int(B[2, 0]), int(B[1, 1])                           # +1: Z to the right, Y up; -1: the other way
+    ox, oy = pad + img.size[0] - 30, yb + (10 if yu > 0 else -10)
+    for (ex, ey), name, tx, ty in (((34 * zr, 0), "Z", 43 if zr > 0 else -48, -6), ((0, -22 * yu), "Y", 7, -26 if yu > 0 else 16)):
         d.line([(ox, oy), (ox + ex, oy + ey)], fill="black", width=2)
         ux, uy = np.sign(ex), np.sign(ey)
         d.polygon([(ox + ex + ux * 5, oy + ey + uy * 5), (ox + ex + uy * 4, oy + ey + ux * 4), (ox + ex - uy * 4, oy + ey - ux * 4)], fill="black")
         d.text((ox + tx, oy + ty), name, fill="black", font=font)
-    d.text((pad + 90, yb + 6), "Top view. Z = along the light, into the PIC. X points at you.", fill="black", font=font)
+    d.text((pad + 90, yb + 6), f"Top view, global axes. Z = along the light, {'PIC to MLA' if zr > 0 else 'MLA to PIC'}. X points at you.", fill="black", font=font)
     if mask is not None and np.any(mask):
         d.text((pad, 26), "grey = unresolved at this sampling (phase jump > pi per sample): not trustworthy", fill="black", font=font)
     canvas.save(path, format=fmt)
@@ -954,7 +960,7 @@ def mla_origin_displacement(p, pose_dx, pose_dy, rot_deg):
     th = np.deg2rad(rot_deg); c, s_ = np.cos(th), np.sin(th)
     N, pitch = p.value("mla", "lens_count"), p.value("mla", "lens_pitch_um")
     x_piv = p.value("mla", "gap_to_pic_um") - p.value("mla", "lens_sag_um")
-    yF = -(N - 1) * pitch / 2.0
+    yF = axes.first_y(N, pitch)
     return (pose_dx + (c - 1.0) * x_piv + s_ * yF, pose_dy - s_ * x_piv + (c - 1.0) * yF)
 
 

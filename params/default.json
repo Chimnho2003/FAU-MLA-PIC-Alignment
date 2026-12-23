@@ -504,13 +504,13 @@
     "mla_pose_dx_um": {
       "value": 0.0,
       "unit": "um",
-      "source": "SIMULATION INPUT: true MLA shift along the light, positive AWAY from the PIC (-Z in the shared app axes), for read-back tests. 0 = nominal.",
+      "source": "SIMULATION INPUT: true MLA shift along the light, positive away from the PIC, for read-back tests. 0 = nominal.",
       "tag": "assumed"
     },
     "mla_pose_dy_um": {
       "value": 0.0,
       "unit": "um",
-      "source": "SIMULATION INPUT: true MLA shift along the row (+Y in the shared app axes) for read-back tests. 0 = nominal.",
+      "source": "SIMULATION INPUT: true MLA shift along the row, positive toward the Back side of the view cube, for read-back tests. 0 = nominal.",
       "tag": "assumed"
     },
     "mla_pose_rot_deg": {
