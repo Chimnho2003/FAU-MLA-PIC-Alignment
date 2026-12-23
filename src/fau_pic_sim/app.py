@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import geometry
+from . import axes, geometry
 from .params import DEFAULT_PATH, Params
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -154,6 +154,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, json.loads(allowed[name].read_text(encoding="utf-8")))
             else:
                 self._send(404, "not found", "text/plain")
+        elif self.path == "/api/axes":
+            self._json(200, axes.for_viewer())
         elif self.path == "/api/alignment-check":
             from . import dhm
             self._json(200, dhm.ALIGNMENT_CHECK)

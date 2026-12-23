@@ -3,6 +3,9 @@
 Setup (CD, 2026-12-22): IR source below, light goes up through the chip to a lensless
 sensor on top; top view. Object = PIC only for now (MLA and FAU later).
 
+Coordinates in this file are the MODEL frame (x along the light, y along the row, z up). Poses typed in the
+app and exported values use the user axes, converted by axes.py.
+
 Object: complex transmittance on a grid in the x-y plane (top view).
   OPD(x,y) = sum_layers (n_layer(x,y) - 1) * t_layer(x,y)        [um]  (total, not height)
   phase    = 2 pi OPD / lambda                                    [rad] (wrapped on the sensor)
@@ -19,6 +22,7 @@ import math
 
 import numpy as np
 
+from . import axes
 from .params import DEFAULT_PATH, Params
 
 
@@ -109,7 +113,7 @@ def _pic_half_y(p):
 
 
 def dhm_pose_from_viewer(q, piv):
-    """Viewer pose (X, Y, Z, pitch, yaw, roll; pivot piv = (x, y) of the part) -> in-plane DHM pose.
+    """Model-frame pose (x, y, z, pitch, yaw, roll; pivot piv = (x, y) of the part) -> in-plane DHM pose.
     Viewer map: P' = R(yaw)(P - piv) + piv + t. Equivalent grid form: nominal = R(-yaw)(P' - d),
     with d = piv + t - R(yaw) piv. Returns (dx, dy, rot_deg) for _pose_map."""
     a = np.deg2rad(q["yw"]); c, s_ = np.cos(a), np.sin(a)
@@ -119,7 +123,7 @@ def dhm_pose_from_viewer(q, piv):
 
 
 def rot_matrix(q):
-    """Viewer rotation R = Rz(yaw) Ry(pitch) Rx(roll) (same matrix as web/index.html makePose)."""
+    """Model-frame rotation R = Rz(yaw) Ry(pitch) Rx(roll) (same matrix as web/index.html makePose)."""
     d = np.pi / 180.0
     ca, sa = np.cos(q["yw"] * d), np.sin(q["yw"] * d)
     cb, sb = np.cos(q["p"] * d), np.sin(q["p"] * d)
@@ -635,13 +639,21 @@ def export_mat(path, p, out, rec):
         "amplitude": rec["amp"], "phase_wrapped": rec["phase_wrapped"], "phase_rel": rec["phase_rel"],
         "phase_unwrapped_rel": rec["phase_unwrapped_rel"],
         "pixel_um": float(out["dx_um"]), "wavelength_um": float(out["lam_um"]),
-        "x_um": out["x"], "y_um": out["y"],
+        # user axes of the image (frame of the PIC): columns run along -Z, rows along Y
+        "z_um": -out["x"], "y_um": out["y"], "axes": axes.describe() + "; image: columns = Z, rows = Y",
         "resolution_um": float(rec["resolution_um"]),
         "phase_noise_rad": float(rec["phase_noise_rad"]),
         "alias": rec["alias"].astype(np.uint8),
         "channel_array_half_um": float(_channel_half_um(p)),      # simulated only: limits waveguide search
         "setup": "transmission, IR from below, lensless sensor on top, top view; PIC + gap + MLA (assumed)",
     }, do_compression=True)
+
+
+def mat_grid(m):
+    """Column and row positions of a .mat in the model frame. New files carry Z (= -model x);
+    files saved before the axis change carry x_um."""
+    x = -m["z_um"].squeeze() if "z_um" in m else m["x_um"].squeeze()
+    return x, m["y_um"].squeeze()
 
 
 def true_width_um(p, x_um):
@@ -658,8 +670,7 @@ def readback(path, x_col_um=-100.0, thr_rad=0.25):   # 0.25 rad = 5 x phase nois
     m = loadmat(path)
     dx = float(m["pixel_um"].squeeze())
     lam = float(m["wavelength_um"].squeeze())
-    x = m["x_um"].squeeze()
-    y = m["y_um"].squeeze()
+    x, y = mat_grid(m)
     rel = m["phase_rel"]
     col = int(np.argmin(np.abs(x - x_col_um)))
     prof = rel[:, col]
@@ -690,7 +701,7 @@ def readback(path, x_col_um=-100.0, thr_rad=0.25):   # 0.25 rad = 5 x phase nois
                         "waveguide width, broadened by resolution", "phase step above noise"],
         "not_recoverable_from_one_top_view": [
             "absolute index and thickness separately (only total OPD)",
-            "which surface is top or bottom (one image is a sum along z)",
+            "which surface is top or bottom (one image is a sum along X, the height)",
             "absolute phase reference (wrapped; relative only)",
             "lens shape seen from the front (side profile only)",
             "waveguide width below the resolution",
@@ -699,7 +710,8 @@ def readback(path, x_col_um=-100.0, thr_rad=0.25):   # 0.25 rad = 5 x phase nois
 
 
 def save_figure(path, arr, title, unit, extent_um, mask=None, fmt="PNG"):
-    """PNG with title, colour bar (min/max) and a 100 um scale bar. y up."""
+    """PNG with title, colour bar (min/max), a 100 um scale bar and the user axes (frame of the PIC).
+    Top view: image up = +Y, image right = model +x = -Z."""
     from PIL import Image, ImageDraw, ImageFont
     a = np.asarray(arr, dtype=float)
     lo, hi = float(np.nanpercentile(a, 0.5)), float(np.nanpercentile(a, 99.5))
@@ -736,13 +748,20 @@ def save_figure(path, arr, title, unit, extent_um, mask=None, fmt="PNG"):
     yb = canvas.size[1] - 20
     d.line([(pad, yb), (pad + sb_px, yb)], fill="black", width=3)
     d.text((pad, yb + 6), "100 um", fill="black", font=font)
+    ox, oy = pad + img.size[0] - 12, yb + 10                      # axis cross, bottom right: Z to the left, Y up, X toward the viewer
+    for (ex, ey), name, tx, ty in (((-34, 0), "Z", -46, -6), ((0, -22), "Y", 5, -26)):
+        d.line([(ox, oy), (ox + ex, oy + ey)], fill="black", width=2)
+        ux, uy = np.sign(ex), np.sign(ey)
+        d.polygon([(ox + ex + ux * 5, oy + ey + uy * 5), (ox + ex + uy * 4, oy + ey + ux * 4), (ox + ex - uy * 4, oy + ey - ux * 4)], fill="black")
+        d.text((ox + tx, oy + ty), name, fill="black", font=font)
+    d.text((pad + 90, yb + 6), "Top view. Z = along the light, into the PIC. X points at you.", fill="black", font=font)
     if mask is not None and np.any(mask):
         d.text((pad, 26), "grey = unresolved at this sampling (phase jump > pi per sample): not trustworthy", fill="black", font=font)
     canvas.save(path, format=fmt)
 
 
 def pose_notes(pose, p):
-    """Plain notes on what limits the DHM image at this pose (shown in the app)."""
+    """Plain notes on what limits the DHM image at this pose, model frame (shown in the app)."""
     notes = []
     lam = p.value("wavelength_nm") / 1000.0
     H, n = p.value("mla", "plate_height_um"), p.value("mla", "substrate_n_1310") or 1.45
@@ -769,6 +788,7 @@ def pose_notes(pose, p):
 
 # Acceptance limits from the SWIR DHM handoff v5 (2026-12-15 report, Sections 4-5, Case 1 tolerance and
 # Case 2 DHM limit). Used as acceptance checks only, never as model inputs. Z in um, angles in deg.
+# The letters here are the HANDOFF's own: its Z = light, X = along the row, Y = chip normal. App: Z, Y, X.
 ACCEPTANCE_V5 = {
     "source": "SWIR_DHM_Coarse_to_Fine_Handoff_v5.md, Sec. 5 table (Case 1 tolerance, Case 2 DHM limit)",
     "Z": {"case1": 2.37, "case2": "1.42 to 1.61", "unit": "um"},
@@ -788,24 +808,24 @@ ACCEPTANCE_V5 = {
 }
 
 
-# The same Case 1 limits in the APP axes. The handoff uses other names: its Z is the light axis (app X),
-# its X runs along the array (app Y), its Y is the chip normal (app Z). Pitch, yaw, roll turn about the same
-# physical axes in both. The limits were derived for a FAU facing the PIC directly, not for the MLA.
+# The same Case 1 limits in the APP axes, mapped by physical direction: light = Z in both; the handoff's X (array)
+# is the app's Y and its Y (chip normal) is the app's X. Pitch, yaw, roll turn about the same physical axes in both. The limits were derived for a FAU facing the PIC directly, not for the MLA.
 ALIGNMENT_CHECK = {
     "rows": [
-        {"key": "x", "name": "X (light)", "limit": ACCEPTANCE_V5["Z"]["case1"], "unit": "um"},
-        {"key": "yz", "name": "Y and Z (side)", "limit": 9.2, "unit": "um"},
-        {"key": "p", "name": "Pitch", "limit": ACCEPTANCE_V5["pitch"]["case1"], "unit": "deg"},
-        {"key": "yw", "name": "Yaw", "limit": ACCEPTANCE_V5["yaw"]["case1"], "unit": "deg"},
-        {"key": "r", "name": "Roll", "limit": ACCEPTANCE_V5["roll"]["case1"], "unit": "deg"},
+        {"key": "z", "keys": ["z"], "name": "Z (light)", "limit": ACCEPTANCE_V5["Z"]["case1"], "unit": "um"},
+        {"key": "xy", "keys": ["x", "y"], "name": "X and Y (side)", "limit": 9.2, "unit": "um"},
+        {"key": "p", "keys": ["p"], "name": "Pitch", "limit": ACCEPTANCE_V5["pitch"]["case1"], "unit": "deg"},
+        {"key": "yw", "keys": ["yw"], "name": "Yaw", "limit": ACCEPTANCE_V5["yaw"]["case1"], "unit": "deg"},
+        {"key": "r", "keys": ["r"], "name": "Roll", "limit": ACCEPTANCE_V5["roll"]["case1"], "unit": "deg"},
     ],
     "note": ("Limits: handoff v5, Case 1. They were worked out for a fibre array facing the PIC directly, "
-             "not for this MLA. Y and Z count together, as distance from the light axis, and their limit is for first light only."),
+             "not for this MLA. X and Y count together, as distance from the light axis, and their limit is for first light only."),
 }
 
 
 def dhm_bundle(p, pose=None):
-    """Everything the app panel needs: summary, reconstructed images (PNG bytes, base64) and notes."""
+    """Everything the app panel needs: summary, reconstructed images (PNG bytes, base64) and notes.
+    pose is in the model frame."""
     import base64
     import io
     out = simulate(p, pose=pose)
@@ -856,15 +876,25 @@ def _edge_1d(u, coords, plate_side, contrast_min=0.2, half_w=6):
     return float(e), contrast
 
 
+# what one top view cannot give, in user axes
+NOT_RESOLVED = ["X position (height, along the view axis)", "pitch (tilt about Y)", "roll (tilt about Z)"]
+
+
+def _user_pose(origin_dx, origin_dy, rot_deg):
+    """Measured lens-1 displacement in user axes. DHM rotation has the opposite sense to yaw."""
+    q = axes.pose_to_user({"x": origin_dx, "y": origin_dy, "z": 0.0, "p": 0.0, "yw": -rot_deg, "r": 0.0}, "mla")
+    return {"Y_um": q["y"], "Z_um": q["z"], "yaw_deg": q["yw"]}
+
+
 def mla_readback(path, back_guess_um=None):
     """MLA pose from one top view, read on the complex field (amplitude x exp(i phase)).
     Sub-pixel edges (coverage of each pixel by the plate, complex, no phase unwrapping), straight-line
     fits through many rows (back face) and columns (plate ends), outliers removed by MAD.
     Also returns the lens-1 origin offset: the back face lever (x - pivot) is removed from the y reading.
-    Not resolved by one top view: z position, tilt about x, tilt about y."""
+    Not resolved by one top view: see NOT_RESOLVED."""
     from scipy.io import loadmat
     m = loadmat(path)
-    x = m["x_um"].squeeze(); y = m["y_um"].squeeze()
+    x, y = mat_grid(m)
     dx = float(m["pixel_um"].squeeze()); lam = float(m["wavelength_um"].squeeze())
     cplx = m["amplitude"] * np.exp(1j * m["phase_wrapped"])
     pp = _load_default_params()
@@ -914,12 +944,12 @@ def mla_readback(path, back_guess_um=None):
             "pose_dx_um": float(pose_dx), "pose_dy_um": float(pose_dy),
             "lens1_origin_dx_um": float(origin_dx), "lens1_origin_dy_um": float(origin_dy),
             "rows_used": int(keep.sum()), "contrast_median": float(np.median(contr)),
-            "not_resolved_by_one_top_view": ["z position (along the view axis)",
-                                             "tilt about x", "tilt about y"]}
+            "lens1_pose_user": _user_pose(origin_dx, origin_dy, rot_deg),
+            "not_resolved_by_one_top_view": list(NOT_RESOLVED)}
 
 
 def mla_origin_displacement(p, pose_dx, pose_dy, rot_deg):
-    """Displacement of the MLA lens-1 vertex (the viewer's X, Y) from a grid-convention pose (dx, dy, rot).
+    """Displacement of the MLA lens-1 vertex (model x, y) from a grid-convention pose (dx, dy, rot).
     The grid map is R(-rot) * nominal + d (rotation about the grid origin, then shift d)."""
     th = np.deg2rad(rot_deg); c, s_ = np.cos(th), np.sin(th)
     N, pitch = p.value("mla", "lens_count"), p.value("mla", "lens_pitch_um")
@@ -940,7 +970,7 @@ def mla_lens_centres(path, x_col_um=None):
     Per segment where the phase step per sample is below pi: unwrap, fit a parabola, take the vertex."""
     from scipy.io import loadmat
     m = loadmat(path)
-    x = m["x_um"].squeeze(); y = m["y_um"].squeeze()
+    x, y = mat_grid(m)
     ph = m["phase_wrapped"]
     if x_col_um is None:
         x_col_um = -float("nan")
@@ -998,10 +1028,10 @@ def mla_outline_pose(path, thr=0.3, ref_x_nom_um=None):
     Model of the simulated pose: X = c*X' - s*Y' + dx, Y = s*X' + c*Y' + dy,
     with s = -sin(theta_in), so the reference point moves in y by -ref * sin(theta_in) + dy.
     Returns the measured displacement of the reference point, the in-plane rotation and the
-    back edge and end lines. Not resolved by one top view: z, tilt about x, tilt about y."""
+    back edge and end lines. Not resolved by one top view: see NOT_RESOLVED."""
     from scipy.io import loadmat
     m = loadmat(path)
-    x = m["x_um"].squeeze(); y = m["y_um"].squeeze()
+    x, y = mat_grid(m)
     cplx = m["amplitude"] * np.exp(1j * m["phase_wrapped"])
     dX = np.zeros(cplx.shape); dX[:, 1:] = np.abs(np.diff(cplx, axis=1))
     dY = np.zeros(cplx.shape); dY[1:, :] = np.abs(np.diff(cplx, axis=0))
@@ -1062,7 +1092,8 @@ def mla_outline_pose(path, thr=0.3, ref_x_nom_um=None):
             "ref_x_nom_um": ref_x_nom_um, "back_edge_points": nb,
             "end_points": [n_l, n_u],
             "end_slopes": [float(m_l), float(m_u)],
-            "not_resolved_by_one_top_view": ["z", "tilt about x", "tilt about y"]}
+            "lens1_pose_user": _user_pose(origin_dx, origin_dy, rot),
+            "not_resolved_by_one_top_view": list(NOT_RESOLVED)}
 
 
 def mla_lens_centres_rotated(path, pose, thr=None, half_win_um=60.0, x_apex_nom_um=None):
@@ -1072,7 +1103,7 @@ def mla_lens_centres_rotated(path, pose, thr=None, half_win_um=60.0, x_apex_nom_
     from scipy.io import loadmat
     from scipy.ndimage import map_coordinates
     m = loadmat(path)
-    x = m["x_um"].squeeze(); y = m["y_um"].squeeze()
+    x, y = mat_grid(m)
     ph = m["phase_wrapped"]
     dpx = float(m["pixel_um"].squeeze())
     pp = _load_default_params()

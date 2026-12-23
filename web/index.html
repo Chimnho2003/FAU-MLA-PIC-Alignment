@@ -50,7 +50,8 @@
   .btn.on { background: var(--accent-soft); border-color: var(--accent); color: #0B5A70; }
   .right { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 7px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
-  .toolbar .sep { width: 1px; height: 20px; background: var(--line2); margin: 0 4px; }
+  .toolbar .sep { width: 1px; height: 20px; background: var(--line2); margin: 0 1px; }
+  .toolbar .btn { padding: 4px 8px; }
   .swatch { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; }
   #stage { flex: 1; position: relative; min-height: 0; background: #fff; }
   canvas#cvgrid { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -84,6 +85,8 @@
   .hint { font-size: 12px; color: var(--ink3); margin: 6px 0 0; }
   .btnrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
   .steps { display: flex; gap: 8px; margin-top: 9px; font-size: 12px; } .steps label { flex: 1; } .steps select { width: 100%; }
+  #globalpos { margin: 10px 0 0; padding-top: 9px; border-top: 1px solid var(--line, #E2E8F0); font-variant-numeric: tabular-nums; }
+  #globalpos div { display: flex; justify-content: space-between; gap: 6px; } #globalpos b { font-weight: 600; }
   #moved { margin: 9px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
   table.check { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
   table.check th { text-align: right; font-weight: 600; color: var(--ink3); padding: 3px 0 3px 6px; border-bottom: 1px solid var(--line2); }
@@ -132,6 +135,7 @@
       <button class="btn" id="show-fau" aria-pressed="false"><span class="swatch" style="background:#8B5CF6"></span>FAU</button>
       <div class="sep"></div>
       <button class="btn on" id="lay-grid" aria-pressed="true" title="Main lines every 1 mm, faint lines every 0.2 mm" aria-label="Ground grid">Grid</button>
+      <button class="btn on" id="lay-global" aria-pressed="true" title="Fixed X, Y, Z on the ground, straight below the original place of waveguide 1. Never moves with a part">Global</button>
       <button class="btn" id="lay-dof" aria-pressed="false" title="Highlight the points that are in focus at one height">Focus layers</button>
       <button class="btn" id="lay-exag" aria-pressed="false" title="Fixed factors, written below the view. Off = true scale">Enlarge small features</button>
       <div class="sep"></div>
@@ -184,6 +188,7 @@
         </div>
         <label class="chk" style="margin-top:9px"><input type="checkbox" id="ghost" checked> Show original position until confirmed</label>
       </div>
+      <div id="globalpos" title="Where the origin of this part is, measured from the global origin on the ground. True scale, also when small features are enlarged"></div>
     </div>
     <div class="card">
       <label class="chk" style="margin:0;font-weight:650"><input type="checkbox" id="check-on"> Alignment check</label>
@@ -208,7 +213,18 @@ let fitDone = false, touched = false;                 // touched: the user zoome
 const AXES = ['x', 'y', 'z', 'p', 'yw', 'r'];
 const AXNAME = { x: 'X', y: 'Y', z: 'Z', p: 'Pitch', yw: 'Yaw', r: 'Roll' };
 const isAngle = k => k === 'p' || k === 'yw' || k === 'r';
-// Pose = change from the original position (um, deg). R = Rz(yaw) Ry(pitch) Rx(roll) about the part origin.
+// Pose = change from the original position (um, deg) in the USER axes: X up, Y along the row, Z along the light.
+// Yaw, pitch, roll turn about X, Y, Z. The drawing works in the model frame (see geometry); axesSpec, from axes.py, links the two.
+let axesSpec = null;
+const basis = n => axesSpec.basis[n];                                       // user X, Y, Z of a part, written in model coordinates
+function modelPose(n, q) {
+  const B = basis(n), at = i => q.x * B[0][i] + q.y * B[1][i] + q.z * B[2][i];
+  return { x: at(0), y: at(1), z: at(2), p: q.p * B[1][1], yw: q.yw * B[0][2], r: q.r * B[2][0] };
+}
+function userPose(n, m) {
+  const B = basis(n), at = k => m.x * B[k][0] + m.y * B[k][1] + m.z * B[k][2];
+  return { x: at(0), y: at(1), z: at(2), p: m.p * B[1][1], yw: m.yw * B[0][2], r: m.r * B[2][0] };
+}
 const zeroPose = () => ({ x: 0, y: 0, z: 0, p: 0, yw: 0, r: 0 });
 const isZero = q => AXES.every(k => !q[k]);
 const POSE = { pic: zeroPose(), mla: zeroPose(), fau: zeroPose() };
@@ -219,7 +235,7 @@ const CONF = { pic: zeroPose(), mla: zeroPose(), fau: zeroPose() };
 const pending = n => !isZero(POSE[n]) && AXES.some(k => POSE[n][k] !== CONF[n][k]);
 let part = 'mla', picLocked = true, gizmo = null, hover = null;
 const undo = [];
-const on = { 'show-pic': true, 'show-mla': true, 'show-fau': false, 'lay-grid': true, 'lay-dof': false, 'lay-exag': false };
+const on = { 'show-pic': true, 'show-mla': true, 'show-fau': false, 'lay-grid': true, 'lay-global': true, 'lay-dof': false, 'lay-exag': false };
 
 // ---------- settings form ----------
 const isLeaf = o => o && typeof o === 'object' && 'value' in o && 'tag' in o;
@@ -227,8 +243,8 @@ const LAB = {
   waveguide_facet_width_um: 'Waveguide width at facet (um)', waveguide_taper_length_um: 'Taper length, facet to channel (um)',
   waveguide_width_um: 'Waveguide width (um)', waveguide_height_um: 'Waveguide height (um)',
   core_height_um: 'Core centre depth below top (um)', lower_cladding_um: 'Lower cladding (um)',
-  chip_length_um: 'Chip length, X (um)', chip_width_um: 'Chip width, Y (um)', chip_thickness_um: 'Chip thickness, Z (um)',
-  substrate_thickness_um: 'Thickness, X (um)', plate_height_um: 'Height, Z (um)', gap_to_pic_um: 'Gap to PIC (um)',
+  chip_length_um: 'Chip length, Z (um)', chip_width_um: 'Chip width, Y (um)', chip_thickness_um: 'Chip thickness, X (um)',
+  substrate_thickness_um: 'Thickness, Z (um)', plate_height_um: 'Height, X (um)', gap_to_pic_um: 'Gap to PIC (um)',
   dof_um: 'Depth of field (um)', na_eff: 'Effective NA', sensor_pixel_um: 'Sensor pixel (um)', focus_step_um: 'Focus step (um)',
   paper_wavelength_nm: 'Paper 161 wavelength (nm)', paper_resolution_um: 'Paper 161 resolution (um)',
   paper_si_thickness_um: 'Paper 161 silicon thickness (um)', paper_phase_noise_rad: 'Paper 161 phase noise (rad)',
@@ -296,6 +312,7 @@ setInterval(checkVersion, 60000);
 $('newver').addEventListener('click', () => location.reload());
 
 async function loadParams() {
+  if (!axesSpec) axesSpec = await api('/api/axes');
   params = await api('/api/params');
   renderForms(); checkVersion();
   await generate(true);
@@ -313,14 +330,14 @@ async function generate(first) {
 }
 
 // ---------- geometry (world frame, um) ----------
-// x = light axis: PIC facet at x = 0, chip toward -x; lens tips at x = gap - sag; MLA front at x = gap.
+// Model frame, not the axes the user sees. x = light axis: PIC facet at x = 0, chip toward -x; lens tips at x = gap - sag; MLA front at x = gap.
 // y = along the row; z = up, toward the DHM sensor; PIC top at z = 0.
 const num = (o, k, d) => { const e = o && o[k]; return e && e.value != null ? e.value : d; };
 const LENS_EXAG = 5, SEP_EXAG = 100, GAP_EXAG = 10;     // "Enlarge small features": fixed, never tied to zoom
-function geom() {
+function geom(ex = on['lay-exag']) {
   const p = params, N = num(p.pic, 'waveguide_count', 16), pitch = num(p.pic, 'channel_pitch_um', 127);
   const core = num(p.pic, 'core_height_um', 16.5), wgH = num(p.pic, 'waveguide_height_um', 6);
-  const ex = on['lay-exag'], sag = num(p.mla, 'lens_sag_um', 10) * (ex ? LENS_EXAG : 1);
+  const sag = num(p.mla, 'lens_sag_um', 10) * (ex ? LENS_EXAG : 1);
   const Gp = num(p.mla, 'gap_to_pic_um', 100) + (ex ? SEP_EXAG : 0), thk = num(p.mla, 'substrate_thickness_um', 760);
   return { N, pitch, zAxis: -core, sag, Gp, thk, ex, lensK: ex ? LENS_EXAG : 1,
     chipL: num(p.pic, 'chip_length_um', 5000), picHY: num(p.pic, 'chip_width_um', 5000) / 2,
@@ -341,12 +358,12 @@ function pivot(name, G) {
   const y1 = -(G.N - 1) * G.pitch / 2;
   return name === 'pic' ? [0, y1, G.zAxis] : name === 'mla' ? [G.Gp - G.sag, y1, G.zAxis] : [G.XF + G.blockL / 2, 0, 0];
 }
-function rotM(q) {
+function rotM(q) {                                      // q and result in the model frame: Rz(yaw) Ry(pitch) Rx(roll)
   const d = Math.PI / 180, ca = Math.cos(q.yw * d), sa = Math.sin(q.yw * d), cb = Math.cos(q.p * d), sb = Math.sin(q.p * d), cc = Math.cos(q.r * d), sc = Math.sin(q.r * d);
   return [[ca * cb, ca * sb * sc - sa * cc, ca * sb * cc + sa * sc], [sa * cb, sa * sb * sc + ca * cc, sa * sb * cc - ca * sc], [-sb, cb * sc, cb * cc]];
 }
 const mulV = (R, v) => R.map(r => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]);
-const activePose = name => name === 'pic' && picLocked ? zeroPose() : POSE[name];
+const activePose = name => modelPose(name, name === 'pic' && picLocked ? zeroPose() : POSE[name]);         // model frame
 function makePose(name, G) {
   const q = activePose(name);
   if (isZero(q)) return null;
@@ -368,7 +385,7 @@ function focusInfo(G) {
   if (+sl.max !== K - 1) { const z = +sl.dataset.z || 0; sl.max = K - 1; sl.value = Math.round((hi - z) / pitch); }
   const sel = +sl.value, zc = hi - sel * pitch;
   sl.dataset.z = zc;
-  $('lay-kv').textContent = `Layer ${sel + 1} of ${K}, Z ${(zc + dof / 2).toFixed(1)} to ${(zc - dof / 2).toFixed(1)} um`;
+  $('lay-kv').textContent = `Layer ${sel + 1} of ${K}, X ${(zc + dof / 2).toFixed(1)} to ${(zc - dof / 2).toFixed(1)} um`;
   // enlarged: the empty gap between layers is drawn x10, points keep their place inside the layer
   const extra = G.ex ? gap * (GAP_EXAG - 1) : 0;
   return { hi, pitch, dof, gap, zc, layer: z => Math.round((hi - z) / pitch), show: z => z - Math.round((hi - z) / pitch) * extra };
@@ -416,7 +433,7 @@ function fitView(W, H, G, F) {
 }
 // change the camera but keep the selected part's origin at the same place in the picture
 function keepOrigin(change) {
-  const o = pivot(part, geom()), q = POSE[part], P = [o[0] + q.x, o[1] + q.y, o[2] + q.z], a = proj(P);
+  const o = pivot(part, geom()), q = modelPose(part, POSE[part]), P = [o[0] + q.x, o[1] + q.y, o[2] + q.z], a = proj(P);
   change(); setCam();
   const b = proj(P); view.ox += b[0] - a[0]; view.oy += b[1] - a[1];
 }
@@ -451,18 +468,26 @@ function cubeCentre() {                                  // zoomed in so far tha
 
 // ---------- ground grid ----------
 // A level plane 100 um below the lowest part at the original positions. Zoom and moves never change it. Not drawn when seen from below.
+// Global origin: on the ground, straight below the original place of waveguide 1. Main grid lines cross there. Axes as for the PIC.
+const groundZ = G => { const B = boxes(G); return Math.min(B.pic[4], B.mla[4], B.fau[4]) - 100; };     // from the original positions: moving a part never moves the ground
+const globalOrigin = (G, z = groundZ(G)) => { const o = pivot('pic', G); return [o[0], o[1], z]; };
 const GRID_MAIN = 1000, GRID_FINE = 200, GRID_HALF = 100000, FINE_HALF = 30000;
 let gridKey = '';
 function drawGrid(W, H, dpr, G, F) {            // own canvas under the points, redrawn only when the view changes
-  const B = boxes(G); let z = Math.min(B.pic[4], B.mla[4], B.fau[4]) - 100; if (F) z = F.show(z);     // from the original positions: moving a part never moves the ground
-  const key = [on['lay-grid'], W, H, dpr, z, eye.c, eye.d, ...Object.values(view)].join(); if (key === gridKey) return; gridKey = key;
+  let z = groundZ(G); if (F) z = F.show(z);
+  const O = globalOrigin(G, z);
+  const key = [on['lay-grid'], on['lay-global'], W, H, dpr, ...O, eye.c, eye.d, ...Object.values(view)].join(); if (key === gridKey) return; gridKey = key;
   const cg = $('cvgrid'), pw = Math.round(W * dpr), ph = Math.round(H * dpr); if (cg.width !== pw || cg.height !== ph) { cg.width = pw; cg.height = ph; }
   const ctx = cg.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-  if (!on['lay-grid'] || !isFinite(z)) return;
+  if (!isFinite(z)) return;
+  if (on['lay-grid']) gridLines(ctx, W, H, O);
+}
+function gridLines(ctx, W, H, O) {
+  const z = O[2];
   // how much the plane faces the viewer: 0 = edge-on, negative = seen from below, nothing to show
   const tilt = view.persp ? (eye.c[2] - cam.in[2] * eye.d - z) / eye.d : -cam.in[2], flat = Math.min(1, tilt / 0.08); if (flat < 0.02) return;
   const P0 = [eye.c[0], eye.c[1], z];
-  const cx = Math.round(P0[0] / GRID_MAIN) * GRID_MAIN, cy = Math.round(P0[1] / GRID_MAIN) * GRID_MAIN, lim = eye.d * (NEAR - 1);
+  const [cx, cy] = [0, 1].map(i => O[i] + Math.round((P0[i] - O[i]) / GRID_MAIN) * GRID_MAIN), lim = eye.d * (NEAR - 1);
   const line = (A, B2) => {                      // cut at the camera, then at the picture border, so coordinates stay small
     if (view.persp) {
       const a = depth(A) - lim - 1, b = depth(B2) - lim - 1; if (a <= 0 && b <= 0) return;
@@ -496,7 +521,27 @@ function drawGrid(W, H, dpr, G, F) {            // own canvas under the points, 
   const clear = step => Math.max(0, Math.min(1, (step * view.scale * Math.min(1, tilt * 1.5) - 2.5) / 6)) * flat, fine = clear(GRID_FINE), main = clear(GRID_MAIN);
   if (fine > 0) { lines(GRID_FINE, FINE_HALF, GRID_MAIN / GRID_FINE, `rgba(51,65,85,${0.3 * fine})`, 0.7); if (view.persp) fade(1.2, 0.5); else fade(0.3, -0.7); }
   if (main > 0) lines(GRID_MAIN, GRID_HALF, 0, `rgba(15,23,42,${0.72 * main})`, 1.3);
+  if (on['lay-global']) for (const k of ['y', 'z']) {                          // the two main lines through the global origin, in the axis colours
+    const v = vmul(globalDir(k), GRID_HALF); ctx.strokeStyle = GCOL[k]; ctx.globalAlpha = 0.75 * flat; ctx.lineWidth = 2; line(vadd(O, vmul(v, -1)), vadd(O, v)); ctx.globalAlpha = 1;
+  }
   if (view.persp) fade(1.1, 0.36); else fade(0.2, -1.1);
+}
+
+const globalDir = k => basis('pic')[AXK.indexOf(k)];
+// Fixed size on screen, thinner than the move handles, with a square at the origin.
+function drawGlobal(ctx, W, H, O) {
+  if (view.persp && depth(O) < eye.d * (NEAR - 1)) return;                   // behind the camera
+  const S = handleScr(O, W, H), o = S(O), L = 60 / view.scale;
+  ctx.save(); ctx.font = '700 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = ctx.lineCap = 'round';
+  const text = (t, x, y, col) => { ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y); };
+  for (const k of AXK) {
+    const t = S(vadd(O, vmul(globalDir(k), L))), dx = t[0] - o[0], dy = t[1] - o[1], m = Math.hypot(dx, dy); if (m < 10) continue;
+    const ux = dx / m, uy = dy / m; ctx.strokeStyle = GCOL[k]; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(t[0], t[1]); ctx.moveTo(t[0] - ux * 8 - uy * 4, t[1] - uy * 8 + ux * 4); ctx.lineTo(t[0], t[1]); ctx.lineTo(t[0] - ux * 8 + uy * 4, t[1] - uy * 8 - ux * 4); ctx.stroke();
+    text(AXNAME[k], t[0] + ux * 11, t[1] + uy * 11, GCOL[k]);
+  }
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.rect(o[0] - 4, o[1] - 4, 8, 8); ctx.fill(); ctx.stroke();
+  text('Global', o[0], o[1] + 17, '#0F172A'); ctx.restore();
 }
 
 // ---------- points ----------
@@ -550,14 +595,14 @@ function drawPoints(ctx, W, H, dpr, G, F) {
 }
 
 // ---------- move handles ----------
-const AXV = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
-const RINGV = { p: [[0, 1, 0], [0, 0, 1], [1, 0, 0]], yw: [[0, 0, 1], [1, 0, 0], [0, 1, 0]], r: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] };   // axis, start, quarter turn
-const GCOL = { x: '#dc2626', y: '#15803d', z: '#2563eb', p: '#15803d', yw: '#2563eb', r: '#dc2626' };
+const AXK = ['x', 'y', 'z'], axDir = k => basis(part)[AXK.indexOf(k)];     // + direction of a user axis of the selected part
+const RINGK = { p: ['z', 'x'], yw: ['y', 'z'], r: ['x', 'y'] };             // start and quarter turn, right-hand rule about Y, X, Z
+const GCOL = { x: '#dc2626', y: '#15803d', z: '#2563eb', p: '#15803d', yw: '#dc2626', r: '#2563eb' };
 const vadd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], vmul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
-const ringPt = (c, k, th, R) => vadd(c, vadd(vmul(RINGV[k][1], Math.cos(th) * R), vmul(RINGV[k][2], Math.sin(th) * R)));
+const ringPt = (c, k, th, R) => vadd(c, vadd(vmul(axDir(RINGK[k][0]), Math.cos(th) * R), vmul(axDir(RINGK[k][1]), Math.sin(th) * R)));
 function gizmoGeom(G) {
   if (!params || !on['show-' + part] || (part === 'pic' && picLocked)) return null;
-  const o = pivot(part, G), q = POSE[part];
+  const o = pivot(part, G), q = modelPose(part, POSE[part]);
   return { o, c: [o[0] + q.x, o[1] + q.y, o[2] + q.z], L: 104 / view.scale, R: 70 / view.scale };
 }
 // Handles keep one size on screen; each axis points exactly where the part will move in the picture.
@@ -573,7 +618,7 @@ function gizmoHit(mx, my, W, H) {
   const g = params && gizmoGeom(geom()); if (!g) return null;
   const S = handleScr(g.c, W, H), c2 = S(g.c); let best = null, bd = 9;
   for (const k of ['x', 'y', 'z']) {
-    const tip = S(vadd(g.c, vmul(AXV[k], g.L)));
+    const tip = S(vadd(g.c, vmul(axDir(k), g.L)));
     if (Math.hypot(tip[0] - c2[0], tip[1] - c2[1]) < 12) continue;       // axis points at the viewer: not draggable
     const d = segDist(mx, my, c2, tip); if (d < bd) { bd = d; best = { key: k }; }
   }
@@ -593,7 +638,7 @@ function drawGizmo(ctx, W, H, G) {
     const S0 = handleScr(g.o, W, H), o2 = S0(g.o);
     ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]); path([o2, c2]); ctx.stroke(); ctx.setLineDash([]);
     ctx.globalAlpha = 0.45;
-    for (const k of ['x', 'y', 'z']) { ctx.strokeStyle = GCOL[k]; ctx.lineWidth = 2; path([o2, S0(vadd(g.o, vmul(AXV[k], g.L * 0.45)))]); ctx.stroke(); }
+    for (const k of ['x', 'y', 'z']) { ctx.strokeStyle = GCOL[k]; ctx.lineWidth = 2; path([o2, S0(vadd(g.o, vmul(axDir(k), g.L * 0.45)))]); ctx.stroke(); }
     ctx.globalAlpha = 1; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(o2[0], o2[1], 5, 0, 7); ctx.fill(); ctx.stroke();
   }
   const hot = k => (gizmo ? gizmo.key : hover && hover.key) === k;
@@ -616,7 +661,7 @@ function drawGizmo(ctx, W, H, G) {
     if (hot(k)) { const t = S(ringPt(g.c, k, Math.PI / 4, g.R * 1.12)); ctx.fillText(AXNAME[k], t[0], t[1]); }
   }
   for (const k of ['x', 'y', 'z']) {
-    const t = S(vadd(g.c, vmul(AXV[k], g.L))), dx = t[0] - c2[0], dy = t[1] - c2[1], m = Math.hypot(dx, dy); if (m < 12) continue;
+    const t = S(vadd(g.c, vmul(axDir(k), g.L))), dx = t[0] - c2[0], dy = t[1] - c2[1], m = Math.hypot(dx, dy); if (m < 12) continue;
     const ux = dx / m, uy = dy / m;
     ctx.strokeStyle = ctx.fillStyle = GCOL[k]; ctx.lineWidth = hot(k) ? 4.5 : 2.6;
     path([c2, [t[0] - ux * 8, t[1] - uy * 8]]); ctx.stroke();
@@ -640,7 +685,7 @@ function placeMoveBox(W, H, G) {                                            // c
 }
 function dragGizmo(mx, my) {
   const g = gizmoGeom(geom()), q = POSE[part], k = gizmo.key; if (!g) return;
-  const way = isAngle(k) ? vadd(ringPt([0, 0, 0], k, gizmo.th + 1e-3, g.R), vmul(ringPt([0, 0, 0], k, gizmo.th, g.R), -1)) : AXV[k];
+  const way = isAngle(k) ? vadd(ringPt([0, 0, 0], k, gizmo.th + 1e-3, g.R), vmul(ringPt([0, 0, 0], k, gizmo.th, g.R), -1)) : axDir(k);
   const u = projMove(g.c, way), uu = u[0] * u[0] + u[1] * u[1]; if (uu < 1e-14) return;
   gizmo.raw += ((mx - gizmo.lx) * u[0] + (my - gizmo.ly) * u[1]) / (view.scale * uu) * (isAngle(k) ? 1e-3 * 180 / Math.PI : 1);
   gizmo.lx = mx; gizmo.ly = my;
@@ -652,7 +697,7 @@ function dragGizmo(mx, my) {
 const inputs = {};
 for (const k of AXES) {
   const lab = document.createElement('label'); lab.className = 'ax'; lab.htmlFor = 'pose-' + k; lab.textContent = AXNAME[k]; lab.style.color = GCOL[k];
-  lab.title = { x: 'Along the light', y: 'Along the row', z: 'Up, toward the sensor', p: 'Turn about Y', yw: 'Turn about Z', r: 'Turn about X' }[k];
+  lab.title = { x: 'Up, toward the sensor', y: 'Along the row', z: 'Along the light', p: 'Turn about Y', yw: 'Turn about X', r: 'Turn about Z' }[k];
   const btn = (s, t) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = t; b.setAttribute('aria-label', `${AXNAME[k]} ${s > 0 ? 'plus' : 'minus'} one step`);
     b.addEventListener('click', () => { const st = +$(isAngle(k) ? 'step-deg' : 'step-um').value; pushUndo(); POSE[part][k] = +(POSE[part][k] + s * st).toFixed(4); showPose(); draw(); }); return b; };
   const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any'; inp.id = 'pose-' + k; inputs[k] = inp;
@@ -674,13 +719,24 @@ function showPose(typing) {
   $('pose-reset').disabled = isZero(q); $('pose-ok').disabled = !pending(part); $('pose-undo').disabled = !undo.length;
   showCheck();
 }
+// Origin of the selected part seen from the global origin, in true scale.
+function globalPos(n) {
+  const G = geom(false), o = pivot(n, G), g = globalOrigin(G), q = activePose(n), d = [o[0] + q.x - g[0], o[1] + q.y - g[1], o[2] + q.z - g[2]];
+  return AXK.map(k => dot(globalDir(k), d) + 0);
+}
+function showGlobal() {
+  const box = $('globalpos'); box.textContent = ''; if (!params || !axesSpec) return;
+  const head = document.createElement('b'), row = document.createElement('div'); head.textContent = `${part.toUpperCase()} origin in global axes, um`;
+  globalPos(part).forEach((v, i) => { const s = document.createElement('span'), l = document.createElement('b'); l.textContent = AXNAME[AXK[i]] + ' '; l.style.color = GCOL[AXK[i]]; s.append(l, (Math.abs(v) < 0.005 ? 0 : v).toFixed(2).replace('-', '\u2212')); row.append(s); });
+  box.append(head, row);
+}
 // MLA pose seen from the PIC: equals the MLA change when the PIC has not moved.
 function relativePose() {
-  const a = activePose('pic'), b = POSE.mla; if (isZero(a)) return b;
+  const a = activePose('pic'), b = modelPose('mla', POSE.mla); if (isZero(a)) return POSE.mla;
   const G = geom(), Ra = rotM(a), Rb = rotM(b), RT = Ra[0].map((_, i) => Ra.map(r => r[i])), pa = pivot('pic', G), pb = pivot('mla', G);
   const w = mulV(RT, [0, 1, 2].map(i => pb[i] + [b.x, b.y, b.z][i] - pa[i] - [a.x, a.y, a.z][i])), R = RT.map(r => [0, 1, 2].map(j => r[0] * Rb[0][j] + r[1] * Rb[1][j] + r[2] * Rb[2][j]));
   const d = 180 / Math.PI;
-  return { x: w[0] + pa[0] - pb[0], y: w[1] + pa[1] - pb[1], z: w[2] + pa[2] - pb[2], p: -Math.asin(R[2][0]) * d, yw: Math.atan2(R[1][0], R[0][0]) * d, r: Math.atan2(R[2][1], R[2][2]) * d };
+  return userPose('mla', { x: w[0] + pa[0] - pb[0], y: w[1] + pa[1] - pb[1], z: w[2] + pa[2] - pb[2], p: -Math.asin(R[2][0]) * d, yw: Math.atan2(R[1][0], R[0][0]) * d, r: Math.atan2(R[2][1], R[2][2]) * d });
 }
 function showCheck() {
   const box = $('check'); box.hidden = !$('check-on').checked;
@@ -689,7 +745,7 @@ function showCheck() {
   const hr = tb.insertRow(); for (const t of ['MLA to PIC', 'Off by', 'Allowed', 'Result']) { const th = document.createElement('th'); th.textContent = t; hr.appendChild(th); }
   let bad = 0;
   for (const c of checkSpec.rows) {
-    const v = c.key === 'yz' ? Math.hypot(q.y, q.z) : Math.abs(q[c.key]), ok = v <= c.limit, r = tb.insertRow(), dg = c.unit === 'deg' ? 3 : 2;
+    const v = Math.hypot(...c.keys.map(k => q[k])), ok = v <= c.limit, r = tb.insertRow(), dg = c.unit === 'deg' ? 3 : 2;
     r.insertCell().textContent = c.name; r.insertCell().textContent = v.toFixed(dg); r.insertCell().textContent = `${c.limit.toFixed(dg)} ${c.unit}`;
     const e = r.insertCell(); e.textContent = ok ? '\u2713 OK' : '\u2715 Too far'; e.className = ok ? 'ok' : 'bad'; bad += !ok;
   }
@@ -699,7 +755,7 @@ function showCheck() {
 }
 
 // ---------- view cube with turn arrows ----------
-// Z is up: Top = Z+, Front = Y-, Right = X+. Text runs along r (right) and d (down) when the side is seen from outside.
+// n, r, d in the model frame. Top = up = X+, Front = low row side, Right = FAU side, Left = PIC side. Text runs along r (right) and d (down) when the side is seen from outside.
 const FACES = [
   { n: [0, 0, 1], name: 'TOP', r: [1, 0, 0], d: [0, -1, 0] }, { n: [0, 0, -1], name: 'BOTTOM', r: [1, 0, 0], d: [0, 1, 0] },
   { n: [0, -1, 0], name: 'FRONT', r: [1, 0, 0], d: [0, 0, -1] }, { n: [0, 1, 0], name: 'BACK', r: [-1, 0, 0], d: [0, 0, -1] },
@@ -733,10 +789,11 @@ let cubeHover = null;
 function drawCube(ctx, W) {
   const g = cubeAt(W), shape = pts => { ctx.beginPath(); pts.forEach((P, i) => { const q = onCube(P, g); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); };
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = ctx.lineCap = 'round';
-  // coloured axes from the left-front-bottom corner, along the cube edges and beyond
-  const axis = (k, from, to) => { const P = t => [0, 1, 2].map(i => i === k ? t : -1.0), col = [GCOL.x, GCOL.y, GCOL.z][k]; ctx.strokeStyle = col; ctx.lineWidth = 2.4; shape([P(from), P(to)]); ctx.stroke(); };
-  const axisEnd = k => { axis(k, 1, 1.5); const q = onCube([0, 1, 2].map(i => i === k ? 1.88 : -1), g); ctx.fillStyle = [GCOL.x, GCOL.y, GCOL.z][k]; ctx.font = '700 13px system-ui, sans-serif'; ctx.fillText('XYZ'[k], q[0], q[1]); };
-  for (const k of [0, 1, 2]) if (cam.in[k] > 0) axisEnd(k);                // points away from the viewer: behind the cube
+  // coloured user axes of the selected part, from the corner where all three start, along the cube edges and beyond
+  const org = [0, 1, 2].map(i => -(axDir('x')[i] + axDir('y')[i] + axDir('z')[i])), along = (k, t) => vadd(org, vmul(axDir(k), t + 1));
+  const axis = (k, from, to) => { ctx.strokeStyle = GCOL[k]; ctx.lineWidth = 2.4; shape([along(k, from), along(k, to)]); ctx.stroke(); };
+  const axisEnd = k => { axis(k, 1, 1.4); const q = onCube(along(k, 1.74), g); ctx.fillStyle = GCOL[k]; ctx.font = '700 13px system-ui, sans-serif'; ctx.fillText(AXNAME[k], q[0], q[1]); };
+  for (const k of AXK) if (dot(cam.in, axDir(k)) > 0) axisEnd(k);                // points away from the viewer: behind the cube
   for (const f of FACES) if (facing(f.n) > 0.02) {
     const corner = (u, v) => [0, 1, 2].map(i => f.n[i] + f.r[i] * u + f.d[i] * v), o = onCube(f.n, g), light = Math.round(222 + 22 * f.n[2] * (f.n[2] > 0 ? 1 : 0.4) + 9 * Math.abs(f.n[0]));
     shape([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)]); ctx.closePath(); ctx.fillStyle = `rgb(${light},${light},${light + 3})`; ctx.fill();
@@ -746,9 +803,9 @@ function drawCube(ctx, W) {
     ctx.save(); ctx.transform(dot(cam.sx, f.r) * k, dot(cam.sy, f.r) * k, dot(cam.sx, f.d) * k, dot(cam.sy, f.d) * k, o[0], o[1]);
     ctx.fillStyle = '#334155'; ctx.font = `700 ${f.name.length > 5 ? 10.5 : 13}px system-ui, sans-serif`; ctx.fillText(f.name, 0, 0.5); ctx.restore();
   }
-  for (const k of [0, 1, 2]) {
-    if (FACES.some(f => f.n[k] === 0 && f.n[0] + f.n[1] + f.n[2] < 0 && facing(f.n) > 0.02)) axis(k, -1, 1);   // this cube edge is on a visible side
-    if (cam.in[k] <= 0) axisEnd(k);
+  for (const k of AXK) {
+    if (FACES.some(f => dot(f.n, axDir(k)) === 0 && dot(f.n, org) > 0 && facing(f.n) > 0.02)) axis(k, -1, 1);   // this cube edge is on a visible side
+    if (dot(cam.in, axDir(k)) <= 0) axisEnd(k);
   }
   for (const b of TURN) {
     const x = g.cx + b.x, y = g.cy + b.y; ctx.fillStyle = ctx.strokeStyle = cubeHover && cubeHover.turn === b.id ? '#0E7490' : '#64748B'; ctx.lineWidth = 2;
@@ -837,15 +894,16 @@ function draw() {
   if (!fitDone) { fitView(W, H, G, F); fitDone = true; }
   drawGrid(W, H, dpr, G, F);
   drawPoints(ctx, W, H, dpr, G, F);
+  if (on['lay-global']) drawGlobal(ctx, W, H, globalOrigin(G, F ? F.show(groundZ(G)) : groundZ(G)));       // over the points, so it is never hidden
   drawGizmo(ctx, W, H, G);
   for (const P of [orbitDot || orbitSet]) if (P) { const q = toScr(P, W, H); ctx.fillStyle = '#22C55E'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, 7); ctx.fill(); ctx.stroke(); }     // orbit centre
-  drawScale(ctx, W, H); drawCube(ctx, W); placeMoveBox(W, H, G);
+  drawScale(ctx, W, H); drawCube(ctx, W); placeMoveBox(W, H, G); showGlobal();
   $('grid-note').hidden = !on['lay-grid'];
   $('scale-note').textContent = G.ex ? `Enlarged: lens height x${LENS_EXAG}, PIC to MLA gap +${SEP_EXAG} um` + (F && F.gap ? `, layer gap x${GAP_EXAG}` : '') : 'True scale';
   if (view.persp) $('scale-note').textContent += ', far parts look smaller';
 }
 function drawScale(ctx, W, H) {
-  const o = pivot(part, geom()), q = POSE[part], k = view.scale * nearness([o[0] + q.x, o[1] + q.y, o[2] + q.z]);   // perspective: true at this part's origin
+  const o = pivot(part, geom()), q = modelPose(part, POSE[part]), k = view.scale * nearness([o[0] + q.x, o[1] + q.y, o[2] + q.z]);   // perspective: true at this part's origin
   let L = 120 / k; const e = 10 ** Math.floor(Math.log10(L)); L = [5, 2, 1].map(m => m * e).find(v => v <= L);
   const w = L * k, x = 16, y = H - 16;
   ctx.save(); ctx.strokeStyle = ctx.fillStyle = '#334155'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y - 5); ctx.stroke();
@@ -945,7 +1003,7 @@ $('reset').addEventListener('click', async () => {
   try { await api('/api/reset', {}); fitDone = false; $('pic-preset').value = ''; await loadParams(); status('Settings are back to the defaults'); } catch (e) { status('Reset failed: ' + e.message); }
 });
 $('dhm').addEventListener('click', async () => {
-  const pose = { ...POSE, pic: activePose('pic') }, tilt = ['pic', 'mla'].some(n => pose[n].p || pose[n].r), btn = $('dhm');
+  const pose = Object.fromEntries(['pic', 'mla', 'fau'].map(n => [n, activePose(n)])), tilt = ['pic', 'mla'].some(n => pose[n].p || pose[n].r), btn = $('dhm');
   $('dhmbox').hidden = false; $('dhmimgs').textContent = ''; $('dhmtxt').textContent = ''; btn.disabled = true;
   $('dhmhead').textContent = tilt ? 'Calculating DHM images with tilt, about 2 minutes' : 'Calculating DHM images, about 15 seconds';
   try {

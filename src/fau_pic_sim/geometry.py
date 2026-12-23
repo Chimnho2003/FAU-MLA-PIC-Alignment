@@ -1,6 +1,6 @@
 """Synthetic surfaces for PIC and FAU, sampled to point clouds (units: um).
 
-Coordinates (both parts):
+Build coordinates (model frame, not the axes shown in the app, see axes.py):
   x : facet normal direction (part surface at x = 0 faces +x)
   y : array direction (channel pitch)
   z : height

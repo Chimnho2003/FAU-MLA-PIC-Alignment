@@ -1,4 +1,5 @@
-"""Command line: generate synthetic PIC and FAU point clouds from params/*.json.
+"""Command line: generate synthetic PIC, MLA and FAU point clouds from params/*.json.
+Files use the app axes (axes.py): X up, Y along the row, Z along the light, all parts in the assembly.
 
 Example:
     python -m fau_pic_sim.cli --out out/run1
@@ -11,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import geometry
+from . import axes, geometry
 from .output import write_csv, write_ply
 from .params import Params
 
@@ -38,11 +39,13 @@ def main(argv=None):
     }
 
     for name, (pts, nrm, lab) in parts.items():
+        pts, nrm = axes.export_cloud(name, pts, nrm, p)          # all parts placed in the assembly, user axes
         write_ply(out / f"{name}.ply", pts, nrm, lab)
         write_csv(out / f"{name}.csv", pts, nrm, lab)
 
     summary = {
         "noise": noise,
+        "axes": axes.describe(),
         "points": {name: int(len(c[0])) for name, c in parts.items()},
         "unverified_inputs": [
             {"key": k, "value": v, "tag": t, "source": s} for k, v, t, s in p.unverified()

@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from . import axes
 from .geometry import LABEL_NAMES
 
 
@@ -10,6 +11,7 @@ def write_ply(path, points, normals, labels):
     header = [
         "ply",
         "format ascii 1.0",
+        "comment axes: " + axes.describe() + ", um",
         f"element vertex {n}",
         "property float x",
         "property float y",

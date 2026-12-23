@@ -120,7 +120,7 @@
     "chip_width_um": {
       "value": 5000,
       "unit": "um",
-      "source": "Assumed, CD approved 2026-12-23: paper 18 gives no die size. Comparable APL 161 chips: 4.9 x 4.9 mm and 10 x 5 mm. Y extent of the chip, centred on the waveguide row.",
+      "source": "Assumed, CD approved 2026-12-23: paper 18 gives no die size. Comparable APL 161 chips: 4.9 x 4.9 mm and 10 x 5 mm. Extent along the row (Y), centred on the waveguide row.",
       "tag": "assumed"
     },
     "waveguide_width_um": {
@@ -266,7 +266,7 @@
     "plate_height_um": {
       "value": 2000,
       "unit": "um",
-      "source": "Assumed, CD approved 2026-12-23: vertical (Z) height, in no document (range 1 to 7 mm, Sumita upper limit 7 mm). The DHM light crosses this height.",
+      "source": "Assumed, CD approved 2026-12-23: vertical (X) height, in no document (range 1 to 7 mm, Sumita upper limit 7 mm). The DHM light crosses this height.",
       "tag": "assumed"
     }
   },
@@ -450,7 +450,7 @@
     "fov_x_um": {
       "value": 400,
       "unit": "um",
-      "source": "ASSUMED field: facet region from the facet back along x (CD: field covers facing edges). Not from lab.",
+      "source": "ASSUMED field: facet region from the facet back along the light (CD: field covers facing edges). Not from lab.",
       "tag": "assumed"
     },
     "pixel_um": {
@@ -504,19 +504,19 @@
     "mla_pose_dx_um": {
       "value": 0.0,
       "unit": "um",
-      "source": "SIMULATION INPUT: true MLA shift along x (optical axis) for read-back tests. 0 = nominal.",
+      "source": "SIMULATION INPUT: true MLA shift along the light, positive AWAY from the PIC (-Z in the shared app axes), for read-back tests. 0 = nominal.",
       "tag": "assumed"
     },
     "mla_pose_dy_um": {
       "value": 0.0,
       "unit": "um",
-      "source": "SIMULATION INPUT: true MLA shift along y (row direction) for read-back tests. 0 = nominal.",
+      "source": "SIMULATION INPUT: true MLA shift along the row (+Y in the shared app axes) for read-back tests. 0 = nominal.",
       "tag": "assumed"
     },
     "mla_pose_rot_deg": {
       "value": 0.0,
       "unit": "deg",
-      "source": "SIMULATION INPUT: in-plane rotation of the MLA about the view axis (z) for read-back tests. 0 = nominal.",
+      "source": "SIMULATION INPUT: in-plane rotation of the MLA about the view axis (X, height), opposite sign to yaw, for read-back tests. 0 = nominal.",
       "tag": "assumed"
     }
   }
