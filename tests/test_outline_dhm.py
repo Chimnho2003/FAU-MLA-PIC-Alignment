@@ -1,0 +1,57 @@
+"""Plate and chip outline in y must match the real geometry within one pixel, untilted and tilted."""
+import json
+import unittest
+
+import numpy as np
+
+from fau_pic_sim import dhm
+from fau_pic_sim.params import DEFAULT_PATH, Params
+
+PIX = 1.1  # DHM pixel (um)
+
+
+def _params():
+    return Params(json.load(open(DEFAULT_PATH, encoding="utf-8")))
+
+
+def _q(p=0.0, r=0.0):
+    return {"x": 0.0, "y": 0.0, "z": 0.0, "p": p, "yw": 0.0, "r": r}
+
+
+def _y_edge(opd, ys):
+    """Largest |y| where the object carries OPD above half its maximum."""
+    thr = 0.5 * np.max(opd)
+    idx = np.nonzero(opd > thr)[0]
+    return float(np.max(np.abs(ys[idx])))
+
+
+class OutlineTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.p = _params()
+
+    def test_mla_plate_outline_y(self):
+        p = self.p
+        ys = np.arange(-1300.0, 1300.0, PIX)
+        Gp, thk = p.value("mla", "gap_to_pic_um"), p.value("mla", "substrate_thickness_um")
+        X = np.full_like(ys, Gp + thk / 2)                # column through the plate, away from the lenses
+        X2, Y2 = np.meshgrid(X, ys, indexing="xy")
+        expect = dhm._mla_half_y(p)
+        for q in (_q(), _q(p=0.5), _q(r=0.5)):
+            opd = dhm.ray_opd(p, "mla", X2, Y2, q, dz_um=0.5)
+            edge = _y_edge(opd[:, 0], ys)
+            self.assertLessEqual(abs(edge - expect), PIX, f"plate edge {edge} vs {expect} at {q}")
+
+    def test_pic_chip_outline_y(self):
+        p = self.p
+        ys = np.arange(-1300.0, 1300.0, PIX)
+        X2, Y2 = np.meshgrid(np.full_like(ys, -50.0), ys, indexing="xy")
+        expect = dhm._pic_half_y(p)
+        for q in (_q(), _q(p=0.5), _q(r=0.5)):
+            opd = dhm.ray_opd(p, "pic", X2, Y2, q, dz_um=0.5)
+            edge = _y_edge(opd[:, 0], ys)
+            self.assertLessEqual(abs(edge - expect), PIX, f"chip edge {edge} vs {expect} at {q}")
+
+
+if __name__ == "__main__":
+    unittest.main()

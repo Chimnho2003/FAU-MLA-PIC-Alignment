@@ -67,6 +67,24 @@ def part_origin_xy(p, name):
     return (p.value("mla", "gap_to_pic_um") - p.value("mla", "lens_sag_um"), yF)
 
 
+def _channel_half_um(p):
+    """Half-width of the waveguide array: outer waveguide centres plus half a pitch."""
+    N, pitch = p.value("pic", "waveguide_count"), p.value("pic", "channel_pitch_um")
+    return (N - 1) * pitch / 2 + pitch / 2
+
+
+def _mla_half_y(p):
+    """MLA plate half-width in y: outer lens centres plus half a pitch (as in _mla_nm1 and _mla_opd)."""
+    N, pitch = p.value("mla", "lens_count"), p.value("mla", "lens_pitch_um")
+    return (N - 1) * pitch / 2 + pitch / 2
+
+
+def _pic_half_y(p):
+    """PIC chip half-width in y: outer waveguide centres plus half a pitch plus the edge ledge (guess)."""
+    N, pitch = p.value("pic", "waveguide_count"), p.value("pic", "channel_pitch_um")
+    return (N - 1) * pitch / 2 + pitch / 2 + p.value("pic", "ledge_width_um")
+
+
 def dhm_pose_from_viewer(q, piv):
     """Viewer pose (X, Y, Z, pitch, yaw, roll; pivot piv = (x, y) of the part) -> in-plane DHM pose.
     Viewer map: P' = R(yaw)(P - piv) + piv + t. Equivalent grid form: nominal = R(-yaw)(P' - d),
@@ -186,7 +204,6 @@ def ray_opd(p, part, X, Y, q, dz_um=0.05, pitch_dx=None, shift=(0.0, 0.0)):
     out = np.zeros_like(X, dtype=float)
     N = p.value("pic", "waveguide_count")
     pitch = p.value("pic", "channel_pitch_um")
-    halfY = (N - 1) * pitch / 2 + 2 * pitch
     if part == "pic":
         chipT = p.value("pic", "chip_thickness_um")
         lc = p.value("pic", "lower_cladding_um")
@@ -194,7 +211,8 @@ def ray_opd(p, part, X, Y, q, dz_um=0.05, pitch_dx=None, shift=(0.0, 0.0)):
         uc = max(0.05, p.value("pic", "core_height_um") - wgH / 2)
         nSi, nOx, nCore = _n(p, "pic_bulk_n_1310"), _n(p, "sio2_n_1310"), _n(p, "pic_core_n_1310")
         Dtot = uc + wgH + lc + chipT
-        lat = [(0, -np.inf, 0.0), (1, -halfY, halfY)]              # facet side x <= 0, channel window
+        cH = _pic_half_y(p)
+        lat = [(0, -np.inf, 0.0), (1, -cH, cH)]                    # facet side x <= 0, chip width
         out += (nSi - 1) * _chord(base, dirv, lat + [(2, -Dtot, -(uc + wgH + lc))])
         out += (nOx - 1) * _chord(base, dirv, lat + [(2, -uc, 0.0)])
         out += (nOx - 1) * _chord(base, dirv, lat + [(2, -(uc + wgH + lc), -(uc + wgH))])
@@ -207,7 +225,7 @@ def ray_opd(p, part, X, Y, q, dz_um=0.05, pitch_dx=None, shift=(0.0, 0.0)):
         k0, k1 = int(np.floor(zs_lo / dz_um)), int(np.ceil(zs_hi / dz_um))
         for zk in (np.arange(k0, k1) + 0.5) * dz_um:
             Pm = base + dirv[:, None, None] * zk
-            inside = (Pm[0] <= 0) & (np.abs(Pm[1]) <= halfY) & (Pm[2] >= -(uc + wgH)) & (Pm[2] <= -uc)
+            inside = (Pm[0] <= 0) & (np.abs(Pm[1]) <= _pic_half_y(p)) & (Pm[2] >= -(uc + wgH)) & (Pm[2] <= -uc)
             if not np.any(inside):
                 continue
             cov = _pic_cov(Pm[0], Pm[1], dx, G, N, pitch)
@@ -220,7 +238,8 @@ def ray_opd(p, part, X, Y, q, dz_um=0.05, pitch_dx=None, shift=(0.0, 0.0)):
         a = p.value("mla", "lens_base_diameter_um") / 2.0
         n_s = p.value("mla", "substrate_n_1310") or 1.45
         n_l = p.value("mla", "lens_n_1310") or 1.5
-        plate = [(0, Gp, Gp + thk), (1, -halfY, halfY), (2, zc - plateH / 2, zc + plateH / 2)]
+        pH = _mla_half_y(p)
+        plate = [(0, Gp, Gp + thk), (1, -pH, pH), (2, zc - plateH / 2, zc + plateH / 2)]
         out += (n_s - 1) * _chord(base, dirv, plate)                 # exact flat plate
         # lens: sampled (curved), only in its x window
         sel = (base[0] >= Gp - sag - ext - 1) & (base[0] <= Gp + ext + 1)
@@ -364,7 +383,7 @@ def object_parts(p, pixel_um=None, include_mla=True, pose=None):
     Xp, Yp = X, Y
     if pic_pose is not None:
         Xp, Yp = _pose_map(X, Y, *pic_pose)
-    opd_p = np.where(Xp <= 0, _pic_opd(p, Xp, Yp, dx, G, N, pitch, chipT, lc, wgH, uc), 0.0)
+    opd_p = np.where((Xp <= 0) & (np.abs(Yp) <= _pic_half_y(p)), _pic_opd(p, Xp, Yp, dx, G, N, pitch, chipT, lc, wgH, uc), 0.0)
     opd_m = _mla_opd(p, X, Y, pose=mla_pose) if include_mla else np.zeros_like(opd_p)
     if pose is not None and "pic" in pose and (abs(pose["pic"]["p"]) > 1e-9 or abs(pose["pic"]["r"]) > 1e-9):
         T_pic = p.value("pic", "chip_thickness_um") + p.value("pic", "core_height_um") + p.value("pic", "waveguide_height_um") / 2
@@ -551,7 +570,8 @@ def reconstruct(p, out, seed=None):
     wrapped = np.angle(np.exp(1j * phase))
     opd = out["opd_um"]
     pic = np.broadcast_to(x[None, :] < 0, opd.shape)
-    bare = pic & (opd - np.min(opd[pic]) < 1e-3)
+    chip = pic & (opd > 0)                      # inside the chip (outside the chip width OPD is 0)
+    bare = chip & (opd - np.min(opd[chip]) < 1e-3)
     ref = np.angle(np.mean(np.exp(1j * wrapped[bare])))
     rel = np.angle(np.exp(1j * (wrapped - ref)))
     unwrapped = np.unwrap(rel, axis=0)
@@ -576,6 +596,7 @@ def export_mat(path, p, out, rec):
         "resolution_um": float(rec["resolution_um"]),
         "phase_noise_rad": float(rec["phase_noise_rad"]),
         "alias": rec["alias"].astype(np.uint8),
+        "channel_array_half_um": float(_channel_half_um(p)),      # simulated only: limits waveguide search
         "setup": "transmission, IR from below, lensless sensor on top, top view; PIC + gap + MLA (assumed)",
     }, do_compression=True)
 
@@ -609,6 +630,10 @@ def readback(path, x_col_um=-100.0, thr_rad=0.25):   # 0.25 rad = 5 x phase nois
             start = None
     if start is not None:
         segs.append((start, len(on) - 1))
+    # waveguides lie inside the channel array; segments further out are chip-edge steps, not waveguides
+    if "channel_array_half_um" in m:                        # simulated files only
+        half = float(m["channel_array_half_um"].squeeze())
+        segs = [(a, b) for a, b in segs if abs(0.5 * (y[a] + y[b])) <= half]
     centers = np.array([0.5 * (y[a] + y[b]) for a, b in segs])
     widths = np.array([(b - a + 1) * dx for a, b in segs])
     pitch = float(np.median(np.diff(centers))) if len(centers) > 1 else float("nan")

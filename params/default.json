@@ -138,8 +138,8 @@
     "waveguide_taper_length_um": {
       "value": 0.0,
       "unit": "um",
-      "source": "Paper 18: no taper in the PLC model (facet core = channel core, 6 um). Previous 200 um was a guess.",
-      "tag": "sourced"
+      "source": "Our choice: paper 18 says nothing about a taper. 0 um = no taper (facet core = channel core, 6 um). Previous 200 um was a guess.",
+      "tag": "our choice"
     },
     "lower_cladding_um": {
       "value": 0.0,
