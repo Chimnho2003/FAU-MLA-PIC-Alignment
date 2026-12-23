@@ -76,6 +76,10 @@ jobs:
           tag_name: desktop-latest
           name: PML CPO Aligner (latest build)
           body: "Download PML-CPO-Aligner-Setup.exe and run it. Built from commit ${{ github.sha }}."
-          files: dist/PML-CPO-Aligner-Setup.exe
+          files: |
+            dist/PML-CPO-Aligner-Setup.exe
+            smoke/desktop.png
+            smoke/viewer.png
+            smoke/result.json
           make_latest: true
           fail_on_unmatched_files: true
