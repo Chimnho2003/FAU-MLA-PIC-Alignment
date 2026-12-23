@@ -68,6 +68,9 @@ def serve(argv):
     code, port, commit = Path(argv[0]), argv[1], argv[2]
     sys.path.insert(0, str(code / "src"))
     from fau_pic_sim import app
+    # settings and status always go to the per-user folder, even if the downloaded app.py is older
+    if os.environ.get("FAU_PIC_USER_FILE"):
+        app.USER_PATH = Path(os.environ["FAU_PIC_USER_FILE"])
     app.main(["--port", port, "--no-browser", "--commit", commit])
 
 
@@ -168,7 +171,8 @@ def gui():
     stop = threading.Event()
 
     def background():
-        while not stop.wait(config.CHECK_SECONDS):
+        every = int(os.environ.get("FAU_PIC_CHECK_SECONDS") or config.CHECK_SECONDS)   # tests shorten it
+        while not stop.wait(every):
             try:
                 update_step(srv, bundled, data, window)
             except Exception as e:   # never let an update check close the app
