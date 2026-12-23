@@ -892,14 +892,10 @@ def mla_readback(path, back_guess_um=None):
     yc = 0.5 * (ends[0] + ends[1])
     # The simulated in-plane pose is R(-rot) * nominal + d (rotation about the GRID origin, then shift d).
     # Nominal back-face centre (back_nom, 0) therefore reads at y = -back_nom*sin(rot) + dy.
-    th = np.deg2rad(rot_deg); c, s_ = np.cos(th), np.sin(th)
+    th = np.deg2rad(rot_deg); s_ = np.sin(th)
     pose_dx = x_back - back_nom
     pose_dy = yc + back_nom * s_
-    # lens-1 origin (vertex x = gap - sag, lowest y): its displacement from nominal, same map
-    x_piv = Gp - sag
-    yF = -(N - 1) * pitch / 2.0
-    origin_dx = pose_dx + (c - 1.0) * x_piv + s_ * yF
-    origin_dy = pose_dy - s_ * x_piv + (c - 1.0) * yF
+    origin_dx, origin_dy = mla_origin_displacement(pp, pose_dx, pose_dy, rot_deg)
     return {"pixel_um": dx, "wavelength_um": lam, "x_back_edge_um": x_back,
             "plate_ends_y_um": [float(ends[0]), float(ends[1])], "rotation_deg_from_back_edge": rot_deg,
             "pose_dx_um": float(pose_dx), "pose_dy_um": float(pose_dy),
@@ -907,6 +903,16 @@ def mla_readback(path, back_guess_um=None):
             "rows_used": int(keep.sum()), "contrast_median": float(np.median(contr)),
             "not_resolved_by_one_top_view": ["z position (along the view axis)",
                                              "tilt about x", "tilt about y"]}
+
+
+def mla_origin_displacement(p, pose_dx, pose_dy, rot_deg):
+    """Displacement of the MLA lens-1 vertex (the viewer's X, Y) from a grid-convention pose (dx, dy, rot).
+    The grid map is R(-rot) * nominal + d (rotation about the grid origin, then shift d)."""
+    th = np.deg2rad(rot_deg); c, s_ = np.cos(th), np.sin(th)
+    N, pitch = p.value("mla", "lens_count"), p.value("mla", "lens_pitch_um")
+    x_piv = p.value("mla", "gap_to_pic_um") - p.value("mla", "lens_sag_um")
+    yF = -(N - 1) * pitch / 2.0
+    return (pose_dx + (c - 1.0) * x_piv + s_ * yF, pose_dy - s_ * x_piv + (c - 1.0) * yF)
 
 
 def _mad_keep(v, k=4.0):

@@ -58,3 +58,17 @@ class OutlineTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ViewerOriginTest(unittest.TestCase):
+    """Viewer X, Y, yaw (about the lens-1 origin) -> DHM pose -> read-back origin must give back X, Y, and rot = -yaw."""
+
+    def test_viewer_xy_yaw_round_trip(self):
+        p = _params()
+        O = dhm.part_origin_xy(p, "mla")
+        for q in (dict(x=5.0, y=-3.0, yw=0.5), dict(x=-12.0, y=8.0, yw=-0.8), dict(x=0.0, y=0.0, yw=0.3)):
+            dx, dy, rot = dhm.dhm_pose_from_viewer(dict(q, z=0, p=0, r=0), O)
+            ox, oy = dhm.mla_origin_displacement(p, dx, dy, rot)
+            self.assertAlmostEqual(ox, q["x"], places=9)
+            self.assertAlmostEqual(oy, q["y"], places=9)
+            self.assertAlmostEqual(rot, -q["yw"], places=12)
