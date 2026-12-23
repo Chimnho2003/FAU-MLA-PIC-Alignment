@@ -40,15 +40,15 @@ jobs:
       - name: Install the program silently, as a user would
         shell: pwsh
         run: |
-          Start-Process -Wait -FilePath dist\PML-CPO-Aligner-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER'
-          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\PML CPO Aligner\PML CPO Aligner.exe")) { throw "installed exe not found" }
+          Start-Process -Wait -FilePath dist\PML-CPO-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER'
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\PML CPO\PML CPO.exe")) { throw "installed exe not found" }
 
       - name: Start the installed program and check the viewer
         shell: pwsh
         run: |
           python -m pip install playwright
           python -m playwright install chromium
-          python packaging\smoke_test.py "$env:LOCALAPPDATA\Programs\PML CPO Aligner\PML CPO Aligner.exe" smoke
+          python packaging\smoke_test.py "$env:LOCALAPPDATA\Programs\PML CPO\PML CPO.exe" smoke
 
       - name: Screenshot of the Windows desktop after start
         if: always()
@@ -64,9 +64,9 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PML-CPO-Aligner-Windows
+          name: PML-CPO-Windows
           path: |
-            dist/PML-CPO-Aligner-Setup.exe
+            dist/PML-CPO-Setup.exe
             smoke/
 
       - name: Publish the download link (release, only when the check passed)
@@ -74,10 +74,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: desktop-latest
-          name: PML CPO Aligner (latest build)
-          body: "Download PML-CPO-Aligner-Setup.exe and run it. Built from commit ${{ github.sha }}."
+          name: PML CPO (latest build)
+          body: "Download PML-CPO-Setup.exe and run it. Built from commit ${{ github.sha }}."
           files: |
-            dist/PML-CPO-Aligner-Setup.exe
+            dist/PML-CPO-Setup.exe
             smoke/desktop.png
             smoke/viewer.png
             smoke/result.json

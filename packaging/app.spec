@@ -1,4 +1,4 @@
-# PyInstaller spec: builds "dist/PML CPO Aligner/PML CPO Aligner.exe" (folder build, starts fast).
+# PyInstaller spec: builds "dist/PML CPO/PML CPO.exe" (folder build, starts fast).
 # Build (Windows):  python -m PyInstaller --noconfirm packaging/app.spec
 import os
 
@@ -29,11 +29,11 @@ exe = EXE(          # noqa: F821
     a.scripts,
     [],
     exclude_binaries=True,
-    name="PML CPO Aligner",
+    name="PML CPO",
     icon=os.path.join(ROOT, "assets", "app.ico"),
     console=False,
     disable_windowed_traceback=False,
 )
 coll = COLLECT(     # noqa: F821
-    exe, a.binaries, a.datas, name="PML CPO Aligner",
+    exe, a.binaries, a.datas, name="PML CPO",
 )

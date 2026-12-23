@@ -1,7 +1,7 @@
-"""PML CPO Aligner desktop app: its own window around the local viewer.
+"""PML CPO desktop app: its own window around the local viewer.
 
 From source:  python -m desktop.main            (needs pywebview: pip install -r requirements-desktop.txt)
-Packaged:     PML CPO Aligner.exe               (PyInstaller, see packaging/)
+Packaged:     PML CPO.exe               (PyInstaller, see packaging/)
 The same program starts the viewer server as a child process ("--serve"), so the window and the
 simulation are separate processes. The simulation code stays in src/ and does not know about the window.
 """

@@ -5,7 +5,7 @@
 3. Stop it, start it again, and check: the setting is kept, the update is still the one running,
    and the viewer draws its canvas.
 
-Usage: python packaging/smoke_test.py "<path to PML CPO Aligner.exe>" <out_dir>
+Usage: python packaging/smoke_test.py "<path to PML CPO.exe>" <out_dir>
 Needs: pip install playwright; python -m playwright install chromium
 Writes <out_dir>/viewer.png and <out_dir>/result.json. Exit code 1 on failure.
 """
@@ -74,11 +74,30 @@ def canvas_check(out):
     return {"painted_pixels": ink, "page_errors": errors}
 
 
+def window_check(out):
+    """Windows only: window titles of the running program, and a desktop screenshot while it is open."""
+    if sys.platform != "win32":
+        return None
+    ps = r"""
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+$bmp.Save($env:SHOT_PATH)
+Get-Process | Where-Object { $_.MainWindowTitle -ne '' } | ForEach-Object { $_.MainWindowTitle }
+"""
+    env = dict(os.environ, SHOT_PATH=str(out / "desktop_running.png"))
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, env=env)
+    titles = [t.strip() for t in r.stdout.splitlines() if "PML" in t]
+    return {"titles": titles, "screenshot": str(out / "desktop_running.png")}
+
+
 def main(argv):
     exe, out = Path(argv[1]), Path(argv[2])
     out.mkdir(parents=True, exist_ok=True)
     appdata = Path(tempfile.mkdtemp())
-    base = appdata / "PML CPO Aligner"
+    base = appdata / "PML CPO"
     env = dict(os.environ, APPDATA=str(appdata), FAU_PIC_CHECK_SECONDS="20")
     r = {"exe_found": exe.is_file(), "built_in_commit": None, "update_status": None,
          "running_after_update": None, "setting_saved": False}
@@ -112,6 +131,8 @@ def main(argv):
     try:
         r["second_start"] = wait_server()
         if r["second_start"]:
+            time.sleep(5)
+            r["window"] = window_check(out)
             r["setting_kept"] = get_json("/api/params").get("desktop_test") == MARKER
             r["running_after_restart"] = get_json("/api/version")["running"]
             r["viewer"] = canvas_check(out)

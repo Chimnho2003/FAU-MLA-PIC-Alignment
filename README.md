@@ -58,7 +58,7 @@ Run: `PYTHONPATH=src python -m fau_pic_sim.app` (opens http://127.0.0.1:8765).
 Own window, own taskbar icon, no browser. Code: `desktop/`, packaging: `packaging/`, build: `.github/workflows/windows-build.yml`.
 
 - Name and icon are placeholders. Change `desktop/config.py` (`APP_NAME`) and `assets/app.ico` when approved.
-- Settings: `%APPDATA%\PML CPO Aligner\user.json` (not `params\user.json` in the old folder). Old settings are not copied automatically.
+- Settings: `%APPDATA%\PML CPO\user.json` (not `params\user.json` in the old folder). Old settings are not copied automatically.
 - Updates: new Python code from branch `UPDATE_BRANCH` is downloaded every 5 minutes. A new `.exe` is needed when `exe_build.txt` in the code is higher than the `.exe` build (`EXE_BUILD` in `desktop/config.py`). Then the app shows a message with the release link and keeps the current code.
-- Install (after a build is ready): download `PML-CPO-Aligner-Setup.exe` from the GitHub Actions run, double-click, Next, Next, Install, Finish. Windows may show "Windows protected your PC": click More info, then Run anyway.
+- Install (after a build is ready): download `PML-CPO-Setup.exe` from the GitHub Actions run, double-click, Next, Next, Install, Finish. Windows may show "Windows protected your PC": click More info, then Run anyway.
 - From source (dev): `pip install -r requirements-desktop.txt`, then `python -m desktop.main`.
