@@ -7,6 +7,7 @@ simulation are separate processes. The simulation code stays in src/ and does no
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -47,6 +48,19 @@ def write_status(data, state, message, commit):
     (rt / "status.json").write_text(json.dumps({
         "state": state, "message": message, "commit": commit,
         "time": time.strftime("%Y-%m-%d %H:%M:%S")}, indent=1), encoding="utf-8")
+
+
+def migrate_settings(data):
+    """Copy the old browser-version settings once, if the new folder has none. Returns the source or None."""
+    target = Path(data) / "user.json"
+    if target.exists():
+        return None
+    for legacy in config.LEGACY_USER_FILES:
+        src = Path(legacy)
+        if src.is_file():
+            shutil.copy2(src, target)
+            return src
+    return None
 
 
 def serve(argv):
@@ -135,6 +149,9 @@ def gui():
     data = data_dir()
     data.mkdir(parents=True, exist_ok=True)
     _ensure_stdio(data)
+    copied = migrate_settings(data)
+    if copied:
+        print("Settings copied from", copied)
     bundled = bundled_code_dir()
     code = updater.choose_code(bundled, data, config.EXE_BUILD)
     commit = updater.commit_name(code)

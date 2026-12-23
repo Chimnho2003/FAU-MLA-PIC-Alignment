@@ -79,3 +79,24 @@ class TestUpdater(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSettingsMigration(unittest.TestCase):
+    def test_copies_legacy_once(self):
+        from desktop import main as dm
+        import desktop.config as cfg
+        td = Path(tempfile.mkdtemp())
+        legacy = td / "user.json"
+        legacy.write_text('{"x": 1}')
+        data = td / "data"
+        data.mkdir()
+        old = cfg.LEGACY_USER_FILES
+        cfg.LEGACY_USER_FILES = [str(legacy)]
+        try:
+            self.assertEqual(dm.migrate_settings(data), legacy)
+            self.assertEqual((data / "user.json").read_text(), '{"x": 1}')
+            (data / "user.json").write_text('{"x": 2}')
+            self.assertIsNone(dm.migrate_settings(data))
+            self.assertEqual((data / "user.json").read_text(), '{"x": 2}')
+        finally:
+            cfg.LEGACY_USER_FILES = old
