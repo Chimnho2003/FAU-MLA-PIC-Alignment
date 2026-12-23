@@ -160,6 +160,7 @@ let fitDone = false;
 // 6-DOF display pose per part (um, deg). Pivot = part reference point. Rotation R = Rz(yaw) Ry(pitch) Rx(roll).
 const POSE = { pic: zeroPose(), mla: zeroPose(), fau: zeroPose() };
 let poseFns = { pic: null, mla: null, fau: null };
+let gizmo = null, hover = null;   // active drag and hovered handle on the selected part
 
 const C = {
   pic: '#475569', picTop: '#94A3B8', wg: '#F97316', mla: '#00b894', fau: '#94A3B8',
@@ -735,6 +736,103 @@ function readPose() {
   draw();
 }
 
+// ---------- gizmo: arrows X, Y, Z (move) and rings pitch (Y), yaw (Z), roll (X) on the selected part ----------
+const AXV = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+const RINGV = { p: { a: [0, 1, 0], A: [0, 0, 1] }, yw: { a: [0, 0, 1], A: [1, 0, 0] }, r: { a: [1, 0, 0], A: [0, 1, 0] } };
+const GCOL = { x: '#dc2626', y: '#16a34a', z: '#2563eb', p: '#16a34a', yw: '#2563eb', r: '#dc2626' };
+const vadd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const vmul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const vcross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+function ringPoint(c, key, th, R) {
+  const { a, A } = RINGV[key], B = vcross(a, A);
+  return vadd(c, vmul(vadd(vmul(A, Math.cos(th)), vmul(B, Math.sin(th))), R));
+}
+function gizmoGeom() {
+  if (!params) return null;
+  const name = document.getElementById('pose-part').value, G = sceneG || geom(), q = POSE[name];
+  const piv = name === 'pic' ? [-G.chipL / 2, 0, 0] : name === 'mla' ? [G.Gp + G.thk / 2, 0, G.zAxis] : [G.XF + G.blockL / 2, 0, 0];
+  return { name, c: [piv[0] + q.x, piv[1] + q.y, piv[2] + q.z], L: 110 / view.scale, R: 75 / view.scale };
+}
+function ringPts(geo, key, N = 72) { const out = []; for (let i = 0; i < N; i++) out.push(ringPoint(geo.c, key, 2 * Math.PI * i / N, geo.R)); return out; }
+function segDist(px, py, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+  let t = L2 ? ((px - a[0]) * dx + (py - a[1]) * dy) / L2 : 0; t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy));
+}
+function gizmoHit(mx, my, W, H) {
+  const geo = gizmoGeom(); if (!geo) return null;
+  const sp = P => { const [sx, sy] = proj(P); return toScreen(sx, sy, W, H); };
+  const c2 = sp(geo.c);
+  let best = null, bd = 9;
+  for (const k of ['x', 'y', 'z']) {
+    const d = segDist(mx, my, c2, sp(vadd(geo.c, vmul(AXV[k], geo.L))));
+    if (d < bd) { bd = d; best = { mode: 'move', axis: k }; }
+  }
+  if (best) return best;
+  for (const k of ['p', 'yw', 'r']) {
+    const pts = ringPts(geo, k).map(sp);
+    for (let i = 0; i < pts.length; i++) {
+      const j = (i + 1) % pts.length, d = segDist(mx, my, pts[i], pts[j]);
+      if (d < bd) { bd = d; best = { mode: 'rot', key: k, th0: 2 * Math.PI * i / pts.length }; }
+    }
+  }
+  return best;
+}
+function drawGizmo(ctx, W, H) {
+  const geo = gizmoGeom(); if (!geo) return;
+  const sp = P => { const [sx, sy] = proj(P); return toScreen(sx, sy, W, H); };
+  const c2 = sp(geo.c);
+  ctx.save(); ctx.font = '12px system-ui, sans-serif';
+  for (const k of ['p', 'yw', 'r']) {
+    const pts = ringPts(geo, k).map(sp);
+    const hot = gizmo ? gizmo.key === k : (hover && hover.key === k);
+    ctx.strokeStyle = GCOL[k]; ctx.fillStyle = GCOL[k];
+    ctx.lineWidth = hot ? 3.5 : 1.5; ctx.globalAlpha = hot ? 1 : 0.75;
+    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillText({ p: 'pitch', yw: 'yaw', r: 'roll' }[k], pts[0][0] + 4, pts[0][1] - 4);
+  }
+  for (const k of ['x', 'y', 'z']) {
+    const tip = sp(vadd(geo.c, vmul(AXV[k], geo.L)));
+    const hot = gizmo ? gizmo.axis === k : (hover && hover.axis === k);
+    ctx.strokeStyle = GCOL[k]; ctx.fillStyle = GCOL[k]; ctx.lineWidth = hot ? 4 : 2.5;
+    ctx.beginPath(); ctx.moveTo(c2[0], c2[1]); ctx.lineTo(tip[0], tip[1]); ctx.stroke();
+    const dx = tip[0] - c2[0], dy = tip[1] - c2[1], m = Math.hypot(dx, dy) || 1, ux = dx / m, uy = dy / m;
+    ctx.beginPath(); ctx.moveTo(tip[0], tip[1]);
+    ctx.lineTo(tip[0] - ux * 10 - uy * 5, tip[1] - uy * 10 + ux * 5);
+    ctx.lineTo(tip[0] - ux * 10 + uy * 5, tip[1] - uy * 10 - ux * 5); ctx.closePath(); ctx.fill();
+    ctx.fillText(k.toUpperCase(), tip[0] + ux * 12, tip[1] + uy * 12);
+  }
+  ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.arc(c2[0], c2[1], 3, 0, 2 * Math.PI); ctx.fill();
+  ctx.restore();
+}
+function applyGizmo(mx, my) {
+  const g = gizmo, geo = gizmoGeom(), q = POSE[g.name];
+  const dm = [mx - g.lx, my - g.ly];
+  const pr = P => proj(P);
+  if (g.mode === 'move') {
+    const a = pr(vadd(geo.c, AXV[g.axis])), b = pr(geo.c);
+    const u = [a[0] - b[0], a[1] - b[1]], uu = u[0] * u[0] + u[1] * u[1];
+    if (uu < 1e-12) return;
+    q[g.axis] += (dm[0] * u[0] + dm[1] * u[1]) / (view.scale * uu);
+  } else {
+    const d = 1e-3;
+    const a = pr(ringPoint(geo.c, g.key, g.th0 + d, geo.R)), b = pr(ringPoint(geo.c, g.key, g.th0, geo.R));
+    const gv = [a[0] - b[0], a[1] - b[1]], gg = gv[0] * gv[0] + gv[1] * gv[1];
+    if (gg < 1e-18) return;
+    q[g.key] += (dm[0] * gv[0] + dm[1] * gv[1]) * d / (view.scale * gg) * 180 / Math.PI;
+  }
+  showPose(); draw();
+}
+function canvasXY(e) { const r = document.getElementById('cv').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+function hoverUpdate(e) {
+  const cv = document.getElementById('cv'), [mx, my] = canvasXY(e);
+  const h = gizmoHit(mx, my, cv.clientWidth, cv.clientHeight);
+  const same = JSON.stringify(h) === JSON.stringify(hover);
+  hover = h; cv.style.cursor = h ? 'pointer' : 'grab';
+  if (!same) draw();
+}
+
 function draw() {
   if (!params) return;
   const cv = document.getElementById('cv');
@@ -756,6 +854,7 @@ function draw() {
   }
   drawLight(ctx, scene, W, H);
   drawPoints(ctx, W, H);
+  if (params) drawGizmo(ctx, W, H);
   drawAxes(ctx, W, H);
   legend();
 }
@@ -763,10 +862,16 @@ function draw() {
 // ---------- interaction ----------
 let drag = null;
 const cvEl = document.getElementById('cv');
-cvEl.addEventListener('mousedown', e => { drag = [e.clientX, e.clientY]; cvEl.style.cursor = 'grabbing'; });
-window.addEventListener('mouseup', () => { drag = null; cvEl.style.cursor = 'grab'; });
+cvEl.addEventListener('mousedown', e => {
+  const [mx, my] = canvasXY(e);
+  const hit = gizmoHit(mx, my, cvEl.clientWidth, cvEl.clientHeight);
+  if (hit) { gizmo = { ...hit, name: document.getElementById('pose-part').value, lx: mx, ly: my }; cvEl.style.cursor = 'grabbing'; return; }
+  drag = [e.clientX, e.clientY]; cvEl.style.cursor = 'grabbing';
+});
+window.addEventListener('mouseup', () => { drag = null; gizmo = null; cvEl.style.cursor = 'grab'; draw(); });
 window.addEventListener('mousemove', e => {
-  if (!drag) return;
+  if (gizmo) { const [mx, my] = canvasXY(e); applyGizmo(mx, my); gizmo.lx = mx; gizmo.ly = my; return; }
+  if (!drag) { hoverUpdate(e); return; }
   view.ox -= (e.clientX - drag[0]) / view.scale; view.oy -= (e.clientY - drag[1]) / view.scale;
   drag = [e.clientX, e.clientY]; draw();
 });
