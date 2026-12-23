@@ -54,12 +54,15 @@
   .swatch { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; }
   #stage { flex: 1; position: relative; min-height: 0; background: #fff; }
   canvas#cvgrid { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  #projsw { position: absolute; top: 158px; right: 10px; z-index: 2; background: #fff; }
+  #projsw { position: absolute; top: 188px; right: 10px; z-index: 2; background: #fff; }
   #projsw button { padding: 4px 8px; font-size: 12px; }
   canvas#cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
   #movebox { position: absolute; pointer-events: none; background: rgba(15,23,42,.92); color: #fff; border-radius: 6px; padding: 6px 9px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #movebox table { border-collapse: collapse; } #movebox td { padding: 0 0 0 10px; text-align: right; } #movebox td:first-child { padding: 0; text-align: left; color: #CBD5E1; }
   #movebox .t { color: #CBD5E1; margin-bottom: 2px; }
+  #movebox button { pointer-events: auto; display: block; width: 100%; margin-top: 6px; border: 0; border-radius: 5px; padding: 4px 8px; background: #38BDF8; color: #082F49; font-weight: 600; cursor: pointer; } #movebox button:hover { background: #7DD3FC; }
+  #menu { position: absolute; z-index: 5; background: #fff; border: 1px solid var(--line2); border-radius: 7px; padding: 4px; box-shadow: 0 4px 14px rgba(15,23,42,.18); }
+  #menu button { display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 4px; padding: 5px 12px; cursor: pointer; } #menu button:hover:enabled { background: var(--accent-soft); } #menu button:disabled { color: var(--ink3); cursor: default; }
   .float { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); max-height: 68%; overflow: auto; background: #fff; border: 1px solid var(--line2); border-radius: 8px; padding: 9px 12px; box-shadow: 0 4px 14px rgba(15,23,42,.14); }
   .float .top { display: flex; align-items: center; gap: 10px; } .float .top b { flex: 1; }
   #dhmimgs { display: flex; gap: 10px; overflow-x: auto; margin-top: 6px; } #dhmimgs img { height: 250px; }
@@ -139,7 +142,8 @@
       <canvas id="cvgrid" aria-hidden="true"></canvas>
       <div class="seg" id="projsw" role="group" aria-label="Projection"><button aria-pressed="true" data-persp="1" title="Far things look smaller">Perspective</button><button aria-pressed="false" data-persp="" title="Same size at any distance: best for comparing sizes">Flat</button></div>
       <canvas id="cv" tabindex="0" aria-label="3D point cloud view"></canvas>
-      <div id="movebox" hidden></div>
+      <div id="movebox" hidden><div class="t" id="movehead"></div><table id="movetab"></table><button id="move-ok" title="Enter">Confirm</button></div>
+      <div id="menu" role="menu" hidden><button role="menuitem" id="orbit-set">Set orbit centre here</button><button role="menuitem" id="orbit-reset">Reset orbit centre</button><button role="menuitem" id="view-fit">Fit all parts</button></div>
       <div class="float" id="dhmbox" hidden>
         <div class="top"><b id="dhmhead">DHM images</b><button class="btn" data-close="dhmbox">Close</button></div>
         <div id="dhmimgs"></div><ul id="dhmtxt"></ul>
@@ -173,11 +177,12 @@
         </div>
         <p id="moved"></p>
         <div class="btnrow">
+          <button class="btn primary" id="pose-ok" title="Enter. Hides the faint original position; the numbers still count from it">Confirm</button>
           <button class="btn" id="pose-undo" title="Ctrl+Z">Undo</button>
           <button class="btn" id="pose-reset">Reset pose</button>
           <button class="btn" id="pic-relock" hidden>Lock PIC</button>
         </div>
-        <label class="chk" style="margin-top:9px"><input type="checkbox" id="ghost" checked> Show original position</label>
+        <label class="chk" style="margin-top:9px"><input type="checkbox" id="ghost" checked> Show original position until confirmed</label>
       </div>
     </div>
     <div class="card">
@@ -186,7 +191,7 @@
     </div>
     <div class="card">
       <h2>Mouse</h2>
-      <p class="hint" style="margin:0">Wheel: zoom at the pointer. Middle button or left drag: pan. Shift + middle button: orbit. Drag the cube: orbit. Click a cube side or an arrow: turn the view. Drag a coloured arrow or ring on a part: move or turn it.</p>
+      <p class="hint" style="margin:0">Wheel: zoom at the pointer. Middle button or left drag: pan. Shift + middle button: orbit around the point you press on, or around the middle of the parts when you press on empty space. Right-click a part: set the orbit centre (green dot). Double-click: fit all. Cube: click a side, edge, corner or arrow, or drag it. Drag a coloured arrow or ring on a part: move or turn it, then Confirm.</p>
     </div>
   </aside>
 </div>
@@ -208,6 +213,10 @@ const zeroPose = () => ({ x: 0, y: 0, z: 0, p: 0, yw: 0, r: 0 });
 const isZero = q => AXES.every(k => !q[k]);
 const POSE = { pic: zeroPose(), mla: zeroPose(), fau: zeroPose() };
 let poseFns = { pic: null, mla: null, fau: null };
+// Position last confirmed by the user. Until a move is confirmed, the original position is shown faintly.
+// POSE always counts from the first original position, before and after confirming.
+const CONF = { pic: zeroPose(), mla: zeroPose(), fau: zeroPose() };
+const pending = n => !isZero(POSE[n]) && AXES.some(k => POSE[n][k] !== CONF[n][k]);
 let part = 'mla', picLocked = true, gizmo = null, hover = null;
 const undo = [];
 const on = { 'show-pic': true, 'show-mla': true, 'show-fau': false, 'lay-grid': true, 'lay-dof': false, 'lay-exag': false };
@@ -388,15 +397,22 @@ function projMove(P, v) {
   const n = nearness(P), s = proj(P), k = view.persp ? n * dot(cam.in, v) / eye.d : 0;
   return [dot(cam.sx, v) * n - s[0] * k, dot(cam.sy, v) * n - s[1] * k];
 }
-function fitView(W, H, G, F) {
+const STD = [HOME, { yaw: 0, elev: 90, roll: 0 }, { yaw: 90, elev: 90, roll: 0 }, { yaw: 0, elev: 0, roll: 0 }, { yaw: 90, elev: 0, roll: 0 }];
+function visibleCorners(G, F) {
   const B = boxes(G), pts = [];
   for (const n of ['pic', 'mla', 'fau']) if (on['show-' + n]) for (let P of corners(B[n])) { if (poseFns[n]) P = poseFns[n](P); if (F) P[2] = F.show(P[2]); pts.push(P); }
-  if (!pts.length) return;
-  const range = i => { const v = pts.map(p => p[i]); return [Math.min(...v), Math.max(...v)]; }, R = [0, 1, 2].map(range);
+  return pts;
+}
+const ranges = pts => [0, 1, 2].map(i => { const v = pts.map(p => p[i]); return [Math.min(...v), Math.max(...v)]; });
+// Fit: middle of the visible parts in the middle of the picture. One zoom that suits all standard views,
+// so turning the view never needs another zoom.
+function fitView(W, H, G, F) {
+  const pts = visibleCorners(G, F); if (!pts.length) return;
+  const R = ranges(pts), now = { yaw: view.yaw, elev: view.elev, roll: view.roll };
   eye.c = R.map(r => (r[0] + r[1]) / 2); eye.d = 1.6 * Math.hypot(...R.map(r => r[1] - r[0])) + 1;
-  const q = pts.map(proj), xs = q.map(p => p[0]), ys = q.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  view.scale = Math.min(W * 0.84 / (x1 - x0 + 1), H * 0.8 / (y1 - y0 + 1));
-  view.ox = (x0 + x1) / 2; view.oy = (y0 + y1) / 2; touched = false;
+  let k = Infinity;
+  for (const v of STD) { Object.assign(view, v); setCam(); for (const q of pts.map(proj)) k = Math.min(k, W * 0.46 / (Math.abs(q[0]) + 1), H * 0.46 / (Math.abs(q[1]) + 1)); }
+  Object.assign(view, now, { scale: k, ox: 0, oy: 0 }); setCam(); touched = false;
 }
 // change the camera but keep the selected part's origin at the same place in the picture
 function keepOrigin(change) {
@@ -404,22 +420,49 @@ function keepOrigin(change) {
   change(); setCam();
   const b = proj(P); view.ox += b[0] - a[0]; view.oy += b[1] - a[1];
 }
+// Turn the camera around the point P as one rigid body: P keeps its place, its distance and its size in the picture.
+function turnAround(P, change) {
+  const v = [0, 1, 2].map(i => eye.c[i] - P[i]), a = dot(cam.sx, v), b = dot(cam.sy, v), c = dot(cam.in, v);
+  change(); setCam();
+  eye.c = [0, 1, 2].map(i => P[i] + cam.sx[i] * a + cam.sy[i] * b + cam.in[i] * c);
+}
+// Orbit centre, as in Fusion: the point set by the user, else the point of the part under the pointer,
+// else the middle of the box around the visible parts. The view cube always uses the last one.
+let orbitSet = null, orbitDot = null;
+function partsCentre() { const G = geom(), pts = visibleCorners(G, focusInfo(G)); return pts.length ? ranges(pts).map(r => (r[0] + r[1]) / 2) : [...eye.c]; }
+function pickPoint(mx, my, W, H, reach = 8) {            // the point nearest to the viewer within reach of the pointer
+  if (!clouds) return null;
+  const G = geom(), F = focusInfo(G); let best = null, bd = Infinity;
+  for (const n of ['pic', 'mla', 'fau']) if (on['show-' + n] && clouds[n]) {
+    const c = clouds[n], fn = poseFns[n];
+    for (let i = 0; i < c.x.length; i++) {
+      let P = localToWorld(n, c, i, G); if (fn) P = fn(P); if (F) P[2] = F.show(P[2]);
+      const d = depth(P); if (d >= bd || view.persp && d < eye.d * (NEAR - 1)) continue;
+      const s = toScr(P, W, H); if (Math.abs(s[0] - mx) <= reach && Math.abs(s[1] - my) <= reach) { best = P; bd = d; }
+    }
+  }
+  return best;
+}
+function cubeCentre() {                                  // zoomed in so far that the middle is out of the picture: use what is in the picture
+  const W = cvEl.clientWidth, H = cvEl.clientHeight, c = partsCentre(), s = toScr(c, W, H);
+  if (s[0] > 0 && s[0] < W && s[1] > 0 && s[1] < H) return c;
+  return pickPoint(W / 2, H / 2, W, H, 60) || c;
+}
 
 // ---------- ground grid ----------
-// A level plane 100 um below the lowest part, fixed in true micrometres: zoom never changes it.
+// A level plane 100 um below the lowest part at the original positions. Zoom and moves never change it. Not drawn when seen from below.
 const GRID_MAIN = 1000, GRID_FINE = 200, GRID_HALF = 100000, FINE_HALF = 30000;
 let gridKey = '';
 function drawGrid(W, H, dpr, G, F) {            // own canvas under the points, redrawn only when the view changes
-  const B = boxes(G); let z = Infinity;
-  for (const n of ['pic', 'mla', 'fau']) if (on['show-' + n]) for (let P of corners(B[n])) { if (poseFns[n]) P = poseFns[n](P); z = Math.min(z, F ? F.show(P[2]) : P[2]); }
-  z -= 100;
+  const B = boxes(G); let z = Math.min(B.pic[4], B.mla[4], B.fau[4]) - 100; if (F) z = F.show(z);     // from the original positions: moving a part never moves the ground
   const key = [on['lay-grid'], W, H, dpr, z, eye.c, eye.d, ...Object.values(view)].join(); if (key === gridKey) return; gridKey = key;
   const cg = $('cvgrid'), pw = Math.round(W * dpr), ph = Math.round(H * dpr); if (cg.width !== pw || cg.height !== ph) { cg.width = pw; cg.height = ph; }
   const ctx = cg.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
   if (!on['lay-grid'] || !isFinite(z)) return;
-  // how much the plane faces the viewer: 0 = seen edge-on, nothing to show
-  const tilt = view.persp ? Math.abs(eye.c[2] - cam.in[2] * eye.d - z) / eye.d : Math.abs(cam.in[2]), flat = Math.min(1, tilt / 0.08); if (flat < 0.02) return;
-  const cx = Math.round(eye.c[0] / GRID_MAIN) * GRID_MAIN, cy = Math.round(eye.c[1] / GRID_MAIN) * GRID_MAIN, lim = eye.d * (NEAR - 1);
+  // how much the plane faces the viewer: 0 = edge-on, negative = seen from below, nothing to show
+  const tilt = view.persp ? (eye.c[2] - cam.in[2] * eye.d - z) / eye.d : -cam.in[2], flat = Math.min(1, tilt / 0.08); if (flat < 0.02) return;
+  const P0 = [eye.c[0], eye.c[1], z];
+  const cx = Math.round(P0[0] / GRID_MAIN) * GRID_MAIN, cy = Math.round(P0[1] / GRID_MAIN) * GRID_MAIN, lim = eye.d * (NEAR - 1);
   const line = (A, B2) => {                      // cut at the camera, then at the picture border, so coordinates stay small
     if (view.persp) {
       const a = depth(A) - lim - 1, b = depth(B2) - lim - 1; if (a <= 0 && b <= 0) return;
@@ -439,7 +482,7 @@ function drawGrid(W, H, dpr, G, F) {            // own canvas under the points, 
     }
   };
   // Fade with distance. On the plane, nearness (perspective) or depth (flat) changes evenly across the picture, so one linear gradient is exact.
-  const P0 = [eye.c[0], eye.c[1], z], Q = P => view.persp ? nearness(P) : -depth(P) / eye.d;
+  const Q = P => view.persp ? nearness(P) : -depth(P) / eye.d;
   const s0 = toScr(P0, W, H), q0 = Q(P0), [e1, e2] = [[500, 0, 0], [0, 500, 0]].map(v => { const P = [P0[0] + v[0], P0[1] + v[1], z], s = toScr(P, W, H); return [s[0] - s0[0], s[1] - s0[1], Q(P) - q0]; });
   const det = e1[0] * e2[1] - e1[1] * e2[0], g = [(e1[2] * e2[1] - e2[2] * e1[1]) / det, (e2[2] * e1[0] - e1[2] * e2[0]) / det], gg = g[0] * g[0] + g[1] * g[1];
   const fade = (full, none) => {                 // full strength at the first value, gone at the second
@@ -482,7 +525,7 @@ function drawPoints(ctx, W, H, dpr, G, F) {
     if (X < 0 || Y < 0 || X + size > pw || Y + size > ph) return;
     for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) buf[(Y + j) * pw + X + i] = col;
   };
-  if ($('ghost').checked) for (const n of names) if (poseFns[n]) {            // faint copy at the original position
+  if ($('ghost').checked) for (const n of names) if (poseFns[n] && pending(n)) {            // faint copy at the original position
     const c = clouds[n], g = pack([148, 163, 184], 0.45), st = Math.ceil(c.x.length / 5000);
     for (let i = 0; i < c.x.length; i += st) { const P = localToWorld(n, c, i, G); if (F) P[2] = F.show(P[2]); plot(P, g, s); }
   }
@@ -546,7 +589,7 @@ function drawGizmo(ctx, W, H, G) {
   const S = handleScr(g.c, W, H), c2 = S(g.c), q = POSE[part];
   const path = pts => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); };
   ctx.save(); ctx.font = '600 12px system-ui, sans-serif'; ctx.lineJoin = 'round';
-  if ($('ghost').checked && !isZero(q)) {                                  // original origin, and the line to the new one
+  if ($('ghost').checked && pending(part)) {                                  // original origin, and the line to the new one
     const S0 = handleScr(g.o, W, H), o2 = S0(g.o);
     ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]); path([o2, c2]); ctx.stroke(); ctx.setLineDash([]);
     ctx.globalAlpha = 0.45;
@@ -562,6 +605,14 @@ function drawGizmo(ctx, W, H, G) {
       ctx.globalAlpha = 0.25; path(w); ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = 1.2; path([w[1], c2, w[25]]); ctx.stroke();
     }
     ctx.globalAlpha = hot(k) ? 1 : 0.6; ctx.lineWidth = hot(k) ? 4 : 1.6; path(pts); ctx.stroke(); ctx.globalAlpha = 1;
+    // two-way arrow on the quarter of the ring nearest to the viewer
+    const mid = [1, 3, 5, 7].map(i => i * Math.PI / 4).reduce((a, b) => dot(cam.in, ringPt([0, 0, 0], k, b, 1)) < dot(cam.in, ringPt([0, 0, 0], k, a, 1)) - 1e-6 ? b : a), half = 0.42;
+    const arc = []; for (let i = 0; i <= 12; i++) arc.push(S(ringPt(g.c, k, mid - half + half * i / 6, g.R)));
+    ctx.lineWidth = hot(k) ? 5 : 3; path(arc); ctx.stroke();
+    for (const e of [-1, 1]) {
+      const t = S(ringPt(g.c, k, mid + e * (half + 0.17), g.R)), b = S(ringPt(g.c, k, mid + e * (half - 0.03), g.R)), dx = t[0] - b[0], dy = t[1] - b[1], m = Math.hypot(dx, dy); if (m < 2) continue;
+      const w = hot(k) ? 7 : 5.5; path([t, [b[0] - dy / m * w, b[1] + dx / m * w], [b[0] + dy / m * w, b[1] - dx / m * w]]); ctx.closePath(); ctx.fill();
+    }
     if (hot(k)) { const t = S(ringPt(g.c, k, Math.PI / 4, g.R * 1.12)); ctx.fillText(AXNAME[k], t[0], t[1]); }
   }
   for (const k of ['x', 'y', 'z']) {
@@ -579,11 +630,10 @@ const fmt = (k, v) => (v > 0 ? '+' : v < 0 ? '\u2212' : '') + Math.abs(v).toFixe
 const dist = q => Math.hypot(q.x, q.y, q.z);
 function placeMoveBox(W, H, G) {                                            // change from the original position, next to the part
   const box = $('movebox'), g = gizmoGeom(G), q = POSE[part];
-  if (!g || isZero(q) || !$('ghost').checked) { box.hidden = true; return; }
-  const tb = document.createElement('table');
+  if (!g || !pending(part)) { box.hidden = true; return; }
+  const tb = $('movetab'); tb.textContent = '';
   for (const k of AXES) if (q[k]) { const r = tb.insertRow(); r.insertCell().textContent = AXNAME[k]; r.insertCell().textContent = fmt(k, q[k]); }
-  const t = document.createElement('div'); t.className = 't'; t.textContent = part.toUpperCase() + ' from original';
-  box.replaceChildren(t, tb); box.hidden = false;
+  $('movehead').textContent = part.toUpperCase() + ' from original'; box.hidden = false;
   const c = toScr(g.c, W, H), bw = box.offsetWidth, bh = box.offsetHeight;
   let x = c[0] + 128; if (x + bw > W - 8) x = c[0] - 128 - bw;
   box.style.left = Math.max(8, Math.min(W - bw - 8, x)) + 'px'; box.style.top = Math.max(8, Math.min(H - bh - 8, c[1] - bh / 2)) + 'px';
@@ -607,20 +657,21 @@ for (const k of AXES) {
     b.addEventListener('click', () => { const st = +$(isAngle(k) ? 'step-deg' : 'step-um').value; pushUndo(); POSE[part][k] = +(POSE[part][k] + s * st).toFixed(4); showPose(); draw(); }); return b; };
   const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any'; inp.id = 'pose-' + k; inputs[k] = inp;
   inp.addEventListener('focus', () => { inp.before_ = { ...POSE[part] }; });
-  inp.addEventListener('input', () => { if (inp.before_) { undo.push([part, inp.before_]); inp.before_ = null; } POSE[part][k] = +inp.value || 0; showPose(inp); draw(); });
+  inp.addEventListener('input', () => { if (inp.before_) { undo.push([part, inp.before_, { ...CONF[part] }]); inp.before_ = null; } POSE[part][k] = +inp.value || 0; showPose(inp); draw(); });
   inp.addEventListener('blur', () => showPose());
   const u = document.createElement('span'); u.className = 'u'; u.textContent = isAngle(k) ? 'deg' : 'um';
   $('pose').append(lab, btn(-1, '\u2212'), inp, btn(1, '+'), u);
 }
-function pushUndo() { undo.push([part, { ...POSE[part] }]); if (undo.length > 200) undo.shift(); }
-function undoMove() { const u = undo.pop(); if (!u) return; POSE[u[0]] = u[1]; part = u[0]; showPose(); draw(); }
+function confirmMove() { if (!pending(part)) return; CONF[part] = { ...POSE[part] }; showPose(); draw(); }
+function pushUndo() { undo.push([part, { ...POSE[part] }, { ...CONF[part] }]); if (undo.length > 200) undo.shift(); }
+function undoMove() { const u = undo.pop(); if (!u) return; POSE[u[0]] = u[1]; CONF[u[0]] = u[2]; part = u[0]; showPose(); draw(); }
 function showPose(typing) {
   const q = POSE[part], locked = part === 'pic' && picLocked;
   document.querySelectorAll('[data-part]').forEach(b => b.setAttribute('aria-pressed', b.dataset.part === part));
   $('lockrow').hidden = !locked; $('posearea').hidden = locked; $('pic-relock').hidden = part !== 'pic';
   for (const k of AXES) { if (inputs[k] !== typing) inputs[k].value = +q[k].toFixed(4); inputs[k].classList.toggle('moved', !!q[k]); }
-  $('moved').textContent = isZero(q) ? 'At the original position' : `Moved ${dist(q).toFixed(2)} um from original`;
-  $('pose-reset').disabled = isZero(q); $('pose-undo').disabled = !undo.length;
+  $('moved').textContent = isZero(q) ? 'At the original position' : `Moved ${dist(q).toFixed(2)} um from original` + (pending(part) ? '' : ', confirmed');
+  $('pose-reset').disabled = isZero(q); $('pose-ok').disabled = !pending(part); $('pose-undo').disabled = !undo.length;
   showCheck();
 }
 // MLA pose seen from the PIC: equals the MLA change when the PIC has not moved.
@@ -648,43 +699,58 @@ function showCheck() {
 }
 
 // ---------- view cube with turn arrows ----------
-const CUBE = [];
-for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) { const n = Math.abs(x) + Math.abs(y) + Math.abs(z); if (n) CUBE.push({ dir: [x, y, z], kind: ['face', 'edge', 'corner'][n - 1] }); }
-const cubeAt = W => ({ cx: W - 74, cy: 78, s: 25 });
+// Z is up: Top = Z+, Front = Y-, Right = X+. Text runs along r (right) and d (down) when the side is seen from outside.
+const FACES = [
+  { n: [0, 0, 1], name: 'TOP', r: [1, 0, 0], d: [0, -1, 0] }, { n: [0, 0, -1], name: 'BOTTOM', r: [1, 0, 0], d: [0, 1, 0] },
+  { n: [0, -1, 0], name: 'FRONT', r: [1, 0, 0], d: [0, 0, -1] }, { n: [0, 1, 0], name: 'BACK', r: [-1, 0, 0], d: [0, 0, -1] },
+  { n: [1, 0, 0], name: 'RIGHT', r: [0, 1, 0], d: [0, 0, -1] }, { n: [-1, 0, 0], name: 'LEFT', r: [0, -1, 0], d: [0, 0, -1] }
+];
+// each side has a middle, 4 edge strips and 4 corners, as in Fusion
+const CUT = [-1, -0.62, 0.62, 1], CELLS = [];
+for (const f of FACES) for (const a of [0, 1, 2]) for (const b of [0, 1, 2]) CELLS.push({
+  f, dir: [0, 1, 2].map(i => f.n[i] + f.r[i] * (a - 1) + f.d[i] * (b - 1)),
+  poly: [[CUT[a], CUT[b]], [CUT[a + 1], CUT[b]], [CUT[a + 1], CUT[b + 1]], [CUT[a], CUT[b + 1]]].map(([u, v]) => [0, 1, 2].map(i => f.n[i] + f.r[i] * u + f.d[i] * v))
+});
+const viewName = d => [['Bottom', '', 'Top'][d[2] + 1], ['Front', '', 'Back'][d[1] + 1], ['Left', '', 'Right'][d[0] + 1]].filter(Boolean).join('-');
+const cubeAt = W => ({ cx: W - 92, cy: 92, s: 27 });
 const facing = d => -dot(cam.in, d) / Math.hypot(...d);
-const onCube = (P, g) => { return [g.cx + g.s * dot(cam.sx, P), g.cy + g.s * dot(cam.sy, P)]; };
-function facePoly(d, g) {
-  const ax = d.findIndex(v => v), o = [0, 1, 2].filter(i => i !== ax);
-  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const P = [...d]; P[o[0]] = a; P[o[1]] = b; return onCube(P, g); });
-}
+const onCube = (P, g) => [g.cx + g.s * dot(cam.sx, P), g.cy + g.s * dot(cam.sy, P)];
 function inPoly(x, y, p) { let r = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) r = !r; return r; }
 // buttons around the cube, offsets from its centre; the last two turn the picture itself
 const TURN = [
-  { id: 'up', x: 0, y: -56, tip: 'Turn view up 90 deg' }, { id: 'down', x: 0, y: 56, tip: 'Turn view down 90 deg' },
-  { id: 'left', x: -56, y: 0, tip: 'Turn view left 90 deg' }, { id: 'right', x: 56, y: 0, tip: 'Turn view right 90 deg' },
-  { id: 'ccw', x: 30, y: -56, tip: 'Turn picture counter-clockwise 90 deg' }, { id: 'cw', x: 56, y: -32, tip: 'Turn picture clockwise 90 deg' },
-  { id: 'home', x: -52, y: -54, tip: 'Home view' }
+  { id: 'up', x: 0, y: -74, tip: 'Turn view up 90 deg' }, { id: 'down', x: 0, y: 74, tip: 'Turn view down 90 deg' },
+  { id: 'left', x: -74, y: 0, tip: 'Turn view left 90 deg' }, { id: 'right', x: 74, y: 0, tip: 'Turn view right 90 deg' },
+  { id: 'ccw', x: 42, y: -72, tip: 'Turn picture counter-clockwise 90 deg' }, { id: 'cw', x: 72, y: -42, tip: 'Turn picture clockwise 90 deg' },
+  { id: 'home', x: -64, y: -66, tip: 'Home view' }
 ];
 function cubeHit(mx, my, W) {
   const g = cubeAt(W);
   for (const b of TURN) if (Math.hypot(mx - g.cx - b.x, my - g.cy - b.y) < 12) return { turn: b.id, tip: b.tip };
-  for (const kind of ['corner', 'edge']) for (const c of CUBE) if (c.kind === kind && facing(c.dir) > 0.1) { const p = onCube(c.dir, g); if (Math.hypot(mx - p[0], my - p[1]) < 6) return { dir: c.dir, tip: 'Turn view to this ' + kind }; }
-  for (const c of CUBE) if (c.kind === 'face' && facing(c.dir) > 0.02 && inPoly(mx, my, facePoly(c.dir, g))) return { dir: c.dir, tip: 'Look at this side' };
+  for (const c of CELLS) if (facing(c.f.n) > 0.02 && inPoly(mx, my, c.poly.map(P => onCube(P, g)))) return { dir: c.dir, tip: viewName(c.dir) };
   return null;
 }
 let cubeHover = null;
 function drawCube(ctx, W) {
-  const g = cubeAt(W), names = ['X', 'Y', 'Z'], same = (a, b) => a && b && a.join() === b.join();
+  const g = cubeAt(W), shape = pts => { ctx.beginPath(); pts.forEach((P, i) => { const q = onCube(P, g); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); };
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = ctx.lineCap = 'round';
-  ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.beginPath(); ctx.arc(g.cx, g.cy, 71, 0, 7); ctx.fill();
-  for (const c of CUBE) if (c.kind === 'face' && facing(c.dir) > 0.02) {
-    const p = facePoly(c.dir, g), ax = c.dir.findIndex(v => v), m = onCube(c.dir, g);
-    ctx.beginPath(); p.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath();
-    ctx.fillStyle = cubeHover && same(cubeHover.dir, c.dir) ? '#BFE6F0' : ax === 2 ? '#F8FAFC' : ax === 1 ? '#E8EEF4' : '#DCE5EE'; ctx.fill();
-    ctx.strokeStyle = '#64748B'; ctx.lineWidth = 1; ctx.stroke();
-    if (facing(c.dir) > 0.25) { ctx.fillStyle = '#1E293B'; ctx.font = '600 11px system-ui, sans-serif'; ctx.fillText(names[ax] + (c.dir[ax] > 0 ? '+' : '\u2212'), m[0], m[1]); }
+  ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.arc(g.cx, g.cy, 88, 0, 7); ctx.fill();
+  // coloured axes from the left-front-bottom corner, along the cube edges and beyond
+  const axis = (k, from, to) => { const P = t => [0, 1, 2].map(i => i === k ? t : -1.0), col = [GCOL.x, GCOL.y, GCOL.z][k]; ctx.strokeStyle = col; ctx.lineWidth = 2.4; shape([P(from), P(to)]); ctx.stroke(); };
+  const axisEnd = k => { axis(k, 1, 1.5); const q = onCube([0, 1, 2].map(i => i === k ? 1.88 : -1), g); ctx.fillStyle = [GCOL.x, GCOL.y, GCOL.z][k]; ctx.font = '700 13px system-ui, sans-serif'; ctx.fillText('XYZ'[k], q[0], q[1]); };
+  for (const k of [0, 1, 2]) if (cam.in[k] > 0) axisEnd(k);                // points away from the viewer: behind the cube
+  for (const f of FACES) if (facing(f.n) > 0.02) {
+    const corner = (u, v) => [0, 1, 2].map(i => f.n[i] + f.r[i] * u + f.d[i] * v), o = onCube(f.n, g), light = Math.round(222 + 22 * f.n[2] * (f.n[2] > 0 ? 1 : 0.4) + 9 * Math.abs(f.n[0]));
+    shape([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)]); ctx.closePath(); ctx.fillStyle = `rgb(${light},${light},${light + 3})`; ctx.fill();
+    for (const c of CELLS) if (c.f === f && cubeHover && cubeHover.dir && cubeHover.dir.join() === c.dir.join()) { shape(c.poly); ctx.closePath(); ctx.fillStyle = '#5BB5F0'; ctx.fill(); ctx.strokeStyle = '#0B74BD'; ctx.lineWidth = 1.2; ctx.stroke(); }
+    shape([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)]); ctx.closePath(); ctx.strokeStyle = '#475569'; ctx.lineWidth = 1; ctx.stroke();
+    const k = g.s / 27;                                                     // text lies on the side, in its perspective
+    ctx.save(); ctx.transform(dot(cam.sx, f.r) * k, dot(cam.sy, f.r) * k, dot(cam.sx, f.d) * k, dot(cam.sy, f.d) * k, o[0], o[1]);
+    ctx.fillStyle = '#334155'; ctx.font = `700 ${f.name.length > 5 ? 10.5 : 13}px system-ui, sans-serif`; ctx.fillText(f.name, 0, 0.5); ctx.restore();
   }
-  if (cubeHover && cubeHover.dir && cubeHover.dir.filter(Boolean).length > 1) { const p = onCube(cubeHover.dir, g); ctx.fillStyle = '#0E7490'; ctx.beginPath(); ctx.arc(p[0], p[1], 5, 0, 7); ctx.fill(); }
+  for (const k of [0, 1, 2]) {
+    if (FACES.some(f => f.n[k] === 0 && f.n[0] + f.n[1] + f.n[2] < 0 && facing(f.n) > 0.02)) axis(k, -1, 1);   // this cube edge is on a visible side
+    if (cam.in[k] <= 0) axisEnd(k);
+  }
   for (const b of TURN) {
     const x = g.cx + b.x, y = g.cy + b.y; ctx.fillStyle = ctx.strokeStyle = cubeHover && cubeHover.turn === b.id ? '#0E7490' : '#64748B'; ctx.lineWidth = 2;
     ctx.save(); ctx.translate(x, y);
@@ -699,23 +765,54 @@ function drawCube(ctx, W) {
 }
 let anim = null;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-function goTo(t, refit = true) {                                         // smooth turn, shortest way round
-  const f = { yaw: view.yaw, elev: view.elev, roll: view.roll }, near = (a, b) => a + ((b - a) % 360 + 540) % 360 - 180;
-  const to = { yaw: near(f.yaw, t.yaw), elev: t.elev, roll: near(f.roll, t.roll) }, t0 = performance.now(), ms = calm.matches ? 0 : 260;
+// camera directions as a quaternion, and back to yaw, elev, roll
+function camQuat() {
+  const [a, b, c] = [cam.sx, cam.sy, cam.in];
+  const q = [1 + a[0] + b[1] + c[2], 1 + a[0] - b[1] - c[2], 1 - a[0] + b[1] - c[2], 1 - a[0] - b[1] + c[2]].map(v => Math.sqrt(Math.max(0, v)) / 2), i = q.indexOf(Math.max(...q)), m = 4 * q[i];
+  const p = [b[2] - c[1], c[0] - a[2], a[1] - b[0], a[1] + b[0], a[2] + c[0], b[2] + c[1]].map(v => v / m);
+  return [[q[0], p[0], p[1], p[2]], [p[0], q[1], p[3], p[4]], [p[1], p[3], q[2], p[5]], [p[2], p[4], p[5], q[3]]][i];
+}
+function quatAngles([w, x, y, z]) {
+  const c = [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)], sx = [1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)], sy = [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)], d = 180 / Math.PI;
+  const yaw = Math.hypot(c[0], c[1]) > 1e-6 ? Math.atan2(c[0], c[1]) : 0, u = [Math.cos(yaw), -Math.sin(yaw), 0];      // u = screen right without roll
+  return { yaw: yaw * d, elev: -Math.asin(Math.max(-1, Math.min(1, c[2]))) * d, roll: Math.atan2(dot(sy, u), dot(sx, u)) * d };
+}
+// Smooth turn, shortest way round, at constant zoom. Home also goes back to the fitted picture.
+function goTo(t, home = false) {
   cancelAnimationFrame(anim);
+  const f = { yaw: view.yaw, elev: view.elev, roll: view.roll }, near = (a, b) => a + ((b - a) % 360 + 540) % 360 - 180;
+  const to = { yaw: near(f.yaw, t.yaw), elev: t.elev, roll: near(f.roll, t.roll) }, centre = home ? null : cubeCentre();
+  let a = null, b = null;
+  if (home) {                                                              // find the fitted picture, then glide to it
+    const snap = () => ({ s: Math.log(view.scale), ox: view.ox, oy: view.oy, d: eye.d, c0: eye.c[0], c1: eye.c[1], c2: eye.c[2] }), G = geom();
+    a = snap(); fitView(cvEl.clientWidth, cvEl.clientHeight, G, focusInfo(G)); b = snap();
+  }
+  // from or to straight above or below, yaw alone would spin the picture: take the shortest rotation instead
+  let blend = null, angle = Math.max(...['yaw', 'elev', 'roll'].map(k => Math.abs(to[k] - f[k])));
+  if (Math.max(Math.abs(f.elev), Math.abs(to.elev)) > 80) {
+    setCam(); const q0 = camQuat(); Object.assign(view, to); setCam(); let q1 = camQuat(); Object.assign(view, f); setCam();
+    let co = q0.reduce((n, v, i) => n + v * q1[i], 0); if (co < 0) { co = -co; q1 = q1.map(v => -v); }
+    const th = Math.acos(Math.min(1, co)); angle = 2 * th * 180 / Math.PI;
+    if (th > 1e-4) blend = s => quatAngles(q0.map((v, i) => (Math.sin((1 - s) * th) * v + Math.sin(s * th) * q1[i]) / Math.sin(th)));
+  }
+  const t0 = performance.now(), ms = calm.matches ? 0 : Math.min(1300, 500 + 5 * angle);
   const step = now => {
-    const u = ms ? Math.min(1, (now - t0) / ms) : 1, s = u * u * (3 - 2 * u);
-    for (const k of ['yaw', 'elev', 'roll']) view[k] = u === 1 ? to[k] : f[k] + (to[k] - f[k]) * s;
-    if (refit) fitDone = false; draw(); if (u < 1) anim = requestAnimationFrame(step);
+    const u = ms ? Math.max(0, Math.min(1, (now - t0) / ms)) : 1, s = u * u * u * (u * (6 * u - 15) + 10);       // starts and stops gently
+    const set = () => { if (blend && u < 1) { Object.assign(view, blend(s)); return; } for (const k of ['yaw', 'elev', 'roll']) view[k] = u === 1 ? to[k] : f[k] + (to[k] - f[k]) * s; };
+    if (home) {
+      set(); const m = Object.fromEntries(Object.keys(a).map(k => [k, a[k] + (b[k] - a[k]) * s]));
+      view.scale = Math.exp(m.s); view.ox = m.ox; view.oy = m.oy; eye.d = m.d; eye.c = [m.c0, m.c1, m.c2];
+    } else turnAround(centre, set);
+    draw(); if (u < 1) anim = requestAnimationFrame(step);
   };
-  step(ms ? t0 : t0 + 1);
+  step(t0);
 }
 function lookFrom(v) {
   const n = Math.hypot(...v), flat = Math.hypot(v[0], v[1]) < 1e-9;
   goTo({ elev: Math.asin(v[2] / n) * 180 / Math.PI, yaw: flat ? Math.round(view.yaw / 90) * 90 : Math.atan2(-v[0], -v[1]) * 180 / Math.PI, roll: 0 });
 }
 function turn(id) {
-  if (id === 'home') return goTo(HOME);
+  if (id === 'home') return goTo(HOME, true);
   if (id === 'cw' || id === 'ccw') return goTo({ ...view, roll: view.roll + (id === 'cw' ? 90 : -90) });
   const upright = Math.abs(((view.roll % 360) + 540) % 360 - 180) < 1;
   if (upright && (id === 'up' || id === 'down')) {                       // tilt, and stop at straight above or below first
@@ -741,7 +838,9 @@ function draw() {
   if (!fitDone) { fitView(W, H, G, F); fitDone = true; }
   drawGrid(W, H, dpr, G, F);
   drawPoints(ctx, W, H, dpr, G, F);
-  drawGizmo(ctx, W, H, G); drawScale(ctx, W, H); drawCube(ctx, W); placeMoveBox(W, H, G);
+  drawGizmo(ctx, W, H, G);
+  for (const P of [orbitDot || orbitSet]) if (P) { const q = toScr(P, W, H); ctx.fillStyle = '#22C55E'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, 7); ctx.fill(); ctx.stroke(); }     // orbit centre
+  drawScale(ctx, W, H); drawCube(ctx, W); placeMoveBox(W, H, G);
   $('grid-note').hidden = !on['lay-grid'];
   $('scale-note').textContent = G.ex ? `Enlarged: lens height x${LENS_EXAG}, PIC to MLA gap +${SEP_EXAG} um` + (F && F.gap ? `, layer gap x${GAP_EXAG}` : '') : 'True scale';
   if (view.persp) $('scale-note').textContent += ', far parts look smaller';
@@ -763,22 +862,27 @@ document.querySelectorAll('#projsw button').forEach(b => b.addEventListener('cli
 }));
 const cvEl = $('cv'); let drag = null;
 const xy = e => { const r = cvEl.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-function orbit(dx, dy) { keepOrigin(() => { view.yaw = (view.yaw - dx * 0.4) % 360; view.elev = Math.max(-90, Math.min(90, view.elev + dy * 0.4)); }); }
+function orbit(dx, dy, P) { turnAround(P, () => { view.yaw = (view.yaw + dx * 0.4) % 360; view.elev = Math.max(-90, Math.min(90, view.elev + dy * 0.4)); }); }
 cvEl.addEventListener('mousedown', e => {
   if (e.button === 1) e.preventDefault();
   if (!params) return;
-  cancelAnimationFrame(anim);
+  cancelAnimationFrame(anim); $('menu').hidden = true;
   const [mx, my] = xy(e), W = cvEl.clientWidth, H = cvEl.clientHeight;
   const cube = e.button === 0 ? cubeHit(mx, my, W) : null, hit = e.button === 0 && !cube ? gizmoHit(mx, my, W, H) : null;
   if (hit) { pushUndo(); gizmo = { ...hit, lx: mx, ly: my, raw: POSE[part][hit.key] }; }
-  else if (e.button <= 1) drag = { x: e.clientX, y: e.clientY, mode: cube ? 'cube' : e.shiftKey ? 'orbit' : 'pan', cube, far: 0 };
+  else if (e.button <= 1) {
+    drag = { x: e.clientX, y: e.clientY, mode: cube ? 'cube' : e.shiftKey ? 'orbit' : 'pan', cube, far: 0 };
+    if (drag.mode === 'orbit') drag.c = orbitDot = orbitSet || pickPoint(mx, my, W, H) || partsCentre();
+    if (cube && cube.dir) drag.c = cubeCentre();
+    if (orbitDot) draw();
+  }
   cvEl.style.cursor = 'grabbing';
 });
 window.addEventListener('mousemove', e => {
   if (gizmo) { dragGizmo(...xy(e)); return; }
   if (drag) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.far += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
-    if (drag.mode === 'pan') { touched = true; view.ox -= dx / view.scale; view.oy -= dy / view.scale; } else if (drag.mode === 'orbit' || drag.far > 4) orbit(dx, dy);
+    if (drag.mode === 'pan') { touched = true; view.ox -= dx / view.scale; view.oy -= dy / view.scale; } else if (drag.c && (drag.mode === 'orbit' || drag.far > 4)) orbit(dx, dy, drag.c);
     draw(); return;
   }
   if (e.target !== cvEl || !cam) return;
@@ -788,16 +892,26 @@ window.addEventListener('mousemove', e => {
 });
 window.addEventListener('mouseup', () => {
   if (gizmo) { const u = undo[undo.length - 1]; if (u && AXES.every(k => u[1][k] === POSE[part][k])) undo.pop(); showPose(); }
-  const d = drag; drag = gizmo = null; cvEl.style.cursor = 'grab';
+  const d = drag; drag = gizmo = orbitDot = null; cvEl.style.cursor = 'grab';
   if (d && d.cube && d.far <= 4) { if (d.cube.turn) turn(d.cube.turn); else lookFrom(d.cube.dir); } else if (params) draw();
 });
 cvEl.addEventListener('auxclick', e => e.preventDefault());
+let menuPoint = null;
+cvEl.addEventListener('contextmenu', e => {
+  e.preventDefault(); if (!params || !cam) return;
+  const [mx, my] = xy(e), W = cvEl.clientWidth, H = cvEl.clientHeight, m = $('menu');
+  menuPoint = pickPoint(mx, my, W, H); $('orbit-set').disabled = !menuPoint; $('orbit-set').title = menuPoint ? '' : 'Right-click on a part'; $('orbit-reset').disabled = !orbitSet;
+  m.hidden = false; m.style.left = Math.min(mx, W - m.offsetWidth - 6) + 'px'; m.style.top = Math.min(my, H - m.offsetHeight - 6) + 'px';
+});
+window.addEventListener('mousedown', e => { if (!$('menu').contains(e.target)) $('menu').hidden = true; });
+for (const [id, fn] of [['orbit-set', () => { orbitSet = menuPoint; }], ['orbit-reset', () => { orbitSet = null; }], ['view-fit', () => { fitDone = false; }]]) $(id).addEventListener('click', () => { fn(); $('menu').hidden = true; draw(); });
 cvEl.addEventListener('wheel', e => {
   e.preventDefault();
   const [mx, my] = xy(e), f = e.deltaY < 0 ? 1.15 : 1 / 1.15, a = mx - cvEl.clientWidth / 2, b = my - cvEl.clientHeight / 2;
   touched = true; view.ox += a / view.scale * (1 - 1 / f); view.oy += b / view.scale * (1 - 1 / f); view.scale *= f; draw();
 }, { passive: false });
 cvEl.addEventListener('dblclick', e => { if (!cubeHit(...xy(e), cvEl.clientWidth)) { fitDone = false; draw(); } });
+window.addEventListener('keydown', e => { if (e.key === 'Escape') $('menu').hidden = true; if (e.key === 'Enter' && !/BUTTON|SELECT|SUMMARY/.test(document.activeElement.tagName) && (document.activeElement.tagName !== 'INPUT' || document.activeElement.closest('#pose'))) confirmMove(); });
 window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/INPUT|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); undoMove(); } });
 new ResizeObserver(() => { if (!touched) fitDone = false; draw(); }).observe($('stage'));
 
@@ -805,7 +919,7 @@ new ResizeObserver(() => { if (!touched) fitDone = false; draw(); }).observe($('
 for (const id of Object.keys(on)) $(id).addEventListener('click', () => {
   on[id] = !on[id]; $(id).classList.toggle('on', on[id]); $(id).setAttribute('aria-pressed', on[id]);
   if (id === 'lay-dof') $('focusbar').hidden = !on[id];
-  if (id.startsWith('show-')) fitDone = false;
+  if (id.startsWith('show-') && !touched) fitDone = false;
   draw();
 });
 document.querySelectorAll('[data-part]').forEach(b => b.addEventListener('click', () => { part = b.dataset.part; if (!on['show-' + part]) $('show-' + part).click(); showPose(); draw(); }));
@@ -814,7 +928,8 @@ for (const id of ['lay-mode', 'lay-dofsrc', 'lay-focus', 'mode', 'ghost']) $(id)
 $('lay-k').addEventListener('input', draw);
 $('check-on').addEventListener('change', showCheck);
 $('pose-undo').addEventListener('click', undoMove);
-$('pose-reset').addEventListener('click', () => { pushUndo(); POSE[part] = zeroPose(); showPose(); draw(); });
+$('pose-reset').addEventListener('click', () => { pushUndo(); POSE[part] = zeroPose(); CONF[part] = zeroPose(); showPose(); draw(); });
+for (const id of ['pose-ok', 'move-ok']) $(id).addEventListener('click', confirmMove);
 for (const [id, v] of [['pic-lock', false], ['pic-relock', true]]) $(id).addEventListener('click', () => { picLocked = v; showPose(); draw(); });
 $('pic-preset').addEventListener('change', async e => {
   if (!e.target.value) return;
