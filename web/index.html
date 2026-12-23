@@ -126,6 +126,15 @@
       <label><input type="checkbox" id="show-mla" checked> MLA</label>
       <label><input type="checkbox" id="show-fau"> FAU</label>
       <div class="sep"></div>
+      <label>move <select id="pose-part"><option value="pic">PIC</option><option value="mla">MLA</option><option value="fau">FAU</option></select></label>
+      <label>X <input type="number" id="pose-x" step="1" value="0" style="width:70px"> um</label>
+      <label>Y <input type="number" id="pose-y" step="1" value="0" style="width:70px"> um</label>
+      <label>Z <input type="number" id="pose-z" step="1" value="0" style="width:70px"> um</label>
+      <label>Pitch <input type="number" id="pose-p" step="0.01" value="0" style="width:64px"> deg</label>
+      <label>Yaw <input type="number" id="pose-yw" step="0.01" value="0" style="width:64px"> deg</label>
+      <label>Roll <input type="number" id="pose-r" step="0.01" value="0" style="width:64px"> deg</label>
+      <button class="btn" id="pose-reset">reset pose</button>
+      <div class="sep"></div>
       <button class="btn primary" id="gen">generate points</button>
       <span id="status"></span>
     </div>
@@ -148,6 +157,9 @@ let clouds = null;       // { pic:{x,y,z,label,edge,normal_err}, mla:{...}, fau:
 let report = null;
 const view = { ox: 0, oy: 0, scale: 0.2, yaw: 145, elev: 25 };   // 145: lens side (dome toward PIC) faces the viewer
 let fitDone = false;
+// 6-DOF display pose per part (um, deg). Pivot = part reference point. Rotation R = Rz(yaw) Ry(pitch) Rx(roll).
+const POSE = { pic: zeroPose(), mla: zeroPose(), fau: zeroPose() };
+let poseFns = { pic: null, mla: null, fau: null };
 
 const C = {
   pic: '#475569', picTop: '#94A3B8', wg: '#F97316', mla: '#00b894', fau: '#94A3B8',
@@ -599,6 +611,7 @@ function pointDisplay(name, c, i) {
   if (name === 'pic') P = [c.x[i], c.y[i], c.z[i]];
   else if (name === 'mla') P = [G.Gp - c.z[i], c.y[i], c.x[i] + G.zAxis];   // optical axis = x; plate lateral = z
   else P = [G.XF - c.x[i], c.y[i], c.z[i]];
+  if (poseFns[name]) P = poseFns[name].xf(P);
   let k = -1;
   if (dofMap && name !== 'fau') {
     const r = layerMap(P[2], dofMap.pic);     // same focus stack for PIC and MLA
@@ -675,8 +688,51 @@ function legend() {
     rows.push(`<div class="note">Setup (CD): IR source below, transmission up to the lensless DHM sensor, top view. Not applied yet: depth in glass or Si is apparent depth x n; transmission phase = 2 pi (n-1) t / lambda.</div>`);
     rows.push(`<div class="note">Display only: layer gap ${dofMap.dispGap.toFixed(1)} um (true ${D.gap} um), layer thickness ${dofMap.dispT.toFixed(1)} um, PIC-MLA separation ${document.getElementById('lay-exag').checked ? SEP_EXAG + ' um extra' : 'true'}. ${document.getElementById('lay-exag').checked ? 'Lens sag x' + LENS_EXAG + '.' : 'No exaggeration.'} True PIC-MLA gap ${(params.mla.gap_to_pic_um.value)} um.</div>`);
   }
+  if (!isZero(POSE.pic) || !isZero(POSE.mla) || !isZero(POSE.fau)) rows.push(`<div class="note">Moved parts (display only): the DHM and analysis still use the nominal positions.</div>`);
   rows.push(`<div class="note">Units um. Axes in the corner: x = optical axis, y, z up.</div>`);
   document.getElementById('legend').innerHTML = rows.join('');
+}
+
+function zeroPose() { return { x: 0, y: 0, z: 0, p: 0, yw: 0, r: 0 }; }
+function isZero(q) { return !q.x && !q.y && !q.z && !q.p && !q.yw && !q.r; }
+function makePose(name) {
+  const q = POSE[name];
+  if (isZero(q)) return null;
+  const G = sceneG || geom();
+  const piv = name === 'pic' ? [-G.chipL / 2, 0, 0] : name === 'mla' ? [G.Gp + G.thk / 2, 0, G.zAxis] : [G.XF + G.blockL / 2, 0, 0];
+  const d = Math.PI / 180;
+  const ca = Math.cos(q.yw * d), sa = Math.sin(q.yw * d), cb = Math.cos(q.p * d), sb = Math.sin(q.p * d), cc = Math.cos(q.r * d), sc = Math.sin(q.r * d);
+  const R = [
+    [ca * cb, ca * sb * sc - sa * cc, ca * sb * cc + sa * sc],
+    [sa * cb, sa * sb * sc + ca * cc, sa * sb * cc - ca * sc],
+    [-sb, cb * sc, cb * cc]
+  ];
+  const mul = (v) => [0, 1, 2].map(i => R[i][0] * v[0] + R[i][1] * v[1] + R[i][2] * v[2]);
+  return {
+    xf: P => { const r = mul([P[0] - piv[0], P[1] - piv[1], P[2] - piv[2]]); return [r[0] + piv[0] + q.x, r[1] + piv[1] + q.y, r[2] + piv[2] + q.z]; },
+    rot: n => mul(n)
+  };
+}
+function refreshPoseFns() { poseFns = { pic: makePose('pic'), mla: makePose('mla'), fau: makePose('fau') }; }
+function partOf(kind) { if (kind === 'fau') return 'fau'; if (kind === 'lens' || String(kind).startsWith('mla')) return 'mla'; return 'pic'; }
+function posedScene(s) {
+  if (!Object.values(poseFns).some(Boolean)) return s;
+  const mv = f => {
+    const fn = poseFns[partOf(f.kind)];
+    if (!fn) return f;
+    return { ...f, pts: f.pts.map(fn.xf), n: fn.rot(f.n) };
+  };
+  return { ...s, solids: s.solids.map(mv), lens: s.lens.map(mv), wg: s.wg.map(mv) };
+}
+function showPose() {
+  const part = document.getElementById('pose-part').value, q = POSE[part];
+  document.getElementById('pose-x').value = q.x; document.getElementById('pose-y').value = q.y; document.getElementById('pose-z').value = q.z;
+  document.getElementById('pose-p').value = q.p; document.getElementById('pose-yw').value = q.yw; document.getElementById('pose-r').value = q.r;
+}
+function readPose() {
+  const part = document.getElementById('pose-part').value, n = id => +document.getElementById(id).value || 0;
+  POSE[part] = { x: n('pose-x'), y: n('pose-y'), z: n('pose-z'), p: n('pose-p'), yw: n('pose-yw'), r: n('pose-r') };
+  draw();
 }
 
 function draw() {
@@ -691,6 +747,8 @@ function draw() {
   const minPx = num(params.display, 'min_visible_px', 3);
   let scene = buildScene(minPx, view.scale);
   if (!fitDone) { fitView(W, H, scene.bounds); fitDone = true; scene = buildScene(minPx, view.scale); }
+  refreshPoseFns();
+  scene = posedScene(scene);
   if (document.getElementById('show-pic').checked || document.getElementById('show-mla').checked || document.getElementById('show-fau').checked) {
     drawFaces(ctx, scene.solids, W, H);
     drawFaces(ctx, scene.lens, W, H);
@@ -718,6 +776,9 @@ cvEl.addEventListener('wheel', e => {
   view.scale *= f; draw();
 }, { passive: false });
 cvEl.addEventListener('dblclick', () => { fitDone = false; draw(); });
+for (const id of ['pose-x', 'pose-y', 'pose-z', 'pose-p', 'pose-yw', 'pose-r']) document.getElementById(id).addEventListener('input', readPose);
+document.getElementById('pose-part').addEventListener('change', showPose);
+document.getElementById('pose-reset').addEventListener('click', () => { POSE[document.getElementById('pose-part').value] = zeroPose(); showPose(); draw(); });
 window.addEventListener('resize', draw);
 
 document.getElementById('fit').addEventListener('click', () => { fitDone = false; draw(); });
