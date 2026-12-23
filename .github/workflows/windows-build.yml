@@ -58,7 +58,7 @@ jobs:
           git checkout FETCH_HEAD -- src web params
           "${{ needs.code.outputs.sha }}" | Set-Content -Encoding ascii built_commit.txt
           "$env:GITHUB_RUN_NUMBER" | Set-Content -Encoding ascii build_id.txt
-      - run: python -m pip install -r requirements-desktop.txt playwright
+      - run: python -m pip install -r requirements-desktop.txt websocket-client
       - name: Build the program folder (PyInstaller)
         run: python -m PyInstaller --noconfirm packaging/app.spec
       - name: Build the installer (Inno Setup)

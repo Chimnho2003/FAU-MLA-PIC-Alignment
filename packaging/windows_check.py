@@ -8,7 +8,7 @@
 4 powershell   the fallback download works; a saved setting and the update survive a restart
 5 program      an older program finds a newer Setup, "Update now" is clicked, Setup replaces it and restarts it
 
-The window is driven through WebView2's debugging port. Needs: pip install playwright (no browser download).
+The window is driven through WebView2's debugging port. Needs: pip install websocket-client
 """
 import http.server
 import json
@@ -85,16 +85,52 @@ class App:
         return wait(f"status '{state}'", look, seconds)
 
 
-def page_do(fn):
-    """Run fn(page) on the page inside the program's window."""
-    from playwright.sync_api import sync_playwright
-    wait("window debugging port", lambda: urllib.request.urlopen(f"http://127.0.0.1:{CDP}/json/version", timeout=2), 60)
-    with sync_playwright() as p:
-        b = p.chromium.connect_over_cdp(f"http://127.0.0.1:{CDP}")
-        page = b.contexts[0].pages[0]
-        page.wait_for_selector("#stage canvas", timeout=60000)
-        time.sleep(3)
-        return fn(page)
+class Page:
+    """The page inside the program's window, over the DevTools protocol."""
+
+    def __init__(self):
+        import websocket
+
+        def target():
+            with urllib.request.urlopen(f"http://127.0.0.1:{CDP}/json/list", timeout=5) as r:
+                self.targets = json.loads(r.read().decode("utf-8"))
+            return next((t for t in self.targets if t["type"] == "page" and f":{PORT}" in t["url"]), None)
+        self.targets = None
+        try:
+            url = wait("the viewer page in the window", target, 60)["webSocketDebuggerUrl"]
+        except AssertionError as e:
+            raise AssertionError(f"{e}; targets: {self.targets}") from None
+        self.ws = websocket.create_connection(url, timeout=30, suppress_origin=True)
+        self.n = 0
+
+    def call(self, method, **params):
+        self.n += 1
+        self.ws.send(json.dumps({"id": self.n, "method": method, "params": params}))
+        while True:
+            m = json.loads(self.ws.recv())
+            if m.get("id") == self.n:
+                if "error" in m:
+                    raise RuntimeError(m["error"])
+                return m["result"]
+
+    def js(self, expression):
+        r = self.call("Runtime.evaluate", expression=expression, returnByValue=True)
+        if "exceptionDetails" in r:
+            raise RuntimeError(r["exceptionDetails"])
+        return r["result"].get("value")
+
+    def centre(self, selector):
+        return self.js(f"(() => {{ const e = document.querySelector('{selector}'); if (!e) return null;"
+                       "const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()")
+
+    def mouse(self, kind, xy, **more):
+        self.call("Input.dispatchMouseEvent", type=kind, x=xy[0], y=xy[1], **more)
+
+    def click(self, selector):
+        xy = self.centre(selector)
+        self.mouse("mouseMoved", xy)
+        self.mouse("mousePressed", xy, button="left", clickCount=1)
+        self.mouse("mouseReleased", xy, button="left", clickCount=1)
 
 
 def desktop_shot(path):
@@ -110,18 +146,16 @@ def titles():
 
 
 def zoom_labels(page):
-    def label():
-        return page.evaluate("[...document.querySelectorAll('#legend .note')].map(n => n.textContent)"
-                             ".filter(t => /layer gap/.test(t)).join('|')")
-    box = page.locator("#stage canvas").bounding_box()
-    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    before = label()
-    image0 = page.locator("#stage canvas").screenshot()
+    """The layer gap text before and after zooming with the mouse wheel over the 3D view."""
+    text = ("[...document.querySelectorAll('#legend .note')].map(n => n.textContent)"
+            ".filter(t => /layer gap/.test(t)).join('|')")
+    before = wait("the layer gap text", lambda: page.js(text), 60)
+    picture = "document.querySelector('#stage canvas').toDataURL()"
+    image0, xy = page.js(picture), page.centre("#stage canvas")
     for _ in range(5):
-        page.mouse.wheel(0, -300)
-    time.sleep(1)
-    changed = page.locator("#stage canvas").screenshot() != image0
-    return {"before": before, "after": label(), "picture_changed": changed}
+        page.mouse("mouseWheel", xy, deltaX=0, deltaY=-300)
+    time.sleep(2)
+    return {"before": before, "after": page.js(text), "picture_changed": page.js(picture) != image0}
 
 
 def main(argv):
@@ -144,7 +178,7 @@ def main(argv):
         app = App(new_appdata())
         assert app.running() == commit[:7], f"bundled code is {app.running()}, expected {commit[:7]}"
         off = app.status("offline")
-        z = page_do(zoom_labels)
+        z = zoom_labels(Page())
         r["window_titles"] = [t for t in titles() if "PML" in t]
         desktop_shot(out / "window_offline.png")
         r["2_offline"] = {"message": off["message"], "zoom": z}
@@ -209,13 +243,12 @@ foreach ($st in 'Root', 'AuthRoot') { Remove-Item "Cert:\\LocalMachine\\$st\\$ro
         app.running()
         wait("the Setup is offered", lambda: (app.base / "updates" / setup.name).exists(), 120)
 
-        def click(page):
-            page.wait_for_selector("#pml-update button", timeout=60000)
-            desktop_shot(out / "window_update_button.png")
-            page.click("#pml-update button")
+        page = Page()
+        wait("the Update now button", lambda: page.centre("#pml-update button"), 60)
+        desktop_shot(out / "window_update_button.png")
         try:
-            page_do(click)
-        except Exception as e:      # the window closes under the click; the checks below decide
+            page.click("#pml-update button")
+        except Exception as e:      # the window may close under the click; the checks below decide
             print("click:", type(e).__name__, str(e)[:200])
         app.proc.wait(60)
         wait("the Setup replaces the program", lambda: id_file.read_text().strip() == str(manifest["build"]), 180)
