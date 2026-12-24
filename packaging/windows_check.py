@@ -291,7 +291,7 @@ def arrows_check(page, shot):
 
 class Release(http.server.BaseHTTPRequestHandler):
     """A release served by this computer, holding the Setup under test."""
-    setup = manifest = None
+    setup_file = manifest = None      # not "setup": the request handler has a method of that name
 
     def do_GET(self):
         name = self.path.strip("/")
@@ -299,7 +299,7 @@ class Release(http.server.BaseHTTPRequestHandler):
         body = {"release": lambda: json.dumps({"assets": [
                     {"name": n, "browser_download_url": url + n} for n in ("build.json", "PML-CPO-Setup.exe")]}).encode(),
                 "build.json": lambda: json.dumps(self.manifest).encode(),
-                "PML-CPO-Setup.exe": self.setup.read_bytes}[name]()
+                "PML-CPO-Setup.exe": self.setup_file.read_bytes}[name]()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -310,7 +310,7 @@ class Release(http.server.BaseHTTPRequestHandler):
 
 
 def serve_release(setup, manifest):
-    Release.setup, Release.manifest = setup, manifest
+    Release.setup_file, Release.manifest = setup, manifest
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Release)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{srv.server_port}/release"
