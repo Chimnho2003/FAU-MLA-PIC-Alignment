@@ -1,0 +1,38 @@
+import json
+import unittest
+
+from fau_pic_sim import dhm
+from fau_pic_sim.app import merge_saved
+from fau_pic_sim.params import Params, DEFAULT_PATH
+
+
+def _d():
+    return Params.load(DEFAULT_PATH).to_dict()
+
+
+class TestLens(unittest.TestCase):
+    def test_lens_values_follow_from_magnification_and_na(self):
+        d = _d()
+        self.assertIsNone(dhm.lens_setup(Params(d)))                  # lensless by default
+        d["dhm"]["setup"]["value"] = "lens"
+        o = dhm.lens_setup(Params(d))
+        self.assertAlmostEqual(o["dx_um"], 0.345)
+        self.assertAlmostEqual(o["dof_um"], 8.35, places=2)
+        self.assertAlmostEqual(o["fov_y_um"], 2448 * 0.345)
+        out = dhm.simulate(Params(d))
+        self.assertEqual(out["sensor_I"].shape, (2448, 2048))
+        self.assertAlmostEqual(out["dx_um"], 0.345)
+        d["dhm"]["lens_na"]["value"] = 1.5
+        with self.assertRaises(ValueError):
+            dhm.lens_setup(Params(d))
+
+    def test_old_saved_noise_gets_the_new_default_but_a_later_choice_stays(self):
+        old, chosen = _d(), _d()
+        old["dhm"]["phase_noise_rad"].update(value=0.03, source="... 0.03 is a transfer assumption, adjustable.")
+        chosen["dhm"]["phase_noise_rad"]["value"] = 0.03
+        self.assertEqual(merge_saved(_d(), old)["dhm"]["phase_noise_rad"]["value"], 0.05)
+        self.assertEqual(merge_saved(_d(), chosen)["dhm"]["phase_noise_rad"]["value"], 0.03)
+
+
+if __name__ == "__main__":
+    unittest.main()

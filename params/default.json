@@ -507,6 +507,42 @@
       "source": "ASSUMED from APL 129, 011101 (2026) Fig. 4 / Sec. Resolution: 228.1 lp/mm = 2.19 um (1064 nm, reflection). Used as Gaussian blur FWHM only.",
       "tag": "assumed"
     },
+    "setup": {
+      "value": "lensless",
+      "unit": "",
+      "source": "lensless or lens (microscope objective, CD round 29)",
+      "tag": "sourced"
+    },
+    "lens_magnification": {
+      "value": 10,
+      "unit": "x",
+      "source": "DHM team code and thesis (DHM_analysis.m: Mag = 10). Their setup at 638 nm; the same value at 1310 nm is an assumption.",
+      "tag": "assumed"
+    },
+    "lens_na": {
+      "value": 0.28,
+      "unit": "",
+      "source": "DHM team code and thesis (NA = 0.28, at 638 nm). Behaviour of this objective at 1310 nm is not known; an ideal lens is assumed.",
+      "tag": "assumed"
+    },
+    "lens_camera_pixel_um": {
+      "value": 3.45,
+      "unit": "um",
+      "source": "DHM team code (p = 3.45 um). An infrared camera for 1310 nm may differ.",
+      "tag": "assumed"
+    },
+    "lens_camera_px_wide": {
+      "value": 2448,
+      "unit": "",
+      "source": "DHM team hologram size 2448 x 2048. The wide side is put along the waveguide row (Y).",
+      "tag": "assumed"
+    },
+    "lens_camera_px_high": {
+      "value": 2048,
+      "unit": "",
+      "source": "DHM team hologram size 2448 x 2048. The short side is put along the light (Z).",
+      "tag": "assumed"
+    },
     "phase_noise_rad": {
       "value": 0.05,
       "unit": "rad",

@@ -398,6 +398,37 @@ def _mla_opd(p, X, Y, pose=None):
     return (n_l - 1) * t_lens + opd_plate, amp_plate
 
 
+def lens_setup(p):
+    """None for the lensless DHM. With a microscope lens: the values that follow from it (ideal lens, coherent light,
+    air between lens and part). Raises ValueError for values that cannot work."""
+    if p.value("dhm", "setup") != "lens":
+        return None
+    M, NA = p.value("dhm", "lens_magnification"), p.value("dhm", "lens_na")
+    cam = p.value("dhm", "lens_camera_pixel_um")
+    wide, high = p.value("dhm", "lens_camera_px_wide"), p.value("dhm", "lens_camera_px_high")
+    if not (M and M > 0 and NA and 0 < NA < 1 and cam and cam > 0 and wide and high):
+        raise ValueError("lens values: magnification and camera pixel above 0, NA between 0 and 1")
+    wide, high, dx = int(wide), int(high), cam / M
+    if not (64 <= wide <= 4096 and 64 <= high <= 4096):
+        raise ValueError("camera pixels must be between 64 and 4096")
+    lam = p.value("wavelength_nm") / 1000.0
+    return {"M": M, "NA": NA, "dx_um": dx, "nx": high, "ny": wide, "fov_z_um": high * dx, "fov_y_um": wide * dx,
+            "resolution_um": lam / NA, "dof_um": lam / (2 * NA ** 2)}
+
+
+def _tilted(pose):
+    return bool(pose) and any(abs(pose[n]["p"]) > 1e-9 or abs(pose[n]["r"]) > 1e-9 for n in ("pic", "mla") if n in pose)
+
+
+def lens_filter(field, dx, NA, lam, pad=128):
+    """Ideal coherent lens: only spatial frequencies up to NA / wavelength reach the camera."""
+    f = np.pad(field, pad, mode="reflect")
+    fx, fy = np.fft.fftfreq(f.shape[1], d=dx), np.fft.fftfreq(f.shape[0], d=dx)
+    F = np.fft.fft2(f)
+    F[(fx[None, :] ** 2 + fy[:, None] ** 2) > (NA / lam) ** 2] = 0
+    return np.fft.ifft2(F)[pad:-pad, pad:-pad]
+
+
 def object_parts(p, pixel_um=None, include_mla=True, pose=None):
     """Per-part object on the top-view grid: (x, y, opd_pic, amp_pic, opd_mla, amp_mla, z_pic, z_mla).
     PIC for x<=0, air gap, MLA for x>Gp-sag. z_* = viewer Z offset (um, up = toward sensor)."""
@@ -416,6 +447,12 @@ def object_parts(p, pixel_um=None, include_mla=True, pose=None):
     xmax = (p.value("mla", "gap_to_pic_um") + p.value("mla", "substrate_thickness_um") + 40.0) if include_mla else 0.0
     x = -fov + dx * (np.arange(int(round((fov + xmax) / dx))) + 0.5)
     y = -halfY + dx * (np.arange(int(round(2 * halfY / dx))) + 0.5)
+    lens = None if pixel_um else lens_setup(p)
+    if lens:                      # the camera sees only its own field, centred on the gap between PIC and MLA
+        k = 2 if _tilted(pose) else 1       # a tilted part is calculated on 2 x 2 camera pixels, to fit a normal PC
+        dx = k * lens["dx_um"]
+        x = p.value("mla", "gap_to_pic_um") / 2 - lens["fov_z_um"] / 2 + dx * (np.arange(lens["nx"] // k) + 0.5)
+        y = -lens["fov_y_um"] / 2 + dx * (np.arange(lens["ny"] // k) + 0.5)
     X, Y = np.meshgrid(x, y, indexing="xy")
     pic_pose, mla_pose = None, None
     if pose is not None:
@@ -522,7 +559,8 @@ def simulate(p, seed=None, pixel_um=None, pose=None):
     dx = float(x[1] - x[0])
     # each part is propagated over its own distance: D - Z (Z up = toward the sensor).
     # Air is field 1 and is propagated once, at D; the parts add as (field - 1).
-    z = p.value("dhm", "sensor_distance_um")
+    lens = None if pixel_um else lens_setup(p)
+    z = 0.0 if lens else p.value("dhm", "sensor_distance_um")        # with a lens the camera sees the focus plane
     # incident plane wave has phase k*Z at height Z (uniform shift = global phase, cancels with propagation)
     fp0 = amp_p * np.exp(1j * 2 * np.pi * opd_p / lam) - 1.0
     fm0 = amp_m * np.exp(1j * 2 * np.pi * opd_m / lam) - 1.0
@@ -537,6 +575,8 @@ def simulate(p, seed=None, pixel_um=None, pose=None):
     else:
         term_m = angular_spectrum(np.exp(1j * 2 * np.pi * z_m / lam) * fm0, dx, z - z_m, lam)
     field_s = angular_spectrum(np.ones_like(fp0), dx, z, lam) + term_p + term_m
+    if lens:
+        field_s = lens_filter(field_s, dx, lens["NA"], lam)
     I = np.abs(field_s) ** 2
     rng = np.random.default_rng(p.value("sampling", "seed") if seed is None else seed)
     sigma = p.value("dhm", "noise_frac") * I.mean()
@@ -544,7 +584,7 @@ def simulate(p, seed=None, pixel_um=None, pose=None):
     return {
         "x": x, "y": y, "dx_um": dx, "lam_um": lam,
         "opd_um": opd, "obj_amp": amp, "obj_phase_wrapped": phase_wrapped(opd, lam),
-        "sensor_I": I, "sensor_I_noisy": I_noisy, "z_um": z,
+        "sensor_I": I, "sensor_I_noisy": I_noisy, "z_um": z, "lens": lens,
     }
 
 
@@ -607,10 +647,14 @@ def reconstruct(p, out, seed=None):
     phase unwrapped along y. Units: um, rad. Relative map only (no absolute phase reference)."""
     from scipy.ndimage import gaussian_filter
     dx, lam, x = out["dx_um"], out["lam_um"], out["x"]
-    R = p.value("dhm", "resolution_um")
+    lens = out.get("lens")
+    R = lens["resolution_um"] if lens else p.value("dhm", "resolution_um")
     sigma_px = (R / 2.355) / dx
     field = out["obj_amp"] * np.exp(1j * 2 * np.pi * out["opd_um"] / lam)
-    blurred = gaussian_filter(field.real, sigma_px) + 1j * gaussian_filter(field.imag, sigma_px)
+    if lens:
+        blurred = lens_filter(field, dx, lens["NA"], lam)
+    else:
+        blurred = gaussian_filter(field.real, sigma_px) + 1j * gaussian_filter(field.imag, sigma_px)
     rng = np.random.default_rng(p.value("sampling", "seed") if seed is None else seed)
     amp = np.abs(blurred) * (1 + rng.normal(0, p.value("dhm", "amp_noise_frac"), blurred.shape))
     phase = np.angle(blurred) + rng.normal(0, p.value("dhm", "phase_noise_rad"), blurred.shape)
@@ -647,7 +691,8 @@ def export_mat(path, p, out, rec):
         "phase_noise_rad": float(rec["phase_noise_rad"]),
         "alias": rec["alias"].astype(np.uint8),
         "channel_array_half_um": float(_channel_half_um(p)),      # simulated only: limits waveguide search
-        "setup": "transmission, IR from below, lensless sensor on top, top view; PIC + gap + MLA (assumed)",
+        "setup": ("transmission, IR from below, " + (f"lens {out['lens']['M']:g}x NA {out['lens']['NA']:g}" if out.get("lens")
+                  else "lensless sensor on top") + ", top view; PIC + gap + MLA (assumed)"),
     }, do_compression=True)
 
 
@@ -779,7 +824,13 @@ def pose_notes(pose, p):
                      f"close to a whole number. A height change of about {lam / (n - 1) / 2:.1f} um brings it back.")
     top = -p.value("pic", "core_height_um") + H / 2 + (pose["mla"]["z"] if pose and "mla" in pose else 0.0)
     room = p.value("dhm", "sensor_distance_um") - top
-    if room < 100:
+    lens = lens_setup(p)
+    if lens:
+        notes.append(f"Lens {lens['M']:g}x, NA {lens['NA']:g} (DHM team values, measured at 638 nm): an ideal lens is assumed at "
+                     f"{lam * 1000:g} nm. The camera sees {lens['fov_z_um']:.0f} um along Z by {lens['fov_y_um']:.0f} um along Y.")
+        if _tilted(pose):
+            notes.append(f"Because a part is tilted, the image is calculated at {2 * lens['dx_um']:.2f} um, not at the camera pixel.")
+    elif room < 100:
         notes.append(f"MLA top is only {room:.1f} um below the sensor (assumed distance)." if room > 0 else
                      f"MLA top is {-room:.1f} um above the sensor: this setup is not possible.")
     notes.append("Model treats each part as a thin sheet. For a part this tall the real edge can shift by several um.")
@@ -840,13 +891,15 @@ def dhm_bundle(p, pose=None):
     rec = reconstruct(p, out)
     ext = float(out["x"][-1] - out["x"][0])
     figs = {}
+    lens = out["lens"]
+    how = f", lens {lens['M']:g}x NA {lens['NA']:g}" if lens else ", lensless"
     for key, arr, title, unit, mask in [
         ("amplitude", rec["amp"], "Amplitude (assumed noise)", "a.u.", rec["alias"]),
         ("phase_wrapped", rec["phase_wrapped"], "Phase, wrapped", "rad", rec["alias"]),
         ("phase_rel", rec["phase_rel"], "Phase, PIC bare = 0", "rad", rec["alias"]),
     ]:
         buf = io.BytesIO()
-        save_figure(buf, arr, title, unit, ext, mask=mask, fmt="PNG")
+        save_figure(buf, arr, title + how, unit, ext, mask=mask, fmt="PNG")
         figs[key] = base64.b64encode(buf.getvalue()).decode("ascii")
     s = summary(p, out)
     s["wg_step_rad"] = rec["wg_step_rad"]
@@ -854,6 +907,7 @@ def dhm_bundle(p, pose=None):
     s["alias_fraction"] = rec["alias_fraction"]
     s["noise_rad"] = rec["phase_noise_rad"]
     s["resolution_um"] = rec["resolution_um"]
+    s["lens"] = lens
     return {"summary": s, "images": figs, "pose_notes": pose_notes(pose, p), "targets": ACCEPTANCE_V5}
 
 

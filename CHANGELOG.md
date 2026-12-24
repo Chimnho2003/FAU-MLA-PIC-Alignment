@@ -2,9 +2,15 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.14 (2026-12-25 00:19)
+
+- The simulated DHM can now be "lensless" or "with lens" (under "DHM and focus layers"). The lens starts from the DHM team's 10x, NA 0.28, and you can change it. Pixel size, focus depth, field of view and the DHM images change with it.
+- With the lens, the camera sees only about 6 of the 16 waveguides.
+
 ## v1.13 (2026-12-24 22:22)
 
 - DHM phase noise is now 0.05 rad by default. You can switch to 0.03 rad (best case) under "DHM and focus layers". The 0.05 value comes from the DHM team's setup with a lens, not from ours.
+- "DHM images" did not work in the installed app before. It works after a new program update: click "Update now" once when the app offers it.
 
 ## v1.12 (2026-12-24 17:51)
 

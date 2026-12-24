@@ -119,6 +119,10 @@
       <details class="part"><summary>FAU</summary><div class="body"><div id="form-fau"></div></div></details>
       <details class="part"><summary>Point cloud</summary><div class="body"><div id="form-points"></div></div></details>
       <details class="part"><summary>DHM and focus layers</summary><div class="body">
+        <div class="row" style="grid-template-columns:auto 1fr"><span>DHM setup</span><select id="dhm-setup">
+          <option value="lensless">lensless</option><option value="lens">with lens</option></select></div>
+        <div id="form-lens"></div>
+        <p class="hint" id="dhm-optics"></p>
         <div class="row" style="grid-template-columns:auto 1fr"><span>Layer thickness from</span><select id="lay-dofsrc">
           <option value="direct">typed depth of field</option><option value="na">effective NA (paper 161)</option></select></div>
         <div class="row" style="grid-template-columns:auto 1fr"><span>Layer spacing</span><select id="lay-mode">
@@ -248,7 +252,8 @@ const LAB = {
   core_height_um: 'Core centre depth below top (um)', lower_cladding_um: 'Lower cladding (um)',
   chip_length_um: 'Chip length, Z (um)', chip_width_um: 'Chip width, Y (um)', chip_thickness_um: 'Chip thickness, X (um)',
   substrate_thickness_um: 'Thickness, Z (um)', plate_height_um: 'Height, X (um)', gap_to_pic_um: 'Gap to PIC (um)',
-  dof_um: 'Depth of field (um)', na_eff: 'Effective NA', sensor_pixel_um: 'Sensor pixel (um)', focus_step_um: 'Focus step (um)',
+  lens_magnification: 'Magnification (x)', lens_na: 'Lens NA', lens_camera_pixel_um: 'Camera pixel (um)',
+  lens_camera_px_wide: 'Camera pixels along Y', lens_camera_px_high: 'Camera pixels along Z', dof_um: 'Depth of field (um)', na_eff: 'Effective NA', sensor_pixel_um: 'Sensor pixel (um)', focus_step_um: 'Focus step (um)',
   paper_wavelength_nm: 'Paper 161 wavelength (nm)', paper_resolution_um: 'Paper 161 resolution (um)',
   paper_si_thickness_um: 'Paper 161 silicon thickness (um)', paper_phase_noise_rad: 'Paper 161 phase noise (rad)',
   layer_gap_um: 'Gap between layers (um)', view_points_per_part: 'Points per part', waveguide_share: 'Share on waveguides',
@@ -275,18 +280,41 @@ function buildForm(node, box) {
     }
   }
 }
+// Microscope lens (ideal, in air). null = lensless.
+function lensOptics() {
+  const d = params.dhm; if (d.setup.value !== 'lens') return null;
+  const M = d.lens_magnification.value, NA = d.lens_na.value, px = d.lens_camera_pixel_um.value / M, lam = params.wavelength_nm.value / 1000;
+  if (!(M > 0 && NA > 0 && NA < 1 && px > 0)) return null;
+  return { px, res: lam / NA, dof: lam / (2 * NA * NA), y: px * d.lens_camera_px_wide.value, z: px * d.lens_camera_px_high.value };
+}
+function lensInfo() {                                   // what the chosen setup does on the part
+  if (!params) return;
+  const lensed = params.dhm.setup.value === 'lens', o = lensOptics();
+  $('dhm-setup').value = params.dhm.setup.value; $('form-lens').hidden = !lensed; $('lay-dofsrc').disabled = lensed;
+  if (lensed && !o) { $('dhm-optics').textContent = 'These lens values cannot work: magnification and pixel above 0, NA between 0 and 1.'; return; }
+  const typed = $('lay-dofsrc').value === 'na' ? 2 * (params.wavelength_nm.value / 1000) / params.optics.na_eff.value ** 2 : params.optics.dof_um.value;
+  const N = params.pic.waveguide_count.value, pitch = params.pic.channel_pitch_um.value;
+  const n = o && Array.from({ length: N }, (_, k) => Math.abs((k - (N - 1) / 2) * pitch) < o.y / 2).filter(Boolean).length;
+  $('dhm-optics').textContent = lensed
+    ? `On the part: pixel ${o.px.toFixed(3)} um, focus depth ${o.dof.toFixed(1)} um, finest detail ${o.res.toFixed(1)} um. Field of view ${o.z.toFixed(0)} um along Z x ${o.y.toFixed(0)} um along Y (about ${n} of ${params.pic.waveguide_count.value} waveguides). Lens values are the DHM team's, from 638 nm; at ${params.wavelength_nm.value} nm an ideal lens is assumed.`
+    : `On the part: pixel ${params.dhm.pixel_um.value} um, focus depth ${(+typed).toFixed(1)} um (assumed), finest detail ${params.dhm.resolution_um.value} um (assumed). Field of view: all waveguides.`;
+}
 function renderForms() {
   const { wavelength_nm, materials, display } = params;
   for (const [id, node] of [['form-pic', params.pic], ['form-mla', params.mla], ['form-fau', params.fau], ['form-points', params.sampling],
     ['form-optics', { ...params.optics, ...display }], ['form-sim', { wavelength_nm, materials }]]) {
     $(id).textContent = ''; buildForm(node, $(id));
   }
+  const d = params.dhm, box = $('form-lens'); box.textContent = '';
+  buildForm({ lens_magnification: d.lens_magnification, lens_na: d.lens_na, lens_camera_pixel_um: d.lens_camera_pixel_um,
+    lens_camera_px_wide: d.lens_camera_px_wide, lens_camera_px_high: d.lens_camera_px_high }, box);
+  lensInfo();
   const sel = $('dhm-noise'), now = params.dhm.phase_noise_rad.value, list = [[0.05, '0.05 rad (default)'], [0.03, '0.03 rad (best case)']];
   if (!list.some(o => o[0] === now)) list.push([now, now + ' rad (saved)']);
   sel.replaceChildren(...list.map(([v, t]) => new Option(t, v, false, v === now)));
 }
 let genTimer = null;
-function paramsChanged() { clearTimeout(genTimer); genTimer = setTimeout(generate, 350); draw(); }
+function paramsChanged() { clearTimeout(genTimer); genTimer = setTimeout(generate, 350); lensInfo(); draw(); }
 
 // ---------- server ----------
 const status = t => { $('status').textContent = t; };
@@ -404,7 +432,7 @@ function makePose(name, G) {
 function focusInfo(G) {
   if (!on['lay-dof']) return null;
   const NA = num(params.optics, 'na_eff', 0.486), lam = num(params, 'wavelength_nm', 1310) / 1000;
-  const dof = $('lay-dofsrc').value === 'na' ? 2 * lam / (NA * NA) : num(params.optics, 'dof_um', 11.1);
+  const lens = lensOptics(), dof = lens ? lens.dof : $('lay-dofsrc').value === 'na' ? 2 * lam / (NA * NA) : num(params.optics, 'dof_um', 11.1);
   const step = $('lay-mode').value === 'step', gap = step ? 0 : num(params.display, 'layer_gap_um', 2);
   const pitch = step ? num(params.optics, 'focus_step_um', 2) : dof + gap;
   let hi = 0, lo = -G.depth;
@@ -1107,6 +1135,8 @@ $('pic-preset').addEventListener('change', async e => {
     renderForms(); fitDone = false; paramsChanged();
   } catch (err) { status('Preset not loaded: ' + err.message); }
 });
+$('dhm-setup').addEventListener('change', e => { params.dhm.setup.value = e.target.value; lensInfo(); draw(); status(`DHM ${e.target.selectedOptions[0].text}. Press "DHM images" to see it.`); });
+$('lay-dofsrc').addEventListener('change', lensInfo);
 $('dhm-noise').addEventListener('change', e => { params.dhm.phase_noise_rad.value = Number(e.target.value); status(`DHM phase noise ${e.target.value} rad. Press "DHM images" to use it.`); });
 $('save').addEventListener('click', async () => { try { const j = await api('/api/save', params); status('Settings saved: ' + j.path); } catch (e) { status('Settings not saved: ' + e.message); } });
 $('reset').addEventListener('click', async () => {
@@ -1117,13 +1147,13 @@ $('reset').addEventListener('click', async () => {
 $('dhm').addEventListener('click', async () => {
   const pose = Object.fromEntries(['pic', 'mla', 'fau'].map(n => [n, activePose(n)])), tilt = ['pic', 'mla'].some(n => pose[n].p || pose[n].r), btn = $('dhm');
   $('dhmbox').hidden = false; $('dhmimgs').textContent = ''; $('dhmtxt').textContent = ''; btn.disabled = true;
-  $('dhmhead').textContent = tilt ? 'Calculating DHM images with tilt, about 2 minutes' : 'Calculating DHM images, about 15 seconds';
+  $('dhmhead').textContent = tilt ? 'Calculating DHM images with tilt, about 2 minutes' : lensOptics() ? 'Calculating DHM images with the lens, about 30 seconds' : 'Calculating DHM images, about 15 seconds';
   try {
     const d = await api('/api/dhm', { params, pose }), s = d.summary, li = t => { const e = document.createElement('li'); e.textContent = t; $('dhmtxt').appendChild(e); };
     $('dhmhead').textContent = 'DHM images of ' + (isZero(pose.mla) && isZero(pose.pic) ? 'the original position' : 'the moved parts');
     for (const [k, b64] of Object.entries(d.images)) { const im = document.createElement('img'); im.src = 'data:image/png;base64,' + b64; im.alt = im.title = k.replace(/_/g, ' '); $('dhmimgs').appendChild(im); }
     d.pose_notes.forEach(li);
-    li(`Waveguide phase step ${s.wg_step_rad.toFixed(2)} rad, noise ${s.noise_rad} rad. Wavelength ${s.wavelength_nm} nm, pixel ${s.grid_dx_um.toFixed(2)} um, sensor at ${s.sensor_distance_um} um (assumed).`);
+    li(`Waveguide phase step ${s.wg_step_rad.toFixed(2)} rad, noise ${s.noise_rad} rad. Wavelength ${s.wavelength_nm} nm, pixel ${s.grid_dx_um.toFixed(2)} um, ${s.lens ? `lens ${s.lens.M}x NA ${s.lens.NA}, focus depth ${s.lens.dof_um.toFixed(1)} um` : `sensor at ${s.sensor_distance_um} um (assumed)`}.`);
     li(`Grey pixels: lens rim too steep to resolve, ${(100 * s.alias_fraction).toFixed(1)} % of the image. One top view cannot separate top and bottom surfaces.`);
   } catch (e) { $('dhmhead').textContent = 'DHM images failed: ' + e.message; }
   btn.disabled = false;
