@@ -19,6 +19,10 @@ from .params import DEFAULT_PATH, Params
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB_INDEX = ROOT / "web" / "index.html"
+# The number CD sees (v1.10, v1.11, ...). Raise version.txt in every push to the app's branch. Read once, so it
+# always names the code that is running.
+VERSION_FILE = ROOT / "version.txt"
+VERSION = "v" + VERSION_FILE.read_text(encoding="utf-8").strip() if VERSION_FILE.exists() else "unknown"
 # the desktop app sets these to a per-user folder (settings and status survive updates)
 USER_PATH = Path(os.environ.get("FAU_PIC_USER_FILE") or ROOT / "params" / "user.json")
 RUNTIME_DIR = Path(os.environ.get("FAU_PIC_RUNTIME_DIR") or ROOT / "runtime")
@@ -148,7 +152,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/version":
             status_file = RUNTIME_DIR / "status.json"
             status = json.loads(status_file.read_text(encoding="utf-8")) if status_file.exists() else None
-            self._json(200, {"running": RUNNING_COMMIT, "started": STARTED, "status": status})
+            self._json(200, {"version": VERSION, "running": RUNNING_COMMIT, "started": STARTED, "status": status})
         elif self.path.startswith("/api/preset/"):
             name = self.path[len("/api/preset/"):]
             allowed = {p.stem: p for p in (ROOT / "params" / "presets").glob("*.json")}

@@ -303,8 +303,8 @@ async function checkVersion() {
     const v = await api('/api/version'), st = v.status, known = st && STATES[st.state];
     const c = /^[0-9a-f]{8,}$/.test(v.running || '') ? v.running.slice(0, 7) : (v.running || 'unknown');
     box.className = known ? known[0] : '';
-    $('vertxt').textContent = (known ? known[1] : st && st.state ? st.state : 'Running') + ' · version ' + c;
-    box.title = [st && st.message, v.started && 'Started ' + v.started].filter(Boolean).join('\n');
+    $('vertxt').textContent = (known ? known[1] : st && st.state ? st.state : 'Running') + ' · version ' + (v.version || 'unknown');
+    box.title = ['Commit ' + c, st && st.message, v.started && 'Started ' + v.started].filter(Boolean).join('\n');
     if (loadedCommit === null) loadedCommit = v.running;
     $('newver').hidden = !v.running || v.running === loadedCommit;
   } catch (e) { box.className = 'bad'; $('vertxt').textContent = 'Viewer server not reachable'; }
