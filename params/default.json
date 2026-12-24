@@ -63,6 +63,12 @@
     }
   },
   "pic": {
+    "core_error_um": {
+      "value": 0.5,
+      "unit": "um",
+      "source": "Guess (CD asked for a position error per core, size not given): standard deviation of each waveguide position in X and Y, random but fixed by the seed. 0 = perfect.",
+      "tag": "guess"
+    },
     "chip_thickness_um": {
       "value": 500,
       "unit": "um",
@@ -155,6 +161,12 @@
     }
   },
   "mla": {
+    "core_error_um": {
+      "value": 0.5,
+      "unit": "um",
+      "source": "Guess (CD asked for a position error per core, size not given): standard deviation of each lens position in X and Y, random but fixed by the seed. 0 = perfect.",
+      "tag": "guess"
+    },
     "design_wavelength_nm": {
       "value": 1550,
       "unit": "nm",
@@ -271,6 +283,12 @@
     }
   },
   "fau": {
+    "core_error_um": {
+      "value": 0.5,
+      "unit": "um",
+      "source": "Guess (CD asked for a position error per core, size not given): standard deviation of each fibre core position in X and Y, random but fixed by the seed. 0 = perfect.",
+      "tag": "guess"
+    },
     "fiber_count": {
       "value": 16,
       "unit": "",

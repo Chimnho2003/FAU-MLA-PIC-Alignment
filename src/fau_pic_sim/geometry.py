@@ -78,6 +78,30 @@ def _count(area_um2, density_per_um2):
     return max(1, int(round(area_um2 * density_per_um2)))
 
 
+CORES = {"pic": ("waveguide_count", "channel_pitch_um", 1), "mla": ("lens_count", "lens_pitch_um", 2),
+         "fau": ("fiber_count", "pitch_um", 3)}
+
+
+def core_offsets(p, part):
+    """Position error of every core of a part, (N, 2) in um: [along the row (model y), up (model z)].
+
+    Each core (waveguide, lens, fibre) sits a little off its nominal place; all point the same way (+Z of the
+    part), only the origins differ. Normal distribution with sd core_error_um, the same for the same seed.
+    Index 0 is the core at the most negative model y."""
+    count, _pitch, k = CORES[part]
+    e = p.value(part, "core_error_um") or 0.0
+    rng = np.random.default_rng([int(p.value("sampling", "seed")), k])
+    return rng.standard_normal((p.value(part, count), 2)) * float(e) + 0.0
+
+
+def core_yz(p, part):
+    """(y, up) of every core in the model frame relative to the row centre and core height, errors included."""
+    count, pitch, _ = CORES[part]
+    n = p.value(part, count)
+    off = core_offsets(p, part)
+    return (np.arange(n) - (n - 1) / 2.0) * p.value(part, pitch) + off[:, 0], off[:, 1]
+
+
 def pic_cloud(p, rng, density, noise=True):
     """PIC edge: top surface (z=0), facet at x=0 tilted by facet_angle.
 
@@ -115,10 +139,9 @@ def pic_cloud(p, rng, density, noise=True):
     lab.append(np.full(n_facet, LABEL_PIC_FACET))
 
     # Channel markers: one dot per waveguide on the facet at core height
-    ys = (np.arange(N) - (N - 1) / 2.0) * pitch
-    zc = -core_h
-    xc = zc * math.tan(a)
-    pts.append(np.column_stack([np.full(N, xc), ys, np.full(N, zc)]))
+    ys, up = core_yz(p, "pic")
+    zc = -core_h + up
+    pts.append(np.column_stack([zc * math.tan(a), ys, zc]))
     nrm.append(np.tile(ideal, (N, 1)))
     lab.append(np.full(N, LABEL_PIC_CHANNEL))
 
@@ -169,13 +192,14 @@ def fau_cloud(p, rng, density, noise=True):
     # Fiber end faces: flat disks of cladding diameter, coplanar with the end face.
     # Sampled as disks (not rings) so the local normal is well-defined.
     rad = clad / 2.0
+    ys, up = core_yz(p, "fau")
     for i in range(N):
-        yc = (i - (N - 1) / 2.0) * pitch
+        yc = ys[i]
         n_fib = _count(math.pi * rad * rad, density)
         r = rad * np.sqrt(rng.uniform(0.0, 1.0, n_fib))
         th = rng.uniform(0.0, 2 * math.pi, n_fib)
         yd = yc + r * np.sin(th)
-        zd = r * np.cos(th)
+        zd = up[i] + r * np.cos(th)
         xd = zd * math.tan(theta)
         pts.append(_displace(np.column_stack([xd, yd, zd]), np.tile(ideal, (n_fib, 1)), rng, sigma))
         nrm.append(np.tile(ideal, (n_fib, 1)))
@@ -218,10 +242,10 @@ def mla_cloud(p, rng, density, noise=True):
     n_sub = _count(2 * half_x * 2 * half_y, density)
     x_s, y_s = _sample_rect(rng, n_sub, (-half_x, half_x), (-half_y, half_y))
     # the substrate top under a lens is hidden by the lens: drop samples inside any footprint
-    yc_all = (np.arange(N) - (N - 1) / 2.0) * pitch
+    yc_all, up = core_yz(p, "mla")
     inside = np.zeros(n_sub, dtype=bool)
-    for yc in yc_all:
-        inside |= x_s * x_s + (y_s - yc) ** 2 < a * a
+    for yc, dz in zip(yc_all, up):
+        inside |= (x_s - dz) ** 2 + (y_s - yc) ** 2 < a * a
     x_s, y_s = x_s[~inside], y_s[~inside]
     n_sub = len(x_s)
     z_s = rng.normal(0.0, sigma_sub, n_sub)
@@ -231,7 +255,7 @@ def mla_cloud(p, rng, density, noise=True):
 
     # Lens caps: uniform in disk of radius a (area-uniform via sqrt)
     for i in range(N):
-        yc = (i - (N - 1) / 2.0) * pitch
+        yc, dz = yc_all[i], up[i]
         n_lens = _count(math.pi * a * a, density)
         r = a * np.sqrt(rng.uniform(0.0, 1.0, n_lens))
         th = rng.uniform(0.0, 2 * math.pi, n_lens)
@@ -239,7 +263,7 @@ def mla_cloud(p, rng, density, noise=True):
         y_l = yc + r * np.sin(th)
         z_l = zc + np.sqrt(R * R - r * r)
         n_vec = np.column_stack([x_l, y_l - yc, z_l - zc]) / R
-        pts.append(_displace(np.column_stack([x_l, y_l, z_l]), n_vec, rng, sigma))
+        pts.append(_displace(np.column_stack([x_l + dz, y_l, z_l]), n_vec, rng, sigma))
         nrm.append(n_vec)
         lab.append(np.full(n_lens, LABEL_MLA_LENS))
 
@@ -299,7 +323,9 @@ def pic_view_cloud(p, rng, noise=True):
 
     # points on the four long faces of every core, spread by face width
     x = rng.uniform(-L, 0.0, n_wg)
-    yc = (rng.integers(0, N, n_wg) - (N - 1) / 2.0) * pitch
+    ys, up = core_yz(p, "pic")
+    k = rng.integers(0, N, n_wg)
+    yc = ys[k]
     w = np.full(n_wg, float(wgW))
     if taper > 0:
         w = wgF + (wgW - wgF) * np.clip(-x / taper, 0.0, 1.0)
@@ -308,7 +334,7 @@ def pic_view_cloud(p, rng, noise=True):
     v = np.where(face == 0, 0.5, np.where(face == 1, -0.5, v))
     u = np.where(face == 2, -0.5, np.where(face == 3, 0.5, u))
     nv = np.array([[0, 0, 1.0], [0, 0, -1.0], [0, -1.0, 0], [0, 1.0, 0]])[face]
-    groups.append((np.column_stack([x, yc + u * w, -(uc + wgH / 2.0) + v * wgH]), nv))
+    groups.append((np.column_stack([x, yc + u * w, -(uc + wgH / 2.0) + up[k] + v * wgH]), nv))
     labels.append(LABEL_PIC_CHANNEL)
     return _stack([g[0] for g in groups], [g[1] for g in groups],
                   [np.full(len(g[0]), k) for g, k in zip(groups, labels)])
@@ -334,10 +360,11 @@ def mla_view_cloud(p, rng, noise=True):
     labels = [LABEL_MLA_TOP, LABEL_MLA_BOTTOM, LABEL_MLA_SIDE, LABEL_MLA_MIDDLE]
 
     zc = -math.sqrt(R * R - a * a)
-    yc = (rng.integers(0, N, n_lens) - (N - 1) / 2.0) * pitch
+    ys, up = core_yz(p, "mla")
+    k = rng.integers(0, N, n_lens)
     r, th = a * np.sqrt(rng.uniform(0.0, 1.0, n_lens)), rng.uniform(0.0, 2 * math.pi, n_lens)
     n_vec = np.column_stack([r * np.cos(th), r * np.sin(th), np.sqrt(R * R - r * r)]) / R
-    pts = n_vec * R + np.column_stack([np.zeros(n_lens), yc, np.full(n_lens, zc)])
+    pts = n_vec * R + np.column_stack([up[k], ys[k], np.full(n_lens, zc)])
     groups.append((_displace(pts, n_vec, rng, sigma), n_vec))
     labels.append(LABEL_MLA_LENS)
     return _stack([g[0] for g in groups], [g[1] for g in groups],

@@ -75,6 +75,7 @@ def generate(data, noise, max_points):
             "y": np.round(pts[:, 1], 2).tolist(),
             "z": np.round(pts[:, 2], 2).tolist(),
             "label": lab.astype(int).tolist(),
+            "core_err": np.round(geometry.core_offsets(p, name), 4).tolist(),      # [along row, up], um
         }
     return out, counts, len(p.unverified())
 
@@ -113,6 +114,7 @@ def analyse(data, noise, max_points):
             "label": lab[idx].astype(int).tolist(),
             "edge": res["edge_pred"][idx].astype(int).tolist(),
             "normal_err": np.round(err, 2).tolist(),
+            "core_err": np.round(geometry.core_offsets(p, name), 4).tolist(),
         }
     return {"report": report, "parts": parts}
 

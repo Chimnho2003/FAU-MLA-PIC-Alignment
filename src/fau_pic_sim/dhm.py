@@ -22,7 +22,7 @@ import math
 
 import numpy as np
 
-from . import axes
+from . import axes, geometry
 from .params import DEFAULT_PATH, Params
 
 
@@ -42,8 +42,7 @@ def _pic_opd(p, X, Y, dx, G, N, pitch, chipT, lc, wgH, uc):
     nCore = _n(p, "pic_core_n_1310")
     core_cov = np.zeros_like(X)
     hw = _waveguide_halfwidth(X, G)
-    for i in range(N):
-        yc = (i - (N - 1) / 2) * pitch
+    for yc in geometry.core_yz(p, "pic")[0]:
         d = hw - np.abs(Y - yc)
         core_cov = np.maximum(core_cov, np.clip(d / dx + 0.5, 0.0, 1.0))
     return ((nSi - 1) * chipT + (nOx - 1) * lc + (nOx - 1) * uc
@@ -63,12 +62,17 @@ def _pose_map(X, Y, dx, dy, rot_deg):
     return np.cos(th) * Xs + np.sin(th) * Ys, -np.sin(th) * Xs + np.cos(th) * Ys
 
 
+def first_core_y(p, name):
+    """Model y of core number 1 (lowest global Y), with its position error."""
+    y = geometry.core_yz(p, name)[0]
+    return float(y[0] if axes.first_y(2, 1.0) < 0 else y[-1])
+
+
 def part_origin_xy(p, name):
     """In-plane origin of a part (x, y): PIC = facet, waveguide 1; MLA = vertex of lens 1."""
-    yF = axes.first_y(p.value("pic", "waveguide_count"), p.value("pic", "channel_pitch_um"))
     if name == "pic":
-        return (0.0, yF)
-    return (p.value("mla", "gap_to_pic_um") - p.value("mla", "lens_sag_um"), yF)
+        return (0.0, first_core_y(p, "pic"))
+    return (p.value("mla", "gap_to_pic_um") - p.value("mla", "lens_sag_um"), first_core_y(p, "mla"))
 
 
 def _channel_half_um(p):
@@ -137,16 +141,9 @@ def _pic_nm1(p, U, V, depth, dx, G, N, pitch, halfY, lc, wgH, uc, chipT):
     """(n - 1) at object points (U, V, depth below the top surface). Layers: cladding to core top,
     core (waveguide coverage), lower cladding, bulk chip. Zero outside the chip."""
     nSi, nOx, nCore = _n(p, "pic_bulk_n_1310"), _n(p, "sio2_n_1310"), _n(p, "pic_core_n_1310")
-    cov = np.zeros_like(U)
-    hw = _waveguide_halfwidth(U, G)
-    for i in range(N):
-        yc = (i - (N - 1) / 2) * pitch
-        cov = np.maximum(cov, np.clip((hw - np.abs(V - yc)) / dx + 0.5, 0.0, 1.0))
+    cov = _pic_cov(p, U, V, dx, G, -depth, uc, wgH)
     Dtot = uc + wgH + lc + chipT
-    core_nm1 = (nCore - 1) * cov + (nOx - 1) * (1 - cov)
-    val = np.where(depth < uc, nOx - 1,
-          np.where(depth < uc + wgH, core_nm1,
-          np.where(depth < uc + wgH + lc, nOx - 1, nSi - 1)))
+    val = np.where(depth < uc + wgH + lc, (nOx - 1) + (nCore - nOx) * cov, nSi - 1)
     inside = (U <= 0) & (depth >= 0) & (depth <= Dtot) & (np.abs(V) <= halfY)
     return np.where(inside, val, 0.0)
 
@@ -168,9 +165,10 @@ def _mla_nm1(p, U, V, zrel):
     u = Cx - U
     rho2 = np.where(u >= 0, R * R - u * u, a * a)
     rho = np.sqrt(np.clip(np.minimum(rho2, a * a), 0.0, None))
-    idx = np.clip(np.round(V / pitch + (N - 1) / 2), 0, N - 1)
-    dy = V - ((idx - (N - 1) / 2) * pitch)
-    in_lens = (U >= Gp - sag) & (U <= Gp) & (dy * dy + zrel * zrel <= rho * rho)
+    idx = np.clip(np.round(V / pitch + (N - 1) / 2), 0, N - 1).astype(int)
+    ys, up = geometry.core_yz(p, "mla")
+    dy, dz = V - ys[idx], zrel - up[idx]
+    in_lens = (U >= Gp - sag) & (U <= Gp) & (dy * dy + dz * dz <= rho * rho)
     in_plate = (U > Gp) & (U <= Gp + thk) & (np.abs(V) <= halfY) & (np.abs(zrel) <= plateH / 2)
     return np.where(in_lens, n_l - 1, np.where(in_plate, n_s - 1, 0.0))
 
@@ -249,14 +247,15 @@ def ray_opd(p, part, X, Y, q, dz_um=0.05, pitch_dx=None, shift=(0.0, 0.0), retur
         G = {"wgF": p.value("pic", "waveguide_facet_width_um"), "wgW": p.value("pic", "waveguide_width_um"),
              "taperL": p.value("pic", "waveguide_taper_length_um")}
         dx = pitch_dx if pitch_dx else p.value("dhm", "pixel_um")
-        zs_lo, zs_hi = -(uc + wgH) - ext - abs(t[2]) - 1, -uc + ext + abs(t[2]) + 1
+        em = float(np.abs(geometry.core_offsets(p, "pic")[:, 1]).max())
+        zs_lo, zs_hi = -(uc + wgH) - ext - abs(t[2]) - 1 - em, -uc + ext + abs(t[2]) + 1 + em
         k0, k1 = int(np.floor(zs_lo / dz_um)), int(np.ceil(zs_hi / dz_um))
         for zk in (np.arange(k0, k1) + 0.5) * dz_um:
             Pm = base + dirv[:, None, None] * zk
-            inside = (Pm[0] <= 0) & (np.abs(Pm[1]) <= _pic_half_y(p)) & (Pm[2] >= -(uc + wgH)) & (Pm[2] <= -uc)
+            inside = (Pm[0] <= 0) & (np.abs(Pm[1]) <= _pic_half_y(p)) & (Pm[2] >= -(uc + wgH) - em) & (Pm[2] <= -uc + em)
             if not np.any(inside):
                 continue
-            cov = _pic_cov(Pm[0], Pm[1], dx, G, N, pitch)
+            cov = _pic_cov(p, Pm[0], Pm[1], dx, G, Pm[2], uc, wgH)
             out += np.where(inside, (nCore - nOx) * cov, 0.0) * dz_um
     else:
         Gp = p.value("mla", "gap_to_pic_um")
@@ -292,13 +291,14 @@ def ray_opd(p, part, X, Y, q, dz_um=0.05, pitch_dx=None, shift=(0.0, 0.0), retur
     return (out, amp_out) if return_amp else out
 
 
-def _pic_cov(U, V, dx, G, N, pitch):
+def _pic_cov(p, U, V, dx, G, Z, uc, wgH):
+    """Waveguide coverage at object points (U along the light, V row, Z height), errors of each core included."""
     """Waveguide core coverage (0..1) at object points (U, V)."""
     cov = np.zeros_like(U)
     hw = _waveguide_halfwidth(U, G)
-    for i in range(N):
-        yc = (i - (N - 1) / 2) * pitch
-        cov = np.maximum(cov, np.clip((hw - np.abs(V - yc)) / dx + 0.5, 0.0, 1.0))
+    for yc, dz in zip(*geometry.core_yz(p, "pic")):
+        here = (Z > -(uc + wgH) + dz) & (Z <= -uc + dz)
+        cov = np.maximum(cov, np.where(here, np.clip((hw - np.abs(V - yc)) / dx + 0.5, 0.0, 1.0), 0.0))
     return cov
 
 
@@ -315,9 +315,10 @@ def _mla_lens_nm1(p, U, V, zrel):
     u = Cx - U
     rho2 = np.where(u >= 0, R * R - u * u, a * a)
     rho = np.sqrt(np.clip(np.minimum(rho2, a * a), 0.0, None))
-    idx = np.clip(np.round(V / pitch + (N - 1) / 2), 0, N - 1)
-    dy = V - ((idx - (N - 1) / 2) * pitch)
-    in_lens = (U >= Gp - sag) & (U <= Gp) & (dy * dy + zrel * zrel <= rho * rho)
+    idx = np.clip(np.round(V / pitch + (N - 1) / 2), 0, N - 1).astype(int)
+    ys, up = geometry.core_yz(p, "mla")
+    dy, dz = V - ys[idx], zrel - up[idx]
+    in_lens = (U >= Gp - sag) & (U <= Gp) & (dy * dy + dz * dz <= rho * rho)
     return np.where(in_lens, n_l - 1, 0.0)
 
 
@@ -380,8 +381,8 @@ def _mla_opd(p, X, Y, pose=None):
     u = Cx - X
     rho2 = np.where(u >= 0, R * R - u * u, a * a)
     rho = np.sqrt(np.clip(np.minimum(rho2, a * a), 0.0, None))
-    idx = np.clip(np.round(Y / pitch + (N - 1) / 2), 0, N - 1)
-    dy = Y - ((idx - (N - 1) / 2) * pitch)
+    idx = np.clip(np.round(Y / pitch + (N - 1) / 2), 0, N - 1).astype(int)
+    dy = Y - geometry.core_yz(p, "mla")[0][idx]                    # lens height error: no effect on a chord along the view
     in_lens = (X >= Gp - sag) & (X <= Gp) & (np.abs(dy) < rho)
     t_lens = np.where(in_lens, 2.0 * np.sqrt(np.clip(rho * rho - dy * dy, 0.0, None)), 0.0)
     lam = p.value("wavelength_nm") / 1000.0
@@ -484,8 +485,7 @@ def pic_object(p, pixel_um=None):
     # core layer: silicon under each waveguide (area coverage by linear sub-pixel estimate), SiO2 elsewhere
     core_cov = np.zeros_like(X)
     hw = _waveguide_halfwidth(X, G)
-    for i in range(N):
-        yc = (i - (N - 1) / 2) * pitch
+    for yc in geometry.core_yz(p, "pic")[0]:
         d = hw - np.abs(Y - yc)                                  # >0 inside waveguide
         core_cov = np.maximum(core_cov, np.clip(d / dx + 0.5, 0.0, 1.0))
     opd = ((nSi - 1) * chipT + (nOx - 1) * lc + (nOx - 1) * uc
@@ -960,7 +960,7 @@ def mla_origin_displacement(p, pose_dx, pose_dy, rot_deg):
     th = np.deg2rad(rot_deg); c, s_ = np.cos(th), np.sin(th)
     N, pitch = p.value("mla", "lens_count"), p.value("mla", "lens_pitch_um")
     x_piv = p.value("mla", "gap_to_pic_um") - p.value("mla", "lens_sag_um")
-    yF = axes.first_y(N, pitch)
+    yF = first_core_y(p, "mla")
     return (pose_dx + (c - 1.0) * x_piv + s_ * yF, pose_dy - s_ * x_piv + (c - 1.0) * yF)
 
 

@@ -197,7 +197,7 @@
     </div>
     <div class="card">
       <h2>Mouse</h2>
-      <p class="hint" style="margin:0">Wheel: zoom at the pointer. Middle button or left drag: pan. Shift + middle button: orbit around the point you press on, or around the middle of the parts when you press on empty space. Right-click a part: set the orbit centre (green dot). Double-click: fit all. Cube: click a side, edge, corner or arrow, or drag it. Drag a coloured arrow or ring on a part: move or turn it, then Confirm.</p>
+      <p class="hint" style="margin:0">Wheel: zoom at the pointer. Middle button or left drag: pan. Shift + middle button: orbit around the point you press on, or around the middle of the parts when you press on empty space. Right-click a part: set the orbit centre (green dot). Double-click: fit all. Cube: click a side, edge, corner or arrow, or drag it. Click the small blue +Z arrow of a waveguide, lens or fibre: six handles appear there. Drag an arrow or ring to move or turn the whole part around that core, then Confirm. A click on empty space hides the handles.</p>
     </div>
   </aside>
 </div>
@@ -251,7 +251,7 @@ const LAB = {
   paper_si_thickness_um: 'Paper 161 silicon thickness (um)', paper_phase_noise_rad: 'Paper 161 phase noise (rad)',
   layer_gap_um: 'Gap between layers (um)', view_points_per_part: 'Points per part', waveguide_share: 'Share on waveguides',
   lens_share: 'Share on lenses', side_share: 'Share on sides and edges', middle_share: 'Share in the middle',
-  points_per_um2: 'Analysis density (1/um2)', seed: 'Random seed'
+  points_per_um2: 'Analysis density (1/um2)', seed: 'Random seed', core_error_um: 'Position error of each core (um)'
 };
 const SKIP = new Set(['min_visible_px']);
 const labelFor = (k, v) => LAB[k] || (s => s.charAt(0).toUpperCase() + s.slice(1))(k.replace(/_(um|nm|deg|px|pct)$/, '').replace(/_/g, ' ')) + (v.unit ? ` (${v.unit})` : '');
@@ -324,7 +324,7 @@ async function generate(first) {
   try {
     const j = await api('/api/generate', { params, noise: true, max_points: 200000 });
     if (no !== genNo) return;                         // a newer request is on its way
-    clouds = j.parts; analysed = false; $('resbox').hidden = true;
+    clouds = j.parts; analysed = false; showPose(); $('resbox').hidden = true;
     status(first === true ? '' : 'Points updated');
   } catch (e) { status('Points not updated. Check the settings: ' + e.message); }
   draw();
@@ -354,10 +354,32 @@ function boxes(G) {        // [x0, x1, y0, y1, z0, z1]; used for fit only, never
   };
 }
 const corners = b => [0, 1, 2, 3, 4, 5, 6, 7].map(i => [b[i & 1], b[2 + (i >> 1 & 1)], b[4 + (i >> 2)]]);
-// Part origins: core centre of waveguide 1 at the facet; tip of lens 1 (number 1 = lowest global Y, as first_y in axes.py); FAU block centre.
-function pivot(name, G) {
-  const y1 = -globalDir('y')[1] * (G.N - 1) * G.pitch / 2;
-  return name === 'pic' ? [0, y1, G.zAxis] : name === 'mla' ? [G.Gp - G.sag, y1, G.zAxis] : [G.XF + G.blockL / 2, 0, 0];
+// Cores: waveguides (at the facet), lenses (at the tip) and fibres (at the FAU face). Core number 1 = lowest global Y, as first_y in axes.py.
+// Each sits a little off its nominal place (core_err from the server: [along the row, up]). The part origin is core 1.
+const CORE = { pic: ['waveguide_count', 'channel_pitch_um', 'Waveguide'], mla: ['lens_count', 'lens_pitch_um', 'Lens'], fau: ['fiber_count', 'pitch_um', 'Fibre'] };
+const coreCount = n => num(params[n], CORE[n][0], 16);
+function coreAt(n, k, G) {                                     // model frame, at the original position
+  const N = coreCount(n), i = globalDir('y')[1] > 0 ? k : N - 1 - k;                 // i counts from the most negative model y
+  const e = clouds && clouds[n] && clouds[n].core_err[i] || [0, 0], y = (i - (N - 1) / 2) * num(params[n], CORE[n][1], 127) + e[0];
+  return n === 'pic' ? [0, y, G.zAxis + e[1]] : n === 'mla' ? [G.Gp - G.sag, y, G.zAxis + e[1]] : [G.XF, y, e[1]];
+}
+const pivot = (name, G) => coreAt(name, 0, G);
+// POSE is stored for core 1. The panel and the handles show the selected core: turning then goes around that core.
+const sel = { pic: 0, mla: 0, fau: 0 };                        // selected core number - 1
+let picked = false;                                            // handles are shown only after a click on a +Z arrow
+const clean = v => Math.abs(v) < 1e-6 ? 0 : v;
+function coreShift(n, q) {                                     // how far the turn alone carries the selected core, user axes
+  const G = geom(), c = coreAt(n, Math.min(sel[n], coreCount(n) - 1), G), o = pivot(n, G), d = [c[0] - o[0], c[1] - o[1], c[2] - o[2]];
+  const r = mulV(rotM(modelPose(n, q)), d), B = basis(n);
+  return [0, 1, 2].map(i => dot(B[i], [r[0] - d[0], r[1] - d[1], r[2] - d[2]]));
+}
+function seen(n) {                                             // change of the selected core from its original place, and the turns
+  const q = { ...POSE[n] }; if (!params) return q;
+  coreShift(n, q).forEach((v, i) => { q['xyz'[i]] = clean(q['xyz'[i]] + v); }); return q;
+}
+function store(n, v) {
+  const q = { ...v };
+  coreShift(n, v).forEach((s, i) => { q['xyz'[i]] = clean(v['xyz'[i]] - s); }); POSE[n] = q;
 }
 function rotM(q) {                                      // q and result in the model frame: Rz(yaw) Ry(pitch) Rx(roll)
   const d = Math.PI / 180, ca = Math.cos(q.yw * d), sa = Math.sin(q.yw * d), cb = Math.cos(q.p * d), sb = Math.sin(q.p * d), cc = Math.cos(q.r * d), sc = Math.sin(q.r * d);
@@ -610,11 +632,38 @@ const RINGK = { p: ['z', 'x'], yw: ['y', 'z'], r: ['x', 'y'] };             // s
 const GCOL = { x: '#dc2626', y: '#15803d', z: '#2563eb', p: '#15803d', yw: '#dc2626', r: '#2563eb' };
 const vadd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], vmul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 const ringPt = (c, k, th, R) => vadd(c, vadd(vmul(axDir(RINGK[k][0]), Math.cos(th) * R), vmul(axDir(RINGK[k][1]), Math.sin(th) * R)));
-function gizmoGeom(G) {
-  if (!params || !on['show-' + part] || (part === 'pic' && picLocked)) return null;
-  const o = pivot(part, G), q = modelPose(part, POSE[part]);
-  return { o, c: [o[0] + q.x, o[1] + q.y, o[2] + q.z], L: 104 / view.scale, R: 70 / view.scale };
+function gizmoGeom(G) {                                        // at the selected core
+  if (!params || !on['show-' + part]) return null;
+  const locked = part === 'pic' && picLocked, o = coreAt(part, Math.min(sel[part], coreCount(part) - 1), G), q = modelPose(part, locked ? zeroPose() : seen(part));
+  return { o, c: [o[0] + q.x, o[1] + q.y, o[2] + q.z], L: 104 / view.scale, R: 70 / view.scale, locked };
 }
+// A small +Z arrow at every core of the shown parts. All arrows of one part are parallel.
+let arrows = [];
+function drawCores(ctx, W, H, G, F) {
+  arrows = []; ctx.save(); ctx.strokeStyle = ctx.fillStyle = GCOL.z; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+  for (const n of ['pic', 'mla', 'fau']) if (on['show-' + n]) for (let k = 0; k < coreCount(n); k++) {
+    let P = coreAt(n, k, G), Q = vadd(P, basis(n)[2]);
+    if (poseFns[n]) { P = poseFns[n](P); Q = poseFns[n](Q); }
+    const way = vadd(Q, vmul(P, -1)); if (F) P[2] = F.show(P[2]);
+    if (view.persp && depth(P) < eye.d * (NEAR - 1)) continue;
+    const S = handleScr(P, W, H), a = S(P), b = S(vadd(P, vmul(way, 18 / view.scale))), dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy);
+    if (m < 4) continue;                                       // points at the viewer
+    const ux = dx / m, uy = dy / m; arrows.push({ n, k, a, b });
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0] - ux * 4, b[1] - uy * 4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(b[0] - ux * 6 - uy * 3, b[1] - uy * 6 + ux * 3); ctx.lineTo(b[0] - ux * 6 + uy * 3, b[1] - uy * 6 - ux * 3); ctx.fill();
+  }
+  ctx.restore();
+}
+// The outer part of an arrow, so the handle along the row stays free at the arrows' feet.
+function coreHit(mx, my) {
+  let best = null, bd = 5;
+  for (const r of arrows) {
+    if (picked && r.n === part && r.k === sel[part]) continue;
+    const d = segDist(mx, my, [r.a[0] + 0.35 * (r.b[0] - r.a[0]), r.a[1] + 0.35 * (r.b[1] - r.a[1])], r.b); if (d < bd) { bd = d; best = r; }
+  }
+  return best;
+}
+function pickCore(n, k) { part = n; sel[n] = k; picked = true; showPose(); draw(); }
 // Handles keep one size on screen; each axis points exactly where the part will move in the picture.
 function handleScr(c, W, H) {
   const s = proj(c), n = nearness(c);
@@ -625,7 +674,7 @@ function segDist(px, py, a, b) {
   return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy);
 }
 function gizmoHit(mx, my, W, H) {
-  const g = params && gizmoGeom(geom()); if (!g) return null;
+  const g = params && picked && gizmoGeom(geom()); if (!g || g.locked) return null;
   const S = handleScr(g.c, W, H), c2 = S(g.c); let best = null, bd = 9;
   for (const k of ['x', 'y', 'z']) {
     const tip = S(vadd(g.c, vmul(axDir(k), g.L)));
@@ -640,10 +689,11 @@ function gizmoHit(mx, my, W, H) {
   return best;
 }
 function drawGizmo(ctx, W, H, G) {
-  const g = gizmoGeom(G); if (!g) return;
+  const g = picked && gizmoGeom(G); if (!g) return;
   const S = handleScr(g.c, W, H), c2 = S(g.c), q = POSE[part];
   const path = pts => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); };
   ctx.save(); ctx.font = '600 12px system-ui, sans-serif'; ctx.lineJoin = 'round';
+  if (g.locked) ctx.filter = 'opacity(0.45)';
   if ($('ghost').checked && pending(part)) {                                  // original origin, and the line to the new one
     const S0 = handleScr(g.o, W, H), o2 = S0(g.o);
     ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]); path([o2, c2]); ctx.stroke(); ctx.setLineDash([]);
@@ -684,22 +734,22 @@ function drawGizmo(ctx, W, H, G) {
 const fmt = (k, v) => (v > 0 ? '+' : v < 0 ? '\u2212' : '') + Math.abs(v).toFixed(isAngle(k) ? 3 : 2) + (isAngle(k) ? ' deg' : ' um');
 const dist = q => Math.hypot(q.x, q.y, q.z);
 function placeMoveBox(W, H, G) {                                            // change from the original position, next to the part
-  const box = $('movebox'), g = gizmoGeom(G), q = POSE[part];
-  if (!g || !pending(part)) { box.hidden = true; return; }
+  const box = $('movebox'), g = gizmoGeom(G), q = seen(part);
+  if (!g || g.locked || !pending(part)) { box.hidden = true; return; }
   const tb = $('movetab'); tb.textContent = '';
   for (const k of AXES) if (q[k]) { const r = tb.insertRow(); r.insertCell().textContent = AXNAME[k]; r.insertCell().textContent = fmt(k, q[k]); }
-  $('movehead').textContent = part.toUpperCase() + ' from original, own axes'; box.hidden = false;
+  $('movehead').textContent = `${part.toUpperCase()} ${CORE[part][2].toLowerCase()} ${sel[part] + 1} from original`; box.hidden = false;
   const c = toScr(g.c, W, H), bw = box.offsetWidth, bh = box.offsetHeight;
   let x = c[0] + 128; if (x + bw > W - 8) x = c[0] - 128 - bw;
   box.style.left = Math.max(8, Math.min(W - bw - 8, x)) + 'px'; box.style.top = Math.max(8, Math.min(H - bh - 8, c[1] - bh / 2)) + 'px';
 }
 function dragGizmo(mx, my) {
-  const g = gizmoGeom(geom()), q = POSE[part], k = gizmo.key; if (!g) return;
+  const g = gizmoGeom(geom()), q = seen(part), k = gizmo.key; if (!g) return;
   const way = isAngle(k) ? vadd(ringPt([0, 0, 0], k, gizmo.th + 1e-3, g.R), vmul(ringPt([0, 0, 0], k, gizmo.th, g.R), -1)) : axDir(k);
   const u = projMove(g.c, way), uu = u[0] * u[0] + u[1] * u[1]; if (uu < 1e-14) return;
   gizmo.raw += ((mx - gizmo.lx) * u[0] + (my - gizmo.ly) * u[1]) / (view.scale * uu) * (isAngle(k) ? 1e-3 * 180 / Math.PI : 1);
   gizmo.lx = mx; gizmo.ly = my;
-  q[k] = +gizmo.raw.toFixed(isAngle(k) ? 3 : 2);
+  q[k] = +gizmo.raw.toFixed(isAngle(k) ? 3 : 2); store(part, q);
   showPose(); draw();
 }
 
@@ -709,10 +759,10 @@ for (const k of AXES) {
   const lab = document.createElement('label'); lab.className = 'ax'; lab.htmlFor = 'pose-' + k; lab.textContent = AXNAME[k]; lab.style.color = GCOL[k];
   lab.title = { x: 'Up, toward the sensor', y: 'Along the row', z: 'Along the light', p: 'Turn about Y', yw: 'Turn about X', r: 'Turn about Z' }[k];
   const btn = (s, t) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = t; b.setAttribute('aria-label', `${AXNAME[k]} ${s > 0 ? 'plus' : 'minus'} one step`);
-    b.addEventListener('click', () => { const st = +$(isAngle(k) ? 'step-deg' : 'step-um').value; pushUndo(); POSE[part][k] = +(POSE[part][k] + s * st).toFixed(4); showPose(); draw(); }); return b; };
+    b.addEventListener('click', () => { const st = +$(isAngle(k) ? 'step-deg' : 'step-um').value; pushUndo(); const v = seen(part); v[k] = +(v[k] + s * st).toFixed(4); store(part, v); showPose(); draw(); }); return b; };
   const inp = document.createElement('input'); inp.type = 'number'; inp.step = 'any'; inp.id = 'pose-' + k; inputs[k] = inp;
   inp.addEventListener('focus', () => { inp.before_ = { ...POSE[part] }; });
-  inp.addEventListener('input', () => { if (inp.before_) { undo.push([part, inp.before_, { ...CONF[part] }]); inp.before_ = null; } POSE[part][k] = +inp.value || 0; showPose(inp); draw(); });
+  inp.addEventListener('input', () => { if (inp.before_) { undo.push([part, inp.before_, { ...CONF[part] }]); inp.before_ = null; } const v = seen(part); v[k] = +inp.value || 0; store(part, v); showPose(inp); draw(); });
   inp.addEventListener('blur', () => showPose());
   const u = document.createElement('span'); u.className = 'u'; u.textContent = isAngle(k) ? 'deg' : 'um';
   $('pose').append(lab, btn(-1, '\u2212'), inp, btn(1, '+'), u);
@@ -721,23 +771,23 @@ function confirmMove() { if (!pending(part)) return; CONF[part] = { ...POSE[part
 function pushUndo() { undo.push([part, { ...POSE[part] }, { ...CONF[part] }]); if (undo.length > 200) undo.shift(); }
 function undoMove() { const u = undo.pop(); if (!u) return; POSE[u[0]] = u[1]; CONF[u[0]] = u[2]; part = u[0]; showPose(); draw(); }
 function showPose(typing) {
-  const q = POSE[part], locked = part === 'pic' && picLocked;
+  const q = seen(part), locked = part === 'pic' && picLocked;
   document.querySelectorAll('[data-part]').forEach(b => b.setAttribute('aria-pressed', b.dataset.part === part));
-  if (axesSpec) $('posehead').textContent = `Along the ${part.toUpperCase()}'s own axes. +Z goes toward the ${axDir('z')[0] > 0 ? (part === 'fau' ? 'fibres' : part === 'mla' ? 'FAU' : 'MLA') : (part === 'pic' ? 'back of the PIC' : 'PIC')}.`;
+  if (axesSpec && params) $('posehead').textContent = `${CORE[part][2]} ${sel[part] + 1} of ${coreCount(part)}. ${picked ? '' : 'Click a blue +Z arrow to show the handles. '}Along the ${part.toUpperCase()}'s own axes. +Z goes toward the ${axDir('z')[0] > 0 ? (part === 'fau' ? 'fibres' : part === 'mla' ? 'FAU' : 'MLA') : (part === 'pic' ? 'back of the PIC' : 'PIC')}.`;
   $('lockrow').hidden = !locked; $('posearea').hidden = locked; $('pic-relock').hidden = part !== 'pic';
   for (const k of AXES) { if (inputs[k] !== typing) inputs[k].value = +q[k].toFixed(4); inputs[k].classList.toggle('moved', !!q[k]); }
-  $('moved').textContent = isZero(q) ? 'At the original position' : `Moved ${dist(q).toFixed(2)} um from original` + (pending(part) ? '' : ', confirmed');
-  $('pose-reset').disabled = isZero(q); $('pose-ok').disabled = !pending(part); $('pose-undo').disabled = !undo.length;
+  $('moved').textContent = isZero(POSE[part]) ? 'At the original position' : (dist(q) < 0.005 ? 'Turned around this core, which stays in place' : `Moved ${dist(q).toFixed(2)} um from original`) + (pending(part) ? '' : ', confirmed');
+  $('pose-reset').disabled = isZero(POSE[part]); $('pose-ok').disabled = !pending(part); $('pose-undo').disabled = !undo.length;
   showCheck();
 }
 // Origin of the selected part seen from the global origin, in true scale.
 function globalPos(n) {
-  const G = geom(false), o = pivot(n, G), g = globalOrigin(G), q = activePose(n), d = [o[0] + q.x - g[0], o[1] + q.y - g[1], o[2] + q.z - g[2]];
+  const G = geom(false), o = coreAt(n, Math.min(sel[n], coreCount(n) - 1), G), g = globalOrigin(G), q = modelPose(n, n === 'pic' && picLocked ? zeroPose() : seen(n)), d = [o[0] + q.x - g[0], o[1] + q.y - g[1], o[2] + q.z - g[2]];
   return AXK.map(k => dot(globalDir(k), d) + 0);
 }
 function showGlobal() {
   const box = $('globalpos'); box.textContent = ''; if (!params || !axesSpec) return;
-  const head = document.createElement('b'), row = document.createElement('div'); head.textContent = `${part.toUpperCase()} origin in the global axes, um`;
+  const head = document.createElement('b'), row = document.createElement('div'); head.textContent = `${part.toUpperCase()} ${CORE[part][2].toLowerCase()} ${sel[part] + 1} in the global axes, um`;
   globalPos(part).forEach((v, i) => { const s = document.createElement('span'), l = document.createElement('b'); l.textContent = AXNAME[AXK[i]] + ' '; l.style.color = GCOL[AXK[i]]; s.append(l, (Math.abs(v) < 0.005 ? 0 : v).toFixed(2).replace('-', '\u2212')); row.append(s); });
   box.append(head, row);
 }
@@ -906,6 +956,7 @@ function draw() {
   drawGrid(W, H, dpr, G, F);
   drawPoints(ctx, W, H, dpr, G, F);
   if (on['lay-global']) drawGlobal(ctx, W, H, globalOrigin(G, F ? F.show(groundZ(G)) : groundZ(G)));       // over the points, so it is never hidden
+  drawCores(ctx, W, H, G, F);
   drawGizmo(ctx, W, H, G);
   for (const P of [orbitDot || orbitSet]) if (P) { const q = toScr(P, W, H); ctx.fillStyle = '#22C55E'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, 7); ctx.fill(); ctx.stroke(); }     // orbit centre
   drawScale(ctx, W, H); drawCube(ctx, W); placeMoveBox(W, H, G); showGlobal();
@@ -936,10 +987,12 @@ cvEl.addEventListener('mousedown', e => {
   if (!params) return;
   cancelAnimationFrame(anim); $('menu').hidden = true;
   const [mx, my] = xy(e), W = cvEl.clientWidth, H = cvEl.clientHeight;
-  const cube = e.button === 0 ? cubeHit(mx, my, W) : null, hit = e.button === 0 && !cube ? gizmoHit(mx, my, W, H) : null;
-  if (hit) { pushUndo(); gizmo = { ...hit, lx: mx, ly: my, raw: POSE[part][hit.key] }; }
+  const cube = e.button === 0 ? cubeHit(mx, my, W) : null, core = e.button === 0 && !cube ? coreHit(mx, my) : null;
+  if (core) { pickCore(core.n, core.k); return; }                  // only shows the handles, nothing moves
+  const hit = e.button === 0 && !cube ? gizmoHit(mx, my, W, H) : null;
+  if (hit) { pushUndo(); gizmo = { ...hit, lx: mx, ly: my, raw: seen(part)[hit.key] }; }
   else if (e.button <= 1) {
-    drag = { x: e.clientX, y: e.clientY, mode: cube ? 'cube' : e.shiftKey ? 'orbit' : 'pan', cube, far: 0 };
+    drag = { x: e.clientX, y: e.clientY, mode: cube ? 'cube' : e.shiftKey ? 'orbit' : 'pan', cube, far: 0, left: e.button === 0 };
     if (drag.mode === 'orbit') drag.c = orbitDot = orbitSet || pickPoint(mx, my, W, H) || partsCentre();
     if (cube && cube.dir) drag.c = cubeCentre();
     if (orbitDot) draw();
@@ -954,13 +1007,14 @@ window.addEventListener('mousemove', e => {
     draw(); return;
   }
   if (e.target !== cvEl || !cam) return;
-  const [mx, my] = xy(e), c = cubeHit(mx, my, cvEl.clientWidth), h = c ? null : gizmoHit(mx, my, cvEl.clientWidth, cvEl.clientHeight);
+  const [mx, my] = xy(e), c = cubeHit(mx, my, cvEl.clientWidth), a = c ? null : coreHit(mx, my), h = c || a ? null : gizmoHit(mx, my, cvEl.clientWidth, cvEl.clientHeight);
   const ch = JSON.stringify([c, h && h.key]) !== JSON.stringify([cubeHover, hover && hover.key]);
-  cubeHover = c; hover = h; cvEl.style.cursor = c || h ? 'pointer' : 'grab'; cvEl.title = c ? c.tip : ''; if (ch) draw();
+  cubeHover = c; hover = h; cvEl.style.cursor = c || h || a ? 'pointer' : 'grab'; cvEl.title = c ? c.tip : a ? `${a.n.toUpperCase()} ${CORE[a.n][2].toLowerCase()} ${a.k + 1}` : ''; if (ch) draw();
 });
 window.addEventListener('mouseup', () => {
   if (gizmo) { const u = undo[undo.length - 1]; if (u && AXES.every(k => u[1][k] === POSE[part][k])) undo.pop(); showPose(); }
   const d = drag; drag = gizmo = orbitDot = null; cvEl.style.cursor = 'grab';
+  if (d && d.left && !d.cube && d.far <= 4 && picked) { picked = false; showPose(); }           // a click on empty space hides the handles
   if (d && d.cube && d.far <= 4) { if (d.cube.turn) turn(d.cube.turn); else lookFrom(d.cube.dir); } else if (params) draw();
 });
 cvEl.addEventListener('auxclick', e => e.preventDefault());
@@ -979,7 +1033,7 @@ cvEl.addEventListener('wheel', e => {
   touched = true; view.ox += a / view.scale * (1 - 1 / f); view.oy += b / view.scale * (1 - 1 / f); view.scale *= f; draw();
 }, { passive: false });
 cvEl.addEventListener('dblclick', e => { if (!cubeHit(...xy(e), cvEl.clientWidth)) { fitDone = false; draw(); } });
-window.addEventListener('keydown', e => { if (e.key === 'Escape') $('menu').hidden = true; if (e.key === 'Enter' && !/BUTTON|SELECT|SUMMARY/.test(document.activeElement.tagName) && (document.activeElement.tagName !== 'INPUT' || document.activeElement.closest('#pose'))) confirmMove(); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { $('menu').hidden = true; if (picked) { picked = false; showPose(); draw(); } } if (e.key === 'Enter' && !/BUTTON|SELECT|SUMMARY/.test(document.activeElement.tagName) && (document.activeElement.tagName !== 'INPUT' || document.activeElement.closest('#pose'))) confirmMove(); });
 window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/INPUT|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); undoMove(); } });
 new ResizeObserver(() => { if (!touched) fitDone = false; draw(); }).observe($('stage'));
 
@@ -990,7 +1044,7 @@ for (const id of Object.keys(on)) $(id).addEventListener('click', () => {
   if (id.startsWith('show-') && !touched) fitDone = false;
   draw();
 });
-document.querySelectorAll('[data-part]').forEach(b => b.addEventListener('click', () => { part = b.dataset.part; if (!on['show-' + part]) $('show-' + part).click(); showPose(); draw(); }));
+document.querySelectorAll('[data-part]').forEach(b => b.addEventListener('click', () => { if (part !== b.dataset.part) picked = false; part = b.dataset.part; if (!on['show-' + part]) $('show-' + part).click(); showPose(); draw(); }));
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { $(b.dataset.close).hidden = true; if (b.dataset.close === 'resbox') generate(true); }));
 for (const id of ['lay-mode', 'lay-dofsrc', 'lay-focus', 'mode', 'ghost']) $(id).addEventListener('change', draw);
 $('lay-k').addEventListener('input', draw);

@@ -16,6 +16,7 @@ PLATE_H = 2001.0
 
 def _simulate(dx=0.0, dy=0.0, rot=0.0, plate_h=PLATE_H):
     d = json.load(open(DEFAULT_PATH, encoding="utf-8"))
+    d["mla"]["core_error_um"]["value"] = 0.0            # these tests are about a perfect part
     d["mla"]["plate_height_um"]["value"] = plate_h
     d["dhm"]["mla_pose_dx_um"]["value"] = dx
     d["dhm"]["mla_pose_dy_um"]["value"] = dy

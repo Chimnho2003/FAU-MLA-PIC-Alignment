@@ -43,6 +43,7 @@ class Stage1(unittest.TestCase):
         self.assertAlmostEqual(angle, 8.0, places=6)
 
     def test_channel_count_and_pitch(self):
+        self.p.set_value("pic", "core_error_um", value=0.0)
         pts, nrm, lab = geometry.pic_cloud(self.p, self.rng, density=0.02, noise=False)
         ch = pts[lab == geometry.LABEL_PIC_CHANNEL]
         self.assertEqual(len(ch), 16)
@@ -72,6 +73,7 @@ class Stage1(unittest.TestCase):
     def test_view_cloud_dense_top_bottom_waveguides_sparse_elsewhere(self):
         """CD 2026-12-23: many points on top, bottom, waveguides; few on sides and in the middle."""
         g, p = geometry, self.p
+        p.set_value("pic", "core_error_um", value=0.0)
         cnt = lambda lab: {g.LABEL_NAMES[k]: int(n) for k, n in zip(*np.unique(lab, return_counts=True))}
         pts, nrm, lab = g.pic_view_cloud(p, self.rng, noise=False)
         c = cnt(lab)
