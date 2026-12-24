@@ -2,6 +2,10 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.12 (2026-12-24 17:51)
+
+- The core arrows have two colours: light blue on the PIC, dark blue on the MLA and FAU, so you can tell crossing arrows apart.
+
 ## v1.11 (2026-12-24 16:11)
 
 - The blue arrows on the cores are 3 times larger. They still grow and shrink when you zoom. The PIC and MLA arrows now cross each other in the gap.

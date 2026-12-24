@@ -643,9 +643,11 @@ function gizmoGeom(G) {                                        // at the selecte
 // meet, and far below the pitch, so neighbours never touch.
 const arrowLen = G => 3 * Math.max(8, Math.min(40, 0.4 * (G.Gp - G.sag), 0.3 * G.pitch));   // um, 108 with the defaults (CD)
 const ARROW = { shaft: 0.14, head: 0.45, headLen: 0.4 };       // shares of the length
+// [fill, edge] per part (CD): PIC light blue, MLA and FAU dark blue, so crossing arrows can be told apart
+const ARROWCOL = { pic: ['#38BDF8', '#075985'], mla: ['#1E3A8A', '#FFFFFF'], fau: ['#1E3A8A', '#FFFFFF'] };
 let arrows = [];
 function drawCores(ctx, W, H, G, F) {
-  arrows = []; ctx.save(); ctx.fillStyle = ctx.strokeStyle = GCOL.z; ctx.lineWidth = 0.6; ctx.lineJoin = 'round';
+  arrows = []; ctx.save(); ctx.lineWidth = 1; ctx.lineJoin = 'round';
   const L = arrowLen(G);
   for (const n of ['pic', 'mla', 'fau']) if (on['show-' + n]) for (let k = 0; k < coreCount(n); k++) {
     let P = coreAt(n, k, G), Q = vadd(P, vmul(basis(n)[2], L));
@@ -656,7 +658,7 @@ function drawCores(ctx, W, H, G, F) {
     const px = view.scale * nearness(P) * L, hw = ARROW.head * px / 2, sw = ARROW.shaft * px / 2;       // half widths in pixels
     if (Math.max(a[0], b[0]) < -hw || Math.min(a[0], b[0]) > W + hw || Math.max(a[1], b[1]) < -hw || Math.min(a[1], b[1]) > H + hw) continue;
     arrows.push({ n, k, a, b, hw });
-    ctx.beginPath();
+    [ctx.fillStyle, ctx.strokeStyle] = ARROWCOL[n]; ctx.beginPath();
     if (m < hw) ctx.arc(a[0], a[1], hw, 0, 7);                 // points at the viewer: a disc
     else {
       const ux = dx / m, uy = dy / m, nx = -uy, ny = ux, t = [b[0] - dx * ARROW.headLen, b[1] - dy * ARROW.headLen];
