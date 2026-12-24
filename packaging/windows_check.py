@@ -29,7 +29,7 @@ EXE = "PML CPO.exe"
 PORT = 8765
 CDP = 9333
 OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"   # older commit of the update branch: forces a download
-FROM_REF = "eb55280"        # the version before the newest one that was tested: self-update starts here
+FROM_REF = "d3baa6d"        # the version before the newest one that was tested: self-update starts here
 UPGRADE = Path(r"D:\upgrade\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
 # the version folders on the user's PC when the cleanup arrived, v1.1 to v1.9 without v1.3
 OLD_SET = ["edd4d6a", "b408e2b", "a36d841", "a63c195", "95faa16", "8420f9c", "e6da41a", "eb55280"]
@@ -355,15 +355,17 @@ def upgrade_check(published, release, commit, version, build, out, r, apps):
     api("/api/save", dict(params, upgrade_test="kept"))
     kill_all()
     have = [p for p in vdir.iterdir() if p.is_dir()]
-    assert [p.name for p in have] == ["eb55280"], names()
-    for name in OLD_SET:
-        if name != "eb55280":
-            shutil.copytree(have[0], vdir / name)
+    # the published program names the folder by commit (up to build 27) or by number
+    assert len(have) == 1 and have[0].name in ("eb55280", "v1.9"), names()
+
+    def pile_up():
+        for name in OLD_SET:
+            if not (vdir / name).exists() and not (name == have[0].name or (name == "eb55280" and have[0].name == "v1.9")):
+                shutil.copytree(have[0], vdir / name, ignore=shutil.ignore_patterns("commit.txt"))
     outside = [data / "keep.txt", vdir / "my note.txt", vdir / "my folder" / "a.txt", UPGRADE / "my note.md"]
     for f in outside:
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text("keep me")
-    r["before"] = names()
 
     # as on the user's PC: the old program first takes the new code, then offers the new program
     app = start(commit, FAU_PIC_RELEASE_API=release)
@@ -371,6 +373,8 @@ def upgrade_check(published, release, commit, version, build, out, r, apps):
     page = Page()
     wait("the Update now button", lambda: page.centre("#pml-update button"), 60)
     r["old_program_shows"] = page.js("document.querySelector('header').innerText")
+    pile_up()      # after the old program's own cleanup, so the new program finds them all
+    r["before"] = names()
     busy = open(vdir / "edd4d6a" / "version_in_use.txt", "w")     # a folder that cannot be deleted right now
     try:
         page.click("#pml-update button")
