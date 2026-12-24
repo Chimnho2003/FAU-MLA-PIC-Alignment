@@ -339,7 +339,7 @@ def dhm_check(page, shot):
     # "Find waveguides" (scipy.ndimage.shift inside the packed program), with the 10x lens, then without a lens
     peak = lambda: ps("[int]((Get-Process 'PML CPO' | Measure-Object PeakWorkingSet64 -Maximum).Maximum / 1MB)")
     for name, value in (("find_10x", "10"), ("find_lensless", "lensless")):
-        page.js(f"const s3 = $('dhm-setup'); s3.value = '{value}'; s3.dispatchEvent(new Event('change', {{ bubbles: true }}))")
+        page.js(f"{{ const e = $('dhm-setup'); e.value = '{value}'; e.dispatchEvent(new Event('change', {{ bubbles: true }})); }}")
         time.sleep(1)
         t0 = time.time()
         page.click("#findwg")
