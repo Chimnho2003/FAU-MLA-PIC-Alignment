@@ -29,7 +29,7 @@ EXE = "PML CPO.exe"
 PORT = 8765
 CDP = 9333
 OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"   # older commit of the update branch: forces a download
-FROM_REF = "6c051e6"        # the version before the newest one that was tested: self-update starts here
+FROM_REF = "854a700"        # the version before the newest one that was tested: self-update starts here
 UPGRADE = Path(r"D:\upgrade\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
 # the version folders on the user's PC when the cleanup arrived, v1.1 to v1.9 without v1.3
 OLD_SET = ["edd4d6a", "b408e2b", "a36d841", "a63c195", "95faa16", "8420f9c", "e6da41a", "eb55280"]
@@ -291,6 +291,20 @@ def arrows_check(page, shot):
     return res
 
 
+def dhm_check(page, shot):
+    """The "DHM images" button, in the installed program (it needs libraries the start page does not)."""
+    page.click("#dhm")
+    head = lambda: page.js("$('dhmhead').textContent")
+    wait("the DHM images", lambda: head().startswith(("DHM images of", "DHM images failed")), 180)
+    time.sleep(2)
+    res = {"head": head(), "images": page.js("[...$('dhmimgs').querySelectorAll('img')].filter(i => i.naturalWidth > 0).length"),
+           "text": page.js("$('dhmtxt').innerText")}
+    shot("dhm")
+    assert res["head"].startswith("DHM images of") and res["images"] == 3 and "noise 0.05 rad" in res["text"], res
+    assert not page.errors(), page.errors()
+    return res
+
+
 class Release(http.server.BaseHTTPRequestHandler):
     """A release served by this computer, holding the Setup under test."""
     setup_file = manifest = None      # not "setup": the request handler has a method of that name
@@ -532,6 +546,7 @@ exit 0""").splitlines()}
             page = wait("the reloaded page", lambda: page.js("typeof arrows !== 'undefined' && arrows.length > 10") and page, 90)
             time.sleep(3)
             r["5_arrows_and_handles"] = arrows_check(page, lambda name: desktop_shot(out / f"window_{name}.png"))
+            r["5_dhm_images"] = dhm_check(page, lambda name: desktop_shot(out / f"window_{name}.png"))
             kill_all()
 
         # 6 program update by a click
