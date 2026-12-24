@@ -29,7 +29,7 @@ EXE = "PML CPO.exe"
 PORT = 8765
 CDP = 9333
 OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"   # older commit of the update branch: forces a download
-FROM_REF = "92d14e2"        # the version before the newest one that was tested: self-update starts here
+FROM_REF = "e1dfb5c"        # the version before the newest one that was tested: self-update starts here
 UPGRADE = Path(r"D:\upgrade\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
 # the version folders on the user's PC when the cleanup arrived, v1.1 to v1.9 without v1.3
 OLD_SET = ["edd4d6a", "b408e2b", "a36d841", "a63c195", "95faa16", "8420f9c", "e6da41a", "eb55280"]
@@ -310,7 +310,7 @@ def dhm_check(page, shot):
     res["analysis"] = page.js("$('resbox').hidden ? 'failed' : $('results').textContent.slice(0, 120)")
     assert "normal error" in res["analysis"], res
     # the DHM with a microscope lens: much finer pixels, so more memory and time
-    page.js("$('resbox').hidden = true; const s = $('dhm-setup'); s.value = 'lens'; s.dispatchEvent(new Event('change', { bubbles: true }))")
+    page.js("$('resbox').hidden = true; const s = $('dhm-setup'); s.value = '10'; s.dispatchEvent(new Event('change', { bubbles: true }))")
     wait("the lens values", lambda: "0.345" in page.js("$('dhm-optics').textContent"), 30)
     res["lens_hint"] = page.js("$('dhm-optics').textContent.slice(0, 200)")
     assert "pixel 0.345 um" in res["lens_hint"] and "focus depth 8.4 um" in res["lens_hint"], res
@@ -323,6 +323,20 @@ def dhm_check(page, shot):
                        "server_peak_MB": ps("[int]((Get-Process 'PML CPO' | Measure-Object PeakWorkingSet64 -Maximum).Maximum / 1MB)")}
     shot("dhm_lens")
     assert res["lens_dhm"]["head"].startswith("DHM images of") and res["lens_dhm"]["images"] == 3 and "lens 10x" in res["lens_dhm"]["text"], res
+    # the second lens choice
+    page.js("const s2 = $('dhm-setup'); s2.value = '20'; s2.dispatchEvent(new Event('change', { bubbles: true }))")
+    wait("the 20x values", lambda: page.js("$('dhm-setup').value") == "20" and "0.345" not in page.js("$('dhm-optics').textContent"), 30)
+    res["lens20_hint"] = page.js("$('dhm-optics').textContent.slice(0, 200)")
+    t0 = time.time()
+    page.click("#dhm")
+    wait("the DHM images with the 20x lens", lambda: head().startswith(("DHM images of", "DHM images failed")) and not page.js("$('dhm').disabled"), 600)
+    res["lens20_dhm"] = {"head": head(), "seconds": round(time.time() - t0),
+                         "images": page.js("[...$('dhmimgs').querySelectorAll('img')].filter(i => i.naturalWidth > 0).length"),
+                         "text": page.js("$('dhmtxt').innerText")[:600],
+                         "server_peak_MB": ps("[int]((Get-Process 'PML CPO' | Measure-Object PeakWorkingSet64 -Maximum).Maximum / 1MB)")}
+    shot("dhm_lens20")
+    assert res["lens20_dhm"]["head"].startswith("DHM images of") and res["lens20_dhm"]["images"] == 3 and "20x" in res["lens20_dhm"]["text"], res
+    assert not page.errors(), page.errors()
     assert not page.errors(), page.errors()
     return res
 
