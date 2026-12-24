@@ -1,0 +1,53 @@
+# PML CPO: what changed in each version
+
+Newest on top. Times are Taipei time (when the version was saved to GitHub).
+
+## v1.10 (2026-12-24 15:00)
+
+- Versions now have numbers (v1.1, v1.2, ...) instead of codes. The number is at the top right.
+- The app deletes old versions by itself and keeps only the running one and the one before it.
+- Update messages and folder names show the number.
+- This change needs a new program: click "Update now" once when the app offers it.
+
+## v1.9 (2026-12-24 14:01)
+
+- The arrows on the cores and the move handles have a real size, like the parts: they grow and shrink when you zoom.
+
+## v1.8 (2026-12-24 12:57)
+
+- A small +Z arrow on every core. Click one to get the move handles at that core; turning goes around it.
+- Each core has its own small position error (a guess of 0.5 um).
+
+## v1.7 (2026-12-24 03:12)
+
+- PIC has its own axes: +Z on PIC and on MLA both mean "closer together".
+- The global axes moved 5 mm away from the parts, so every part has positive X, Y and Z.
+
+## v1.6 (2026-12-24 02:38)
+
+- New axes: X up, Y sideways, Z along the light.
+- Fixed global axes on the ground, and the part's global position in the panel.
+
+## v1.5 (2026-12-24 00:23)
+
+- Removed the background behind the view cube.
+
+## v1.4 (2026-12-23 23:49)
+
+- Orbit works like in Fusion, with a new view cube (names, coloured axes, smooth turns).
+- A Confirm button for moves; the ground stays fixed.
+
+## v1.3 (2026-12-23 22:48)
+
+- Ground grid and perspective view, with a button for a flat view.
+- Points only (no solid covers), the move from the original position is shown, view cube at the top right.
+- Part sizes updated: MLA height 2 mm, PIC width 5 mm.
+
+## v1.2 (2026-12-23 22:12)
+
+- Parts are drawn as clouds of points.
+- PIC default size: 0.5 mm thick, 5 mm long (assumed).
+
+## v1.1 (2026-12-23 21:32)
+
+- First version you had: the parts in 3D, the settings, and the DHM images that read back where the MLA is.
