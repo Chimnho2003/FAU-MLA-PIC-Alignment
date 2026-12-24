@@ -29,7 +29,7 @@ EXE = "PML CPO.exe"
 PORT = 8765
 CDP = 9333
 OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"   # older commit of the update branch: forces a download
-FROM_REF = "e1dfb5c"        # the version before the newest one that was tested: self-update starts here
+FROM_REF = "1be3580"        # the version before the newest one that was tested: self-update starts here
 UPGRADE = Path(r"D:\upgrade\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
 # the version folders on the user's PC when the cleanup arrived, v1.1 to v1.9 without v1.3
 OLD_SET = ["edd4d6a", "b408e2b", "a36d841", "a63c195", "95faa16", "8420f9c", "e6da41a", "eb55280"]
@@ -336,6 +336,21 @@ def dhm_check(page, shot):
                          "server_peak_MB": ps("[int]((Get-Process 'PML CPO' | Measure-Object PeakWorkingSet64 -Maximum).Maximum / 1MB)")}
     shot("dhm_lens20")
     assert res["lens20_dhm"]["head"].startswith("DHM images of") and res["lens20_dhm"]["images"] == 3 and "20x" in res["lens20_dhm"]["text"], res
+    # "Find waveguides" (scipy.ndimage.shift inside the packed program), with the 10x lens, then without a lens
+    peak = lambda: ps("[int]((Get-Process 'PML CPO' | Measure-Object PeakWorkingSet64 -Maximum).Maximum / 1MB)")
+    for name, value in (("find_10x", "10"), ("find_lensless", "lensless")):
+        page.js(f"const s3 = $('dhm-setup'); s3.value = '{value}'; s3.dispatchEvent(new Event('change', {{ bubbles: true }}))")
+        time.sleep(1)
+        t0 = time.time()
+        page.click("#findwg")
+        wait("the found waveguides", lambda: not page.js("$('findwg').disabled") and page.js("$('wghead').textContent").startswith(("Found", "Find waveguides failed")), 900)
+        res[name] = {"head": page.js("$('wghead').textContent"), "seconds": round(time.time() - t0),
+                     "table_rows": page.js("document.querySelectorAll('#wgbody tr').length"),
+                     "points": page.js("found ? [found.d.points.length, found.d.truth.length] : null"),
+                     "server_peak_MB_so_far": peak()}
+        shot(name)
+        assert res[name]["head"].startswith("Found") and res[name]["table_rows"] > 1, res
+    assert res["find_10x"]["head"].startswith("Found 6 of 6 waveguides in view"), res
     assert not page.errors(), page.errors()
     assert not page.errors(), page.errors()
     return res
