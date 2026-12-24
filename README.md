@@ -60,5 +60,6 @@ Own window, own taskbar icon, no browser. Code: `desktop/`, packaging: `packagin
 - Name: `desktop/config.py`. Icon: `assets/app.ico`, made from `assets/PML_logo.png`.
 - Settings: `%APPDATA%\PML CPO\user.json` (not `params\user.json` in the old folder). An old settings file is copied once if it exists.
 - Updates: new Python code from branch `UPDATE_BRANCH` is downloaded every 5 minutes. A new `.exe` is needed when `exe_build.txt` in the code is higher than the `.exe` build (`EXE_BUILD` in `desktop/config.py`). Then the app shows a message with the release link and keeps the current code.
+- Versions: the number comes from `version.txt` in the update branch (top right in the app). Downloaded code is kept in `%APPDATA%\PML CPO\versions\vX.Y`; only the running version and the one before it are kept. Every version has an entry in `CHANGELOG.md`, or the Windows build fails.
 - Install: download `PML-CPO-Setup.exe` from the `desktop-latest` release and run it. Later program versions show an "Update now" button in the app.
 - From source (dev): `pip install -r requirements-desktop.txt`, then `python -m desktop.main`.
