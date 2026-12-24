@@ -25,7 +25,8 @@ a = Analysis(   # noqa: F821
     pathex=[ROOT],
     datas=datas,
     # the simulation is loaded from code/src at run time, so its libraries must be listed here
-    hiddenimports=["numpy", "scipy", "scipy.spatial", "scipy.ndimage", "PIL.Image", "fau_pic_sim"],
+    hiddenimports=["numpy", "scipy", "scipy.io", "scipy.spatial", "scipy.ndimage",
+                   "PIL.Image", "PIL.ImageDraw", "PIL.ImageFont", "fau_pic_sim"],
     excludes=["tkinter"],
 )
 pyz = PYZ(a.pure)   # noqa: F821

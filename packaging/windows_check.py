@@ -304,6 +304,11 @@ def dhm_check(page, shot):
                                    " return s ? [s.value, ...[...s.options].map(o => o.value)] : null; })()")
     assert res["noise_choices"] and res["noise_choices"][0] == "0.05" and "0.03" in res["noise_choices"][1:], res
     assert res["head"].startswith("DHM images of") and res["images"] == 3 and "noise 0.05 rad" in res["text"], res
+    page.js("$('dhmbox').hidden = true")
+    page.click("#analyse")
+    wait("the surface analysis", lambda: page.js("!$('resbox').hidden || /failed/i.test(document.body.innerText)"), 180)
+    res["analysis"] = page.js("$('resbox').hidden ? 'failed' : $('results').textContent.slice(0, 120)")
+    assert "normal error" in res["analysis"], res
     assert not page.errors(), page.errors()
     return res
 
