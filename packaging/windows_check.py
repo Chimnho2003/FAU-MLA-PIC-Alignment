@@ -28,7 +28,7 @@ EXE = "PML CPO.exe"
 PORT = 8765
 CDP = 9333
 OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"   # older commit of the update branch: forces a download
-FROM_REF = "95faa16"        # version before the last change of a page address or its data (/api/axes "global"): self-update starts here
+FROM_REF = "8420f9c"        # version before the last change of a page address or its data (core_err): self-update starts here
 INSTALL = Path(r"D:\check\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
 
 
