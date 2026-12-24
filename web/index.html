@@ -641,7 +641,7 @@ function gizmoGeom(G) {                                        // at the selecte
 // A +Z arrow at every core of the shown parts, with a real size in the scene: it grows and shrinks with the parts.
 // All arrows of one part are parallel. Length in um: short enough that PIC and MLA arrows facing each other do not
 // meet, and far below the pitch, so neighbours never touch.
-const arrowLen = G => Math.max(8, Math.min(40, 0.4 * (G.Gp - G.sag), 0.3 * G.pitch));
+const arrowLen = G => 3 * Math.max(8, Math.min(40, 0.4 * (G.Gp - G.sag), 0.3 * G.pitch));   // um, 108 with the defaults (CD)
 const ARROW = { shaft: 0.14, head: 0.45, headLen: 0.4 };       // shares of the length
 let arrows = [];
 function drawCores(ctx, W, H, G, F) {
@@ -669,26 +669,32 @@ function drawCores(ctx, W, H, G, F) {
   }
   ctx.restore();
 }
-// Clickable: the drawn arrow and a few pixels around it, but never as far as half way to the next core.
+// Clickable: the drawn arrow and a few pixels around it, but never as far as half way to the next core. The PIC and MLA
+// arrows cross in the gap, so the arrow head under the pointer wins over the other arrow's shaft, and where both have the
+// same part there, the one whose foot is nearer. With handles open, the selected core's own arrow is left to the handles.
 function coreHit(mx, my, any) {
   let best = null, bd = Infinity;
   for (const r of arrows) {
-    if (!any && picked && r.n === part && r.k === sel[part]) continue;
     const near = arrows.find(o => o.n === r.n && Math.abs(o.k - r.k) === 1);
     const room = near ? 0.45 * Math.max(Math.hypot(near.a[0] - r.a[0], near.a[1] - r.a[1]), 4) : Infinity;
     const d = segDist(mx, my, r.a, r.b);
-    if (d <= Math.min(Math.max(5, r.hw + 2), room) && d < bd) { bd = d; best = r; }
+    if (d > Math.min(Math.max(5, r.hw + 2), room)) continue;
+    const dx = r.b[0] - r.a[0], dy = r.b[1] - r.a[1], m2 = dx * dx + dy * dy;
+    const t = m2 ? Math.max(0, Math.min(1, ((mx - r.a[0]) * dx + (my - r.a[1]) * dy) / m2)) : 0;   // 0 foot, 1 tip
+    const score = (t >= 0.6 ? 0 : 1000) + 10 * Math.max(0, d - r.hw / 2) + t;
+    if (score < bd) { bd = score; best = r; }
   }
-  return best;
+  return best && !any && picked && best.n === part && best.k === sel[part] ? null : best;
 }
 // What is under the pointer: a core arrow or a move handle. Where they cross, the arrow wins only if it is big enough to
-// see and the pointer is on its body; its foot sits on the handle along the row, which must stay free to drag.
+// see and the pointer is on its body; its foot sits on the handle along the row, which must stay free to drag. The arrows
+// of the facing part reach across that handle too, so right on a handle line the handle wins over them.
 function underPointer(mx, my, W, H) {
   let core = coreHit(mx, my), hit = gizmoHit(mx, my, W, H);
   if (core && hit) {
     const dx = core.b[0] - core.a[0], dy = core.b[1] - core.a[1], m2 = dx * dx + dy * dy;
     const t = m2 ? ((mx - core.a[0]) * dx + (my - core.a[1]) * dy) / m2 : 0;
-    if (m2 >= 36 && t >= 0.25 && segDist(mx, my, core.a, core.b) <= core.hw + 2) hit = null; else core = null;
+    if (m2 >= 36 && t >= 0.25 && segDist(mx, my, core.a, core.b) <= core.hw + 2 && !(core.n !== part && hit.d <= 5)) hit = null; else core = null;
   }
   return { core, hit };
 }
@@ -709,12 +715,12 @@ function gizmoHit(mx, my, W, H) {
   for (const k of ['x', 'y', 'z']) {
     const tip = S(vadd(g.c, vmul(axDir(k), g.L)));
     if (Math.hypot(tip[0] - c2[0], tip[1] - c2[1]) < 12) continue;       // axis points at the viewer: not draggable
-    const d = segDist(mx, my, c2, tip); if (d < bd) { bd = d; best = { key: k }; }
+    const d = segDist(mx, my, c2, tip); if (d < bd) { bd = d; best = { key: k, d }; }
   }
   if (best) return best;
   for (const k of ['p', 'yw', 'r']) for (let i = 0; i < 72; i++) {
     const t = i * Math.PI / 36, d = segDist(mx, my, S(ringPt(g.c, k, t, g.R)), S(ringPt(g.c, k, t + Math.PI / 36, g.R)));
-    if (d < bd) { bd = d; best = { key: k, th: t }; }
+    if (d < bd) { bd = d; best = { key: k, th: t, d }; }
   }
   return best;
 }

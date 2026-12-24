@@ -2,6 +2,10 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.11 (2026-12-24 16:11)
+
+- The blue arrows on the cores are 3 times larger. They still grow and shrink when you zoom. The PIC and MLA arrows now cross each other in the gap.
+
 ## v1.10 (2026-12-24 15:00)
 
 - Versions now have numbers (v1.1, v1.2, ...) instead of codes. The number is at the top right.
