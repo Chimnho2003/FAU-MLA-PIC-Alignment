@@ -300,6 +300,9 @@ def dhm_check(page, shot):
     res = {"head": head(), "images": page.js("[...$('dhmimgs').querySelectorAll('img')].filter(i => i.naturalWidth > 0).length"),
            "text": page.js("$('dhmtxt').innerText")}
     shot("dhm")
+    res["noise_choices"] = page.js("(() => { const s = [...document.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === '0.03'));"
+                                   " return s ? [s.value, ...[...s.options].map(o => o.value)] : null; })()")
+    assert res["noise_choices"] and res["noise_choices"][0] == "0.05" and "0.03" in res["noise_choices"][1:], res
     assert res["head"].startswith("DHM images of") and res["images"] == 3 and "noise 0.05 rad" in res["text"], res
     assert not page.errors(), page.errors()
     return res
