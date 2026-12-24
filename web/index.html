@@ -123,6 +123,8 @@
           <option value="direct">typed depth of field</option><option value="na">effective NA (paper 161)</option></select></div>
         <div class="row" style="grid-template-columns:auto 1fr"><span>Layer spacing</span><select id="lay-mode">
           <option value="dof_gap">thickness + 2 um gap</option><option value="step">2 um focus step</option></select></div>
+        <div class="row" style="grid-template-columns:auto 1fr"><span>DHM phase noise</span><select id="dhm-noise"></select></div>
+        <p class="hint">Used by "DHM images". 0.05 rad is from the DHM team's setup with a microscope lens, not measured on ours. 0.03 rad is the best case. "Save settings" keeps your choice.</p>
         <div id="form-optics"></div></div></details>
       <details class="part"><summary>Materials and wavelength</summary><div class="body"><div id="form-sim"></div></div></details>
     </div>
@@ -279,6 +281,9 @@ function renderForms() {
     ['form-optics', { ...params.optics, ...display }], ['form-sim', { wavelength_nm, materials }]]) {
     $(id).textContent = ''; buildForm(node, $(id));
   }
+  const sel = $('dhm-noise'), now = params.dhm.phase_noise_rad.value, list = [[0.05, '0.05 rad (default)'], [0.03, '0.03 rad (best case)']];
+  if (!list.some(o => o[0] === now)) list.push([now, now + ' rad (saved)']);
+  sel.replaceChildren(...list.map(([v, t]) => new Option(t, v, false, v === now)));
 }
 let genTimer = null;
 function paramsChanged() { clearTimeout(genTimer); genTimer = setTimeout(generate, 350); draw(); }
@@ -1102,6 +1107,7 @@ $('pic-preset').addEventListener('change', async e => {
     renderForms(); fitDone = false; paramsChanged();
   } catch (err) { status('Preset not loaded: ' + err.message); }
 });
+$('dhm-noise').addEventListener('change', e => { params.dhm.phase_noise_rad.value = Number(e.target.value); status(`DHM phase noise ${e.target.value} rad. Press "DHM images" to use it.`); });
 $('save').addEventListener('click', async () => { try { const j = await api('/api/save', params); status('Settings saved: ' + j.path); } catch (e) { status('Settings not saved: ' + e.message); } });
 $('reset').addEventListener('click', async () => {
   if (!$('reset').dataset.sure) { $('reset').dataset.sure = 1; $('reset').textContent = 'Click again to reset'; setTimeout(() => { delete $('reset').dataset.sure; $('reset').textContent = 'Reset to defaults'; }, 4000); return; }

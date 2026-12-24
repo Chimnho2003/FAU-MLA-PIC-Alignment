@@ -2,6 +2,10 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.13 (2026-12-24 22:22)
+
+- DHM phase noise is now 0.05 rad by default. You can switch to 0.03 rad (best case) under "DHM and focus layers". The 0.05 value comes from the DHM team's setup with a lens, not from ours.
+
 ## v1.12 (2026-12-24 17:51)
 
 - The core arrows have two colours: light blue on the PIC, dark blue on the MLA and FAU, so you can tell crossing arrows apart.

@@ -37,7 +37,18 @@ class TestDhmIO(unittest.TestCase):
             rb = dhm.readback(f)
         self.assertEqual(rb["waveguides_found"], p.value("pic", "waveguide_count"))
         self.assertAlmostEqual(rb["pitch_um"], p.value("pic", "channel_pitch_um"), delta=2 * out["dx_um"])
-        self.assertGreater(rec["snr_wg"], 10)
+        # the waveguide step is about 0.31 rad: 6 times the default noise (0.05 rad), over 10 times the best case (0.03)
+        self.assertGreater(rec["snr_wg"], 5)
+        self.assertGreater(rec["wg_step_rad"] / 0.03, 10)
+
+    def test_readback_counts_waveguides_at_any_noise_draw(self):
+        p = _p()
+        out = dhm.simulate(p, pixel_um=1.1)
+        with tempfile.TemporaryDirectory() as td:
+            f = os.path.join(td, "dhm.mat")
+            for seed in (1, 2, 3):
+                dhm.export_mat(f, p, out, dhm.reconstruct(p, out, seed=seed))
+                self.assertEqual(dhm.readback(f)["waveguides_found"], p.value("pic", "waveguide_count"))
 
 
 if __name__ == "__main__":

@@ -32,6 +32,11 @@ RUNTIME_DIR = Path(os.environ.get("FAU_PIC_RUNTIME_DIR") or ROOT / "runtime")
 SUPERSEDED = {("pic", "chip_thickness_um"): 300, ("pic", "chip_length_um"): 2000, ("mla", "plate_height_um"): 140}
 
 
+# A file saved before the DHM phase noise default became 0.05 rad carries the old 0.03 and the old source text. CD could
+# not type this value in the app then, so it is not a choice. A 0.03 picked since has the new source text and stays.
+OLD_NOISE_SOURCE = "0.03 is a transfer assumption"
+
+
 def merge_saved(defaults, saved, path=()):
     """Defaults with the saved values put on top. New entries, sources and tags come from the defaults,
     so a file saved by an older version still works."""
@@ -39,6 +44,9 @@ def merge_saved(defaults, saved, path=()):
         if not isinstance(node, dict) or not isinstance(saved.get(k), dict):
             continue
         if "value" in node and "tag" in node:
+            if path + (k,) == ("dhm", "phase_noise_rad") and saved[k].get("value") == 0.03 \
+                    and OLD_NOISE_SOURCE in str(saved[k].get("source", "")):
+                continue
             if "value" in saved[k] and SUPERSEDED.get(path + (k,), object()) != saved[k]["value"]:
                 node["value"] = saved[k]["value"]
         else:

@@ -668,9 +668,10 @@ def true_width_um(p, x_um):
     return w1 + (w2 - w1) * t
 
 
-def readback(path, x_col_um=-100.0, thr_rad=0.25):   # 0.25 rad = 5 x phase noise
+def readback(path, x_col_um=-100.0, thr_rad=0.22):
     """Read the .mat back. Reports waveguides at one PIC column and the limits of one top view."""
     from scipy.io import loadmat
+    from scipy.ndimage import gaussian_filter1d
     m = loadmat(path)
     dx = float(m["pixel_um"].squeeze())
     lam = float(m["wavelength_um"].squeeze())
@@ -678,7 +679,8 @@ def readback(path, x_col_um=-100.0, thr_rad=0.25):   # 0.25 rad = 5 x phase nois
     rel = m["phase_rel"]
     col = int(np.argmin(np.abs(x - x_col_um)))
     prof = rel[:, col]
-    on = prof > thr_rad
+    # a waveguide is only about 0.33 rad high, so single-pixel noise (0.05 rad) is averaged out before the threshold
+    on = gaussian_filter1d(prof, 1.0) > thr_rad
     segs, start = [], None
     for i, v in enumerate(on):
         if v and start is None:

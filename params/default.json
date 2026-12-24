@@ -448,7 +448,7 @@
     "paper_phase_noise_rad": {
       "value": 0.03,
       "unit": "rad",
-      "source": "APL 129, 011101 (2026, paper 161) Fig. 2: phase noise about 0.02 to 0.035 rad for 1 to 20 averaged frames (read from the plot, approximate). Same value as dhm.phase_noise_rad.",
+      "source": "APL 129, 011101 (2026, paper 161) Fig. 2: phase noise about 0.02 to 0.035 rad for 1 to 20 averaged frames (read from the plot, approximate). Used as the best case of dhm.phase_noise_rad.",
       "tag": "sourced"
     },
     "depth_of_field_formula": {
@@ -508,9 +508,9 @@
       "tag": "assumed"
     },
     "phase_noise_rad": {
-      "value": 0.03,
+      "value": 0.05,
       "unit": "rad",
-      "source": "APL 129, 011101 (2026, paper 161) Fig. 2: phase noise about 0.02 to 0.035 rad for 1 to 20 averaged frames. That setup is reflection at 1064 nm; ours is transmission at 1310 nm. 0.03 is a transfer assumption, adjustable.",
+      "source": "DHM team thesis: 11 nm phase noise measured at 638 nm, about 0.053 rad at 1310 nm, on their setup with a microscope lens. Not measured on our setup (CD, round 28). Best case 0.03 rad: APL 129, 011101 (2026, paper 161) Fig. 2, reflection at 1064 nm.",
       "tag": "assumed"
     },
     "amp_noise_frac": {
