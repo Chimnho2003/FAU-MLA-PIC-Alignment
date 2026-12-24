@@ -186,7 +186,7 @@ def view_check(page):
     the picture must, and each input must be drawn quickly."""
     picture = f"document.querySelector('{VIEW}').toDataURL()"
     text = "document.body.innerText.split('\\n').filter(t => /\\bum\\b|mm\\b|scale/i.test(t)).join(' | ')"
-    painted = (f"(() => {{ const c = document.querySelector('{VIEW}'), d = c.getContext('2d')"
+    painted = (f"(() => {{ const c = document.querySelector('{VIEW}'); if (!c) return 0; const d = c.getContext('2d')"   # 0: page still loading
                ".getImageData(0, 0, c.width, c.height).data; let n = 0;"
                "for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; })()")
     wait("points in the view", lambda: page.js(painted) > 5000, 60)
@@ -230,9 +230,10 @@ def arrows_check(page, shot):
     assert not page.js("picked"), "handles shown before any click"
     # click an arrow: handles appear, nothing moves
     before = page.js(pose)
-    hit = page.js("(() => { const W = cvEl.clientWidth, H = cvEl.clientHeight; for (const r of arrows.filter(a => a.n === 'mla'))"
-                  " for (const t of [0.6, 0.8, 0.4, 1]) { const x = r.a[0] + t*(r.b[0]-r.a[0]), y = r.a[1] + t*(r.b[1]-r.a[1]),"
-                  " c = underPointer(x, y, W, H).core; if (c) return [x, y, c.n, c.k]; } return null; })()")
+    hit = page.js("(() => { const W = cvEl.clientWidth, H = cvEl.clientHeight; for (const r of arrows.filter(a => a.n === 'mla')) {"
+                  " const B = cvEl.getBoundingClientRect(); for (const t of [0.6, 0.8, 0.4, 1]) {"   # whole window pixels, as a mouse reports them
+                  " const x = Math.round(B.x + r.a[0] + t*(r.b[0]-r.a[0])) - B.x, y = Math.round(B.y + r.a[1] + t*(r.b[1]-r.a[1])) - B.y,"
+                  " c = underPointer(x, y, W, H).core; if (c && c.n === 'mla') return [x, y, c.n, c.k]; } } return null; })()")
     assert hit, "no clickable MLA arrow at the home view"
     n, k = hit[2], hit[3]
     page.click_at(at(hit[:2]))
@@ -240,7 +241,8 @@ def arrows_check(page, shot):
     res["click"] = {"core": f"{n} {k + 1}", "handles_shown": page.js("!!picked && !!gizmoGeom(geom())"),
                     "nothing_moved": page.js(pose) == before}
     assert res["click"]["handles_shown"] and res["click"]["nothing_moved"], res["click"]
-    assert page.js(f"part === '{n}' && sel[part] === {k}"), "handles at another core"
+    got = page.js("[part, sel[part]]")
+    assert got == [n, k], f"clicked {n} core {k + 1} at {hit[:2]}, handles at {got[0]} core {got[1] + 1}"
     shot("handles_home")
     # drag one handle axis at the home view
     for axis in ("y", "z", "x"):
