@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from desktop import updater
+from desktop import updater, versions
 
 
 def make_code(root, name, exe_build=None):
@@ -81,10 +81,6 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(kind, "needs_exe")
         self.assertIn("newer program", msg)
         self.assertIn("releases", msg)
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TestSettingsMigration(unittest.TestCase):
@@ -206,3 +202,143 @@ class TestProgramUpdate(unittest.TestCase):
         self.assertEqual(updater.commit_name(d), "built-in")
         (d / "built_commit.txt").write_text("edd4d6a1234567890\n")
         self.assertEqual(updater.commit_name(d), "edd4d6a")
+
+
+# the folders on the user's PC when the cleanup arrived
+OLD_SET = ["edd4d6a", "b408e2b", "a36d841", "a63c195", "95faa16", "8420f9c", "e6da41a", "eb55280"]
+
+
+def zip_get(sha, number=None, fail=False):
+    """A fake GitHub: the branch is at `sha`, its zip holds code with version.txt `number`."""
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr(f"REPO-{sha}/src/fau_pic_sim/app.py", "# test\n")
+        if number:
+            zf.writestr(f"REPO-{sha}/version.txt", number + "\n")
+
+    def get(url, accept=None, timeout=0):
+        if "api.github.com" in url:
+            return json.dumps({"sha": sha}).encode()
+        if fail:
+            raise OSError("connection lost")
+        return buf.getvalue()
+    return get
+
+
+class TestVersionsAndCleanup(unittest.TestCase):
+    def setUp(self):
+        self.data = Path(tempfile.mkdtemp())
+        self.root = self.data / "versions"
+        self.bundled = make_code(tempfile.mkdtemp(), "code")
+        (self.bundled / "built_commit.txt").write_text("1111111\n")
+        (self.bundled / "version.txt").write_text("1.10\n")
+        for name in OLD_SET:
+            make_code(self.root, name)
+        updater.save_state(self.data, {"active": "eb55280", "bad": [], "build": 19})
+
+    def names(self):
+        return sorted(p.name for p in self.root.iterdir() if p.is_dir())
+
+    def start(self, build):
+        updater.settle(self.data, build, self.bundled)
+        updater.cleanup(self.data)
+        return updater.choose_code(self.bundled, self.data, 1, build)
+
+    def test_names(self):
+        self.assertEqual(updater.version_name(self.bundled), "v1.10")
+        self.assertEqual(updater.version_name(self.root / "eb55280"), "v1.9")
+        self.assertEqual(updater.commit_name(self.root / "eb55280"), "eb55280")
+
+    def test_new_program_leaves_only_the_one_before(self):
+        outside = [self.data / "user.json", self.data / "keep" / "note.txt", self.root / "my notes" / "a.txt",
+                   self.root / "readme.txt"]
+        for f in outside:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("keep")
+        self.assertEqual(self.start(25), self.bundled)
+        self.assertEqual(self.names(), ["my notes", "v1.9"])
+        self.assertTrue(all(f.read_text() == "keep" for f in outside))
+        self.assertEqual(updater.load_state(self.data)["previous"], "v1.9")
+        self.assertEqual(self.start(25), self.bundled)      # a second start changes nothing
+        self.assertEqual(self.names(), ["my notes", "v1.9"])
+
+    def test_old_program_already_downloaded_the_new_code(self):
+        new = make_code(self.root, "1111111")          # same commit as the new program carries
+        (new / "version.txt").write_text("1.10\n")
+        updater.save_state(self.data, {"active": "1111111", "bad": [], "build": 19})
+        self.assertEqual(self.start(25), self.bundled)
+        self.assertEqual(self.names(), ["v1.9"])
+
+    def test_same_program_keeps_running_download(self):
+        st = updater.load_state(self.data)
+        st["previous"] = "e6da41a"
+        updater.save_state(self.data, st)
+        self.assertEqual(self.start(19).name, "v1.9")
+        self.assertEqual(self.names(), ["v1.8", "v1.9"])
+
+    def test_two_updates_in_a_row(self):
+        from desktop import main as dm
+
+        class Srv:
+            def start(self, code, commit):
+                self.code = code
+
+            def stop(self):
+                pass
+
+            def healthy(self):
+                return True
+
+        class Window:
+            def run_js(self, js):
+                pass
+        self.start(0)
+        srv = Srv()
+        real = updater.check
+        for sha, number in (("2" * 40, "1.11"), ("3" * 40, "1.12")):
+            updater.check = lambda b, d, e, i=0: real(b, d, e, i, get=zip_get(sha, number))
+            try:
+                dm.update_step(srv, self.bundled, self.data, Window())
+            finally:
+                updater.check = real
+            self.assertEqual(srv.code.name, "v" + number)
+        self.assertEqual(self.names(), ["v1.11", "v1.12"])
+
+    def test_interrupted_and_failed_downloads(self):
+        (self.root / "tmpab12cd_9" / "x").mkdir(parents=True)      # program killed during a download
+        kind, msg, _ = updater.check(self.bundled, self.data, 1, 25, get=zip_get("2" * 40, "1.11", fail=True))
+        self.assertEqual(kind, "offline")
+        self.assertNotIn("2222222", msg)
+        self.assertEqual(self.start(25), self.bundled)
+        self.assertEqual(self.names(), ["v1.9"])
+
+    def test_number_not_raised_does_not_overwrite(self):
+        a = updater.download_code("2" * 40, self.data, get=zip_get("2" * 40, "1.11"))
+        b = updater.download_code("3" * 40, self.data, get=zip_get("3" * 40, "1.11"))
+        self.assertEqual((a.name, b.name), ("v1.11", "v1.11 (2)"))
+        self.assertEqual(updater.commit_name(b), "3333333")
+        self.assertEqual(updater.download_code("2" * 40, self.data, get=None), a)
+
+    def test_folder_in_use_stays_whole(self):
+        busy = self.root / "edd4d6a"
+        real = Path.rename
+
+        def rename(p, target):
+            if p.name in ("edd4d6a", "v1.1"):
+                raise OSError("in use")
+            return real(p, target)
+        Path.rename = rename
+        try:
+            self.start(25)
+        finally:
+            Path.rename = real
+        self.assertTrue((busy / "src" / "fau_pic_sim" / "app.py").is_file())
+        self.assertEqual(self.names(), ["edd4d6a", "v1.9"])
+        self.start(25)
+        self.assertEqual(self.names(), ["v1.9"])
+
+
+if __name__ == "__main__":
+    unittest.main()

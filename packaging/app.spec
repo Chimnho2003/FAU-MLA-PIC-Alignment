@@ -11,6 +11,7 @@ datas = [
     (os.path.join(ROOT, "web"), "code/web"),
     (os.path.join(ROOT, "params"), "code/params"),
     (os.path.join(ROOT, "exe_build.txt"), "code"),
+    (os.path.join(ROOT, "version.txt"), "code"),
     (os.path.join(ROOT, "assets"), "assets"),
 ]
 datas += collect_data_files("webview")

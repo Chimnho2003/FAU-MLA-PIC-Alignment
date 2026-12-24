@@ -176,12 +176,15 @@ def update_step(srv, bundled, data, window, reload=True):
     kind, value, sha = updater.check(bundled, data, config.EXE_BUILD, build_id())
     if kind == "update":
         st = updater.load_state(data)
+        old = updater.choose_code(bundled, data, config.EXE_BUILD, build_id())
         srv.stop()
         srv.start(value, sha[:7])
         if srv.healthy():
+            st["previous"] = old.name if old.parent.name == "versions" else None
             st["active"], st["build"] = value.name, build_id()
             updater.save_state(data, st)
-            write_status(data, "updated", f"running {sha[:7]}", sha[:7])
+            updater.cleanup(data)
+            write_status(data, "updated", f"running {updater.version_name(value)}", sha[:7])
             if reload:
                 # not load_url: WebView2 ignores the address it already shows, so the old page would stay
                 window.run_js("location.reload()")
@@ -191,7 +194,8 @@ def update_step(srv, bundled, data, window, reload=True):
             updater.save_state(data, st)
             code = updater.choose_code(bundled, data, config.EXE_BUILD, build_id())
             srv.start(code, updater.commit_name(code))
-            write_status(data, "rolled back", f"{sha[:7]} did not start; running {updater.commit_name(code)}",
+            write_status(data, "rolled back",
+                         f"{updater.version_name(value)} did not start; running {updater.version_name(code)}",
                          updater.commit_name(code))
             if not srv.healthy() and window is not None:
                 window.load_html(f"<h2>The viewer did not start.</h2><p>See {data / 'server.log'}</p>")
@@ -215,7 +219,7 @@ def use_windows_certificates():
         pass
 
 
-BANNER_JS = """(function () {
+BANNER_JS = """(function (text) {
   if (document.getElementById('pml-update')) return true;
   var d = document.createElement('div');
   d.id = 'pml-update';
@@ -223,7 +227,7 @@ BANNER_JS = """(function () {
     'background:#0f766e;color:#fff;padding:10px 14px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.35);' +
     'font:14px "Segoe UI",sans-serif;display:flex;gap:14px;align-items:center';
   var t = document.createElement('span');
-  t.textContent = 'A new PML CPO program version is ready.';
+  t.textContent = text;
   var b = document.createElement('button');
   b.textContent = 'Update now';
   b.style.cssText = 'padding:5px 14px;cursor:pointer;background:#fff;color:#0f766e;border:0;border-radius:6px;' +
@@ -232,7 +236,12 @@ BANNER_JS = """(function () {
   d.appendChild(t); d.appendChild(b);
   document.body.appendChild(d);
   return true;
-})();"""
+})(%s);"""
+
+
+def banner_js(version):
+    what = f"PML CPO {version}" if version else "A new PML CPO program"
+    return BANNER_JS % json.dumps(f"{what} is ready to install.")
 
 
 class Api:
@@ -262,6 +271,7 @@ def gui():
     if copied:
         print("Settings copied from", copied)
     bundled = bundled_code_dir()
+    updater.settle(data, build_id(), bundled)
     code = updater.choose_code(bundled, data, config.EXE_BUILD, build_id())
     commit = updater.commit_name(code)
     # replace the last session's status, or the top bar shows an old error until the first check is done
@@ -272,6 +282,7 @@ def gui():
     url = f"http://127.0.0.1:{srv.port}/"
     state = {"window": None, "pending": None, "install": False, "shown": False}
     if srv.healthy():
+        updater.cleanup(data)
         window = webview.create_window(config.APP_NAME, url=url, width=1400, height=900, min_size=(1000, 650),
                                        js_api=Api(state))
     else:
@@ -284,7 +295,7 @@ def gui():
 
     def show_banner():
         try:
-            state["shown"] = window.evaluate_js(BANNER_JS) is True
+            state["shown"] = window.evaluate_js(banner_js(state["pending"][3])) is True
         except Exception as e:
             print("update notice not shown yet:", e)
 
@@ -320,7 +331,7 @@ def gui():
             except Exception as e:
                 print("program update check failed:", e)
             if state["pending"] is not None:
-                write_status(data, "program update ready", f"build {state['pending'][1]}: click Update now", None)
+                write_status(data, "program update ready", f"{state['pending'][3] or 'new program'}: click Update now", None)
 
     try:
         webview.start(background, icon=str(icon_path()))
@@ -331,12 +342,12 @@ def gui():
             run_setup(*state["pending"])
 
 
-def run_setup(setup, build, sha256):
+def run_setup(setup, build, sha256, version=""):
     """The window has closed: replace the program. Same folder as before; the Setup starts the app again."""
     if updater.file_sha256(setup) != sha256:
         print("Setup file changed after the download; not running it")
         return
-    print("installing program build", build)
+    print("installing program build", build, version)
     subprocess.Popen([str(setup), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/relaunch=1"],
                      creationflags=NO_WINDOW)
 

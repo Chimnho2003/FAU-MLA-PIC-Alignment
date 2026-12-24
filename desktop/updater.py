@@ -23,7 +23,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from . import config
+from . import config, versions
+from .versions import commit_name, version_name
 
 UA = "pml-cpo-aligner-updater"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -110,33 +111,48 @@ def choose_code(bundled, data_dir, exe_build, build_id=0):
     return Path(bundled)
 
 
-def commit_name(code_dir):
-    """Short commit of the code: the download's folder name, or the commit the program was built from."""
-    p = Path(code_dir)
-    if p.parent.name == "versions":
-        return p.name
-    try:
-        return (p / "built_commit.txt").read_text(encoding="ascii").strip()[:7] or "built-in"
-    except OSError:
-        return "built-in"
+def settle(data_dir, build_id, bundled):
+    """Start of the program. Returns the saved state, brought up to date:
+    old folder names get numbers, and after a program update the old download becomes "the one before"."""
+    st = load_state(data_dir)
+    if st.get("active") and st.get("build", 0) < build_id:
+        before = Path(data_dir) / "versions" / st["active"]
+        if commit_name(before) == commit_name(bundled):
+            # the old program had already downloaded this program's code: the one before it is an older folder
+            older = [p for p in versions.folders(data_dir) if commit_name(p) != commit_name(bundled)
+                     and versions.number(version_name(p)) and (p / "src").is_dir()]
+            older.sort(key=lambda p: versions.number(version_name(p)))
+            st["active"] = older[-1].name if older else None
+        st["previous"], st["active"], st["build"] = st["active"], None, build_id
+    versions.rename_old_names(data_dir, st)
+    if (Path(data_dir) / "versions").is_dir():
+        save_state(data_dir, st)
+    return st
+
+
+def cleanup(data_dir):
+    """Keep the running version and the one before it. Call only after the running one has started."""
+    st = load_state(data_dir)
+    versions.cleanup(data_dir, {st.get("active"), st.get("previous")})
 
 
 def download_code(sha, data_dir, get=_get):
-    versions = Path(data_dir) / "versions"
-    versions.mkdir(parents=True, exist_ok=True)
-    dest = versions / sha[:7]
-    if (dest / "src").is_dir():
-        return dest
-    tmp = Path(tempfile.mkdtemp(dir=str(versions)))
+    have = versions.find(data_dir, sha)
+    if have:
+        return have
+    root = Path(data_dir) / "versions"
+    root.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(dir=str(root)))
     try:
         zpath = tmp / "code.zip"
         zpath.write_bytes(get(f"https://codeload.github.com/{config.REPO}/zip/{sha}", timeout=120))
         with zipfile.ZipFile(zpath) as zf:
             zf.extractall(tmp / "x")
         top = next((tmp / "x").iterdir())
-        if dest.exists():
-            shutil.rmtree(dest)
-        shutil.move(str(top), str(dest))
+        (top / "commit.txt").write_text(sha[:7] + "\n", encoding="ascii")
+        label = version_name(top)
+        dest = versions.free_name(data_dir, label)
+        top.rename(dest)      # one step: the folder is there whole, or not at all
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return dest
@@ -157,12 +173,12 @@ def check(bundled, data_dir, exe_build, build_id=0, get=_get):
     try:
         cand = download_code(sha, data_dir, get=get)
     except (OSError, zipfile.BadZipFile, StopIteration) as e:
-        return "offline", f"download of {sha[:7]} failed ({e}); running the current version", sha
+        return "offline", f"download of the new version failed ({e}); running {version_name(current)}", sha
     need = required_exe_build(cand)
     if need > exe_build:
         return ("needs_exe",
-                f"New code {sha[:7]} needs a newer program (build {need}, this one is {exe_build}). "
-                f"Update the program from {config.RELEASES_URL}. Still running {commit_name(current)}.",
+                f"{version_name(cand)} needs a newer program (build {need}, this one is {exe_build}). "
+                f"Update the program from {config.RELEASES_URL}. Still running {version_name(current)}.",
                 sha)
     return "update", cand, sha
 
@@ -185,7 +201,7 @@ def _release_url():
 
 
 def installer_offer(build_id, data_dir, get=_get):
-    """Newer program on the release? Returns (setup_path, build, sha256) after the sha256 check, or None.
+    """Newer program on the release? Returns (setup_path, build, sha256, version) after the sha256 check, or None.
     Raises OSError on network trouble or a wrong checksum; the caller keeps running."""
     rel = json.loads(get(_release_url(), accept="application/vnd.github+json").decode("utf-8"))
     assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
@@ -195,14 +211,15 @@ def installer_offer(build_id, data_dir, get=_get):
     build, want = int(man["build"]), man["sha256"].lower()
     if build <= int(build_id):
         return None
+    version = str(man.get("version") or "")
     updates = Path(data_dir) / "updates"
     updates.mkdir(parents=True, exist_ok=True)
     setup = updates / config.SETUP_NAME
     if setup.exists() and file_sha256(setup) == want:
-        return setup, build, want
+        return setup, build, want, version
     blob = get(assets[config.SETUP_NAME], timeout=300)
     digest = hashlib.sha256(blob).hexdigest()
     if digest != want:
         raise OSError(f"Setup download failed the sha256 check (got {digest[:12]}, expected {want[:12]})")
     setup.write_bytes(blob)
-    return setup, build, want
+    return setup, build, want, version

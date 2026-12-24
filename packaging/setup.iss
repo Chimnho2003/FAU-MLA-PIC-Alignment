@@ -3,7 +3,9 @@
 ; Installs per user (no administrator password needed). Start menu and Desktop icons.
 
 #define MyAppName "PML CPO"
-#define MyAppVersion "0.1.0"
+#ifndef MyAppVersion
+  #define MyAppVersion "0.0"
+#endif
 #define MyAppExe "PML CPO.exe"
 
 [Setup]

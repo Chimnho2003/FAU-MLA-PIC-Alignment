@@ -16,6 +16,7 @@ The window is driven through WebView2's debugging port. Needs: pip install webso
 import http.server
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,7 +29,10 @@ EXE = "PML CPO.exe"
 PORT = 8765
 CDP = 9333
 OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"   # older commit of the update branch: forces a download
-FROM_REF = "e6da41a"        # the version before the newest one that was tested: self-update starts here
+FROM_REF = "eb55280"        # the version before the newest one that was tested: self-update starts here
+UPGRADE = Path(r"D:\upgrade\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
+# the version folders on the user's PC when the cleanup arrived, v1.1 to v1.9 without v1.3
+OLD_SET = ["edd4d6a", "b408e2b", "a36d841", "a63c195", "95faa16", "8420f9c", "e6da41a", "eb55280"]
 INSTALL = Path(r"D:\check\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
 
 
@@ -71,12 +75,12 @@ def kill_all():
 
 
 class App:
-    def __init__(self, appdata, **env):
+    def __init__(self, appdata, folder=None, **env):
         self.base = Path(appdata) / "PML CPO"
         full = dict(os.environ, APPDATA=str(appdata), FAU_PIC_CHECK_SECONDS="20", FAU_PIC_UPDATE_REF=OLD_REF,
                     FAU_PIC_DEBUG_PORT=str(CDP))
         full.update(env)
-        self.proc = subprocess.Popen([str(INSTALL / EXE)], env=full)
+        self.proc = subprocess.Popen([str((folder or INSTALL) / EXE)], env=full)
 
     def running(self):
         return wait("viewer server", lambda: api("/api/version")["running"], 120)
@@ -285,6 +289,145 @@ def arrows_check(page, shot):
     return res
 
 
+class Release(http.server.BaseHTTPRequestHandler):
+    """A release served by this computer, holding the Setup under test."""
+    setup = manifest = None
+
+    def do_GET(self):
+        name = self.path.strip("/")
+        url = f"http://127.0.0.1:{self.server.server_port}/"
+        body = {"release": lambda: json.dumps({"assets": [
+                    {"name": n, "browser_download_url": url + n} for n in ("build.json", "PML-CPO-Setup.exe")]}).encode(),
+                "build.json": lambda: json.dumps(self.manifest).encode(),
+                "PML-CPO-Setup.exe": self.setup.read_bytes}[name]()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+def serve_release(setup, manifest):
+    Release.setup, Release.manifest = setup, manifest
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Release)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{srv.server_port}/release"
+
+
+def install(setup, folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={folder}"], check=True)
+    assert (folder / EXE).is_file(), "program not in the chosen folder"
+
+
+def upgrade_check(published, release, commit, version, build, out, r, apps):
+    """From the published program with its pile of old version folders to the program under test, by the
+    "Update now" button. Then updates in a row, one cut off halfway, and a start without internet."""
+    install(published, UPGRADE)
+    appdata = Path(tempfile.mkdtemp())
+    data = appdata / "PML CPO"
+    vdir = data / "versions"
+
+    def names():
+        return sorted(p.name for p in vdir.iterdir() if p.is_dir())
+
+    def start(ref, **env):
+        kill_all()
+        apps.append(App(appdata, folder=UPGRADE, FAU_PIC_UPDATE_REF=ref, **env))
+        apps[-1].running()
+        return apps[-1]
+
+    def reaches(ref):
+        app = start(ref)
+        wait(f"version {ref[:7]} running", lambda: api("/api/version")["running"] == ref[:7], 150)
+        wait("the update is saved", lambda: json.loads((data / "runtime" / "status.json").read_text())["commit"]
+             in (ref[:7], None), 60)
+        time.sleep(5)      # the cleanup follows the save
+        return app
+
+    old_build = int(next(UPGRADE.rglob("build_id.txt")).read_text())
+    r["from_build"] = old_build
+    reaches("eb55280")
+    params = api("/api/params")
+    params.pop("_source", None)
+    api("/api/save", dict(params, upgrade_test="kept"))
+    kill_all()
+    have = [p for p in vdir.iterdir() if p.is_dir()]
+    assert [p.name for p in have] == ["eb55280"], names()
+    for name in OLD_SET:
+        if name != "eb55280":
+            shutil.copytree(have[0], vdir / name)
+    outside = [data / "keep.txt", vdir / "my note.txt", vdir / "my folder" / "a.txt", UPGRADE / "my note.md"]
+    for f in outside:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("keep me")
+    r["before"] = names()
+
+    # as on the user's PC: the old program first takes the new code, then offers the new program
+    app = start(commit, FAU_PIC_RELEASE_API=release)
+    wait("the Setup is offered", lambda: (data / "updates" / "PML-CPO-Setup.exe").exists(), 150)
+    page = Page()
+    wait("the Update now button", lambda: page.centre("#pml-update button"), 60)
+    r["old_program_shows"] = page.js("document.querySelector('header').innerText")
+    busy = open(vdir / "edd4d6a" / "version_in_use.txt", "w")     # a folder that cannot be deleted right now
+    try:
+        page.click("#pml-update button")
+    except Exception as e:
+        print("click:", type(e).__name__, str(e)[:200])
+    app.proc.wait(60)
+    id_file = next(UPGRADE.rglob("build_id.txt"))
+    wait("the Setup replaces the program", lambda: id_file.read_text().strip() == str(build), 180)
+    apps[-1].running()
+    page = Page()
+    wait("the number at the top right", lambda: f"version {version}" in page.js("document.body.innerText"), 90)
+    time.sleep(8)
+    r["after_upgrade"] = {"top_right": page.js("document.querySelector('header').innerText"), "folders": names()}
+    assert commit[:7] not in r["after_upgrade"]["top_right"], "a commit code is still shown"
+    assert names() == ["edd4d6a", "my folder", "v1.9"], names()
+    assert api("/api/params").get("upgrade_test") == "kept", "setting lost"
+    desktop_shot(out / "window_upgraded.png")
+    busy.close()
+    start(commit)
+    time.sleep(8)
+    assert names() == ["my folder", "v1.9"], names()
+    r["next_start"] = names()
+
+    # updates in a row, going through older versions
+    steps = []
+    for ref in ("e6da41a", "a36d841"):
+        reaches(ref)
+        steps.append(names())
+    r["updates_in_a_row"] = steps
+    assert steps[-1] == ["my folder", "v1.4", "v1.8"], steps
+
+    # the program is stopped while it downloads
+    start("a63c195")
+    end = time.time() + 60
+    while time.time() < end and not any(n.startswith(("tmp", "v1.5")) for n in names()):
+        time.sleep(0.02)
+    kill_all()
+    r["cut_off_left"] = names()
+    reaches("a63c195")
+    r["after_cut_off"] = names()
+    assert r["after_cut_off"] == ["my folder", "v1.4", "v1.5"], r["after_cut_off"]
+
+    # no internet
+    kill_all()
+    ps(f"New-NetFirewallRule -DisplayName pmlup -Direction Outbound -Program '{UPGRADE / EXE}' -Action Block | Out-Null")
+    try:
+        app = start(commit)
+        app.status("offline")
+        time.sleep(3)
+        r["offline"] = {"running": api("/api/version")["running"], "folders": names()}
+        assert r["offline"] == {"running": "a63c195", "folders": r["after_cut_off"]}, r["offline"]
+        kill_all()
+    finally:
+        ps("Remove-NetFirewallRule -DisplayName pmlup")
+    assert all(f.read_text() == "keep me" for f in outside), "a file of the user is gone"
+
+
 def main(argv):
     setup, manifest, commit, out = Path(argv[1]).resolve(), json.loads(Path(argv[2]).read_text()), argv[3], Path(argv[4]).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -367,7 +510,8 @@ exit 0""").splitlines()}
             assert first == FROM_REF, f"started with {first}, expected {FROM_REF}"
             wait("the server of the newest code", lambda: api("/api/version")["running"] == commit[:7], 150)
             page = Page()
-            wait("the window shows the newest page", lambda: commit[:7] in page.js("document.body.innerText"), 60)
+            wait("the window shows the newest page",
+                 lambda: f"version {manifest['version']}" in page.js("document.body.innerText"), 60)
             view = view_check(page)
             # every address the page asks for at its start answers, seen from the page itself
             failed = page.js("performance.getEntriesByType('resource').filter(e => e.responseStatus >= 400).map(e => e.name)")
@@ -385,29 +529,12 @@ exit 0""").splitlines()}
             kill_all()
 
         # 6 program update by a click
-        class Release(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                name = self.path.strip("/")
-                url = f"http://127.0.0.1:{self.server.server_port}/"
-                body = {"release": lambda: json.dumps({"assets": [
-                            {"name": n, "browser_download_url": url + n} for n in ("build.json", setup.name)]}).encode(),
-                        "build.json": lambda: json.dumps(manifest).encode(),
-                        setup.name: setup.read_bytes}[name]()
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def log_message(self, *a):
-                pass
-        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Release)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
         base = Path(appdata) / "PML CPO"
         id_file = next(INSTALL.rglob("build_id.txt"))
         id_file.write_text("0")      # pretend this program is an older build
         state_file = base / "versions" / "state.json"      # and that it downloaded its code itself
         state_file.write_text(json.dumps(dict(json.loads(state_file.read_text()), build=0)))
-        app = App(appdata, FAU_PIC_UPDATE_REF=commit, FAU_PIC_RELEASE_API=f"http://127.0.0.1:{srv.server_port}/release")
+        app = App(appdata, FAU_PIC_UPDATE_REF=commit, FAU_PIC_RELEASE_API=serve_release(setup, manifest))
         app.running()
         wait("the Setup is offered", lambda: (app.base / "updates" / setup.name).exists(), 120)
 
@@ -427,6 +554,17 @@ exit 0""").splitlines()}
         time.sleep(5)
         desktop_shot(out / "window_after_update.png")
         r["6_program_update"] = "ok"
+        # 7 the published program with old version folders updates to this one
+        kill_all()
+        apps = [app]
+        try:
+            subprocess.run([str(INSTALL / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], check=True)
+            time.sleep(5)
+            r["7_upgrade"] = u = {}
+            upgrade_check(Path(argv[5]).resolve(), serve_release(setup, manifest), commit, manifest["version"],
+                          manifest["build"], out, u, apps)
+        finally:
+            app = apps[-1]
         r["ok"] = True
     except BaseException as e:
         r["ok"], r["error"] = False, f"{type(e).__name__}: {e}"

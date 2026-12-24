@@ -38,7 +38,7 @@ jobs:
         shell: pwsh
         run: |
           git fetch --depth 1 origin ${{ needs.code.outputs.sha }}
-          git checkout FETCH_HEAD -- src web params tests
+          git checkout FETCH_HEAD -- src web params tests version.txt
       - run: python -m pip install -r requirements.txt
       - run: python packaging/run_tests.py
 
@@ -55,7 +55,12 @@ jobs:
         shell: pwsh
         run: |
           git fetch --depth 1 origin ${{ needs.code.outputs.sha }}
-          git checkout FETCH_HEAD -- src web params
+          git checkout FETCH_HEAD -- src web params version.txt CHANGELOG.md
+          # no version goes out without its entry in the change log
+          $v = (Get-Content version.txt -Raw).Trim()
+          if (-not (Select-String -Path CHANGELOG.md -Pattern "^## v$([regex]::Escape($v))(\s|$)" -Quiet)) {
+            Write-Output "::error::CHANGELOG.md has no entry for v$v"; exit 1
+          }
           "${{ needs.code.outputs.sha }}" | Set-Content -Encoding ascii built_commit.txt
           "$env:GITHUB_RUN_NUMBER" | Set-Content -Encoding ascii build_id.txt
       - run: python -m pip install -r requirements-desktop.txt websocket-client
@@ -66,15 +71,20 @@ jobs:
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
-          & $iscc /Qp packaging\setup.iss
+          & $iscc /Qp "/DMyAppVersion=$((Get-Content version.txt -Raw).Trim())" packaging\setup.iss
       - name: Write build.json (build number and sha256, for the in-app program update)
         shell: pwsh
         run: |
           $hash = (Get-FileHash dist\PML-CPO-Setup.exe -Algorithm SHA256).Hash.ToLower()
-          @{ build = [int]$env:GITHUB_RUN_NUMBER; sha256 = $hash } | ConvertTo-Json | Set-Content -Encoding ascii dist\build.json
+          $version = "v$((Get-Content version.txt -Raw).Trim())"
+          @{ build = [int]$env:GITHUB_RUN_NUMBER; sha256 = $hash; version = $version } | ConvertTo-Json | Set-Content -Encoding ascii dist\build.json
           Get-Content dist\build.json
       - name: Check the installed program in its window
-        run: python packaging/windows_check.py dist/PML-CPO-Setup.exe dist/build.json ${{ needs.code.outputs.sha }} dist/check
+        shell: pwsh
+        run: |
+          # the program people have now, to check the update from it
+          Invoke-WebRequest -UseBasicParsing -OutFile published.exe "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/download/desktop-latest/PML-CPO-Setup.exe"
+          python packaging/windows_check.py dist/PML-CPO-Setup.exe dist/build.json ${{ needs.code.outputs.sha }} dist/check published.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -99,7 +109,7 @@ jobs:
         with:
           tag_name: desktop-latest
           name: PML CPO (latest build)
-          body: "Download PML-CPO-Setup.exe and run it. Simulation code ${{ needs.code.outputs.sha }}, build ${{ github.run_number }}."
+          body: "Download PML-CPO-Setup.exe and run it. Version in the program window. Simulation code ${{ needs.code.outputs.sha }}, build ${{ github.run_number }}."
           files: |
             PML-CPO-Setup.exe
             build.json
