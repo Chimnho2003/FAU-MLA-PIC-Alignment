@@ -192,6 +192,10 @@ class Handler(BaseHTTPRequestHandler):
                 from . import dhm
                 body = self._body()
                 self._json(200, dhm.dhm_bundle(Params(body["params"]), pose=body.get("pose")))
+            elif self.path == "/api/waveguides":
+                from . import waveguide_find
+                body = self._body()
+                self._json(200, waveguide_find.find(Params(body["params"]), pose=body.get("pose")))
             elif self.path == "/api/analyze":
                 body = self._body()
                 self._json(200, analyse(body["params"], bool(body.get("noise", True)), int(body.get("max_points", 12000))))

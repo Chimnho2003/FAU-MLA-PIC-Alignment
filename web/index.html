@@ -65,6 +65,10 @@
   #menu { position: absolute; z-index: 5; background: #fff; border: 1px solid var(--line2); border-radius: 7px; padding: 4px; box-shadow: 0 4px 14px rgba(15,23,42,.18); }
   #menu button { display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 4px; padding: 5px 12px; cursor: pointer; } #menu button:hover:enabled { background: var(--accent-soft); } #menu button:disabled { color: var(--ink3); cursor: default; }
   .float { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); max-height: 68%; overflow: auto; background: #fff; border: 1px solid var(--line2); border-radius: 8px; padding: 9px 12px; box-shadow: 0 4px 14px rgba(15,23,42,.14); }
+  #wgbox { max-width: min(470px, calc(100% - 20px)); }
+  #wgbox table { border-collapse: collapse; margin: 6px 0; } #wgbox th, #wgbox td { padding: 1px 8px; text-align: right; }
+  #wgbox ul, #wgbox ol { margin: 4px 0; padding-left: 18px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: baseline; }
   .float .top { display: flex; align-items: center; gap: 10px; } .float .top b { flex: 1; }
   #dhmimgs { display: flex; gap: 10px; overflow-x: auto; margin-top: 6px; } #dhmimgs img { height: 250px; }
   #dhmtxt { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--ink2); max-width: 90ch; }
@@ -147,6 +151,7 @@
       <button class="btn" id="lay-exag" aria-pressed="false" title="Fixed factors, written below the view. Off = true scale">Enlarge small features</button>
       <div class="sep"></div>
       <button class="btn" id="dhm">DHM images</button>
+      <button class="btn" id="findwg" title="Find the PIC waveguides in 3D from a simulated DHM image">Find waveguides</button>
       <button class="btn" id="analyse">Analyse surface</button>
     </div>
     <div id="stage">
@@ -158,6 +163,10 @@
       <div class="float" id="dhmbox" hidden>
         <div class="top"><b id="dhmhead">DHM images</b><button class="btn" data-close="dhmbox">Close</button></div>
         <div id="dhmimgs"></div><ul id="dhmtxt"></ul>
+      </div>
+      <div class="float" id="wgbox" hidden>
+        <div class="top"><b id="wghead">Waveguides</b><button class="btn" data-close="wgbox">Close</button></div>
+        <div id="wgbody"></div>
       </div>
       <div class="float" id="resbox" hidden>
         <div class="top"><b>Surface analysis (simulated data)</b>
@@ -664,6 +673,55 @@ function drawPoints(ctx, W, H, dpr, G, F) {
   ctx.putImageData(img, 0, 0);
 }
 
+// ---------- waveguides found in the simulated DHM image ----------
+let found = null;                                          // { d: server answer, key: what it was computed from }
+const foundKey = () => JSON.stringify([activePose('pic'), params.pic, params.dhm, params.wavelength_nm, params.materials]);
+const FOUNDCOL = '#DC2626';
+function drawFound(ctx, W, H, F) {                          // true = black ring, found = red dot inside it
+  if (!found || $('wgbox').hidden || !on['show-pic']) return;
+  const stale = found.key !== foundKey();
+  $('wghead').textContent = stale ? 'Part or settings changed: press "Find waveguides" again' : found.head;
+  if (stale) return;
+  ctx.save(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#0F172A'; ctx.fillStyle = FOUNDCOL;
+  for (const [list, r] of [[found.d.truth, 5], [found.d.points, 3]]) for (const q of list) {
+    const P = [q[0], q[1], F ? F.show(q[2]) : q[2]];
+    if (view.persp && depth(P) < eye.d * (NEAR - 1)) continue;
+    const s = toScr(P, W, H); ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 7); r === 5 ? ctx.stroke() : ctx.fill();
+  }
+  ctx.restore();
+}
+function zoomFound() {                                      // from above, in the part of the picture the panel leaves free
+  if (!found || !found.d.truth.length) return;
+  const cv = $('cv'), W = cv.clientWidth, H = cv.clientHeight, box = $('wgbox').offsetWidth + 20, free = W - box > 200 ? W - box : W;
+  cancelAnimationFrame(anim); Object.assign(view, { yaw: 90, elev: 90, roll: 0 }); setCam();
+  const R = ranges(found.d.truth); eye.c = R.map(r => (r[0] + r[1]) / 2);
+  const q = found.d.truth.map(proj);
+  view.scale = Math.min(...q.map(v => Math.min(free * 0.42 / (Math.abs(v[0]) + 1), H * 0.42 / (Math.abs(v[1]) + 1))));
+  view.ox = -(W - free) / 2 / view.scale; view.oy = 0; touched = true; draw();
+}
+function showFound(d) {
+  const box = $('wgbody'); box.textContent = '';
+  const el = (tag, text, parent = box) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; };
+  const um = v => v === null ? '-' : (v >= 0 ? '+' : '') + v.toFixed(Math.abs(v) < 1 ? 3 : 1);
+  el('div', d.setup + (d.false ? `. ${d.false} false detection(s)` : ''));
+  const key = el('div'); const dot = (css, t) => { const s = el('span', '', key); s.className = 'dot'; s.style.cssText = css; el('span', ' ' + t + '   ', key); };
+  dot(`background:${FOUNDCOL}`, 'found'); dot('border:1.5px solid #0F172A', 'true position');
+  if (d.found) el('div', `Typical error: sideways ${d.rms_sideways_um.toFixed(3)} um, height ${d.rms_height_um.toFixed(2)} um (simulation, ideal).`);
+  const t = el('table'), head = el('tr', undefined, t);
+  for (const h of ['Waveguide', 'Result', 'Sideways error, Y (um)', 'Height error, X (um)', 'Points']) el('th', h, head);
+  for (const r of d.table.filter(r => r.status !== 'out of view')) {
+    const tr = el('tr', undefined, t);
+    for (const c of [r.number, r.status, um(r.sideways_um), um(r.height_um), r.points || '-']) el('td', String(c), tr);
+  }
+  const out = d.table.filter(r => r.status === 'out of view').map(r => r.number);
+  if (out.length) el('div', 'Out of the camera view: waveguide ' + out.reduce((a, n) => { const l = a[a.length - 1]; l && l[1] === n - 1 ? l[1] = n : a.push([n, n]); return a; }, [])
+    .map(([a, b]) => a === b ? a : `${a} to ${b}`).join(', ') + '.');
+  const zoom = el('button', 'Zoom to the waveguides'); zoom.className = 'btn'; zoom.addEventListener('click', zoomFound);
+  const notes = el('ul'); for (const n of d.notes) el('li', n, notes);
+  const det = el('details'); el('summary', 'Where each step comes from', det);
+  const ol = el('ol', undefined, det); for (const [step, src] of d.sources) el('li', `${step}: ${src}`, ol);
+}
+
 // ---------- move handles ----------
 const AXK = ['x', 'y', 'z'], axDir = k => basis(part)[AXK.indexOf(k)];     // + direction of a user axis of the selected part
 const RINGK = { p: ['z', 'x'], yw: ['y', 'z'], r: ['x', 'y'] };             // start and quarter turn, right-hand rule about Y, X, Z
@@ -1037,6 +1095,7 @@ function draw() {
   drawPoints(ctx, W, H, dpr, G, F);
   if (on['lay-global']) drawGlobal(ctx, W, H, globalOrigin(G, F ? F.show(groundZ(G)) : groundZ(G)));       // over the points, so it is never hidden
   drawCores(ctx, W, H, G, F);
+  drawFound(ctx, W, H, F);
   drawGizmo(ctx, W, H, G);
   for (const P of [orbitDot || orbitSet]) if (P) { const q = toScr(P, W, H); ctx.fillStyle = '#22C55E'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, 7); ctx.fill(); ctx.stroke(); }     // orbit centre
   drawScale(ctx, W, H); drawCube(ctx, W); placeMoveBox(W, H, G); showGlobal();
@@ -1124,7 +1183,7 @@ for (const id of Object.keys(on)) $(id).addEventListener('click', () => {
   draw();
 });
 document.querySelectorAll('[data-part]').forEach(b => b.addEventListener('click', () => { if (part !== b.dataset.part) picked = false; part = b.dataset.part; if (!on['show-' + part]) $('show-' + part).click(); showPose(); draw(); }));
-document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { $(b.dataset.close).hidden = true; if (b.dataset.close === 'resbox') generate(true); }));
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { $(b.dataset.close).hidden = true; if (b.dataset.close === 'resbox') generate(true); if (b.dataset.close === 'wgbox') draw(); }));
 for (const id of ['lay-mode', 'lay-dofsrc', 'lay-focus', 'mode', 'ghost']) $(id).addEventListener('change', draw);
 $('lay-k').addEventListener('input', draw);
 $('check-on').addEventListener('change', showCheck);
@@ -1155,7 +1214,7 @@ $('reset').addEventListener('click', async () => {
 });
 $('dhm').addEventListener('click', async () => {
   const pose = Object.fromEntries(['pic', 'mla', 'fau'].map(n => [n, activePose(n)])), tilt = ['pic', 'mla'].some(n => pose[n].p || pose[n].r), btn = $('dhm');
-  $('dhmbox').hidden = false; $('dhmimgs').textContent = ''; $('dhmtxt').textContent = ''; btn.disabled = true;
+  $('dhmbox').hidden = false; $('wgbox').hidden = true; $('dhmimgs').textContent = ''; $('dhmtxt').textContent = ''; btn.disabled = true;
   $('dhmhead').textContent = tilt ? 'Calculating DHM images with tilt, about 2 minutes' : lensOptics() ? 'Calculating DHM images with the lens, about 30 seconds' : 'Calculating DHM images, about 15 seconds';
   try {
     const d = await api('/api/dhm', { params, pose }), s = d.summary, li = t => { const e = document.createElement('li'); e.textContent = t; $('dhmtxt').appendChild(e); };
@@ -1166,6 +1225,17 @@ $('dhm').addEventListener('click', async () => {
     li(`Grey pixels: lens rim too steep to resolve, ${(100 * s.alias_fraction).toFixed(1)} % of the image. One top view cannot separate top and bottom surfaces.`);
   } catch (e) { $('dhmhead').textContent = 'DHM images failed: ' + e.message; }
   btn.disabled = false;
+});
+$('findwg').addEventListener('click', async () => {
+  const btn = $('findwg'), key = foundKey(); btn.disabled = true; found = null;
+  $('dhmbox').hidden = true; $('wgbox').hidden = false; $('wgbody').textContent = '';
+  $('wghead').textContent = `Making the DHM image and searching it, about ${lensOptics() ? '30 seconds' : '1.5 minutes'}`; draw();
+  try {
+    const d = await api('/api/waveguides', { params, pose: { pic: activePose('pic') } });
+    found = { d, key, head: `Found ${d.found} of ${d.in_view} waveguides in view (${d.count} on the PIC)` };
+    showFound(d); $('wghead').textContent = found.head; zoomFound();
+  } catch (e) { $('wghead').textContent = 'Find waveguides failed: ' + e.message; }
+  btn.disabled = false; draw();
 });
 $('analyse').addEventListener('click', async () => {
   const btn = $('analyse'); btn.disabled = true; status('Analysing the surfaces, about 10 seconds');

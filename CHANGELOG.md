@@ -2,6 +2,14 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.16 (2026-12-25 05:45 Taipei)
+
+- New button "Find waveguides". It makes a simulated DHM image of the PIC, finds the waveguides in that image and shows them as 3D points: red dots (found) inside black rings (true position).
+- A table gives the sideways and height error of each waveguide. A waveguide it cannot find, or that the camera does not see, is shown as such.
+- It works with each lens choice, phase noise, and a moved or tilted PIC (tested for turns up to about 1 deg).
+- "Where each step comes from" lists the paper behind each step.
+- These are simulation errors. On real images expect about 10 times more. Without a lens the height is not usable.
+
 ## v1.15 (2026-12-25 00:55 Taipei)
 
 - DHM: a second lens choice, 20x (NA 0.40), next to 10x. It shows finer detail (3.3 um instead of 4.7 um) and has less focus depth (4.1 um instead of 8.4 um), but sees only half the width: about 4 of 16 waveguides instead of 6.
