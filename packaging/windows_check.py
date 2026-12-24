@@ -28,7 +28,7 @@ EXE = "PML CPO.exe"
 PORT = 8765
 CDP = 9333
 OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"   # older commit of the update branch: forces a download
-FROM_REF = "8420f9c"        # version before the last change of a page address or its data (core_err): self-update starts here
+FROM_REF = "e6da41a"        # the version before the newest one that was tested: self-update starts here
 INSTALL = Path(r"D:\check\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
 
 
@@ -107,12 +107,15 @@ class Page:
             raise AssertionError(f"{e}; targets: {self.targets}") from None
         self.ws = websocket.create_connection(url, timeout=30, suppress_origin=True)
         self.n = 0
+        self.events = []
 
     def call(self, method, **params):
         self.n += 1
         self.ws.send(json.dumps({"id": self.n, "method": method, "params": params}))
         while True:
             m = json.loads(self.ws.recv())
+            if "method" in m:
+                self.events.append(m)
             if m.get("id") == self.n:
                 if "error" in m:
                     raise RuntimeError(m["error"])
@@ -123,6 +126,27 @@ class Page:
         if "exceptionDetails" in r:
             raise RuntimeError(r["exceptionDetails"])
         return r["result"].get("value")
+
+    def errors(self):
+        """Script errors and failed requests of the page, also those from before we attached."""
+        self.call("Runtime.enable")
+        self.call("Log.enable")
+        self.js("1")
+        out = []
+        for m in self.events:
+            a = m.get("params", {})
+            if m["method"] == "Runtime.exceptionThrown":
+                out.append(a["exceptionDetails"].get("exception", {}).get("description") or a["exceptionDetails"]["text"])
+            elif m["method"] == "Runtime.consoleAPICalled" and a["type"] == "error":
+                out.append(" ".join(str(x.get("value", x.get("description"))) for x in a["args"]))
+            elif m["method"] == "Log.entryAdded" and a["entry"]["level"] == "error" and "favicon" not in a["entry"].get("url", ""):
+                out.append(a["entry"]["text"] + " " + a["entry"].get("url", ""))
+        return out
+
+    def click_at(self, xy):
+        self.mouse("mouseMoved", xy)
+        self.mouse("mousePressed", xy, button="left", buttons=1, clickCount=1)
+        self.mouse("mouseReleased", xy, button="left", clickCount=1)
 
     def centre(self, selector):
         return self.js(f"(() => {{ const e = document.querySelector('{selector}'); if (!e) return null;"
@@ -182,6 +206,83 @@ def view_check(page):
             "orbit_changes_picture": page.js(picture) != zoomed, "size_text_same": before == after,
             "true_scale": "True scale" in before, "median_ms": round(1000 * sorted(times)[len(times) // 2]),
             "slowest_ms": round(1000 * max(times))}
+
+
+def arrows_check(page, shot):
+    """The +Z arrows at the cores and the move handles, with real mouse input, starting at the home view.
+    Positions are read from the page's own drawing lists."""
+    box = page.js("(() => { const b = cvEl.getBoundingClientRect(); return [b.x, b.y]; })()")
+    at = lambda p: [box[0] + p[0], box[1] + p[1]]                    # canvas -> window
+    pose = "JSON.stringify([POSE, CONF])"
+    size = "(() => {{ const r = arrows.find(a => a.n === '{}' && a.k === {}); return r ? [Math.hypot(r.b[0]-r.a[0], r.b[1]-r.a[1]), r.hw, (r.a[0]+r.b[0])/2, (r.a[1]+r.b[1])/2] : null; }})()"
+    handle = ("(() => {{ const g = gizmoGeom(geom()), S = handleScr(g.c, cvEl.clientWidth, cvEl.clientHeight, true), c = S(g.c),"
+              " t = S(vadd(g.c, vmul(axDir('{}'), g.L))); return [c, t, Math.hypot(t[0]-c[0], t[1]-c[1]), !!picked]; }})()")
+
+    def wheel(xy, notches):
+        for _ in range(abs(notches)):
+            page.mouse("mouseWheel", at(xy), deltaX=0, deltaY=-100 if notches > 0 else 100)
+        page.js("1")
+    res = {}
+    assert not page.js("picked"), "handles shown before any click"
+    # click an arrow: handles appear, nothing moves
+    before = page.js(pose)
+    hit = page.js("(() => { const W = cvEl.clientWidth, H = cvEl.clientHeight; for (const r of arrows.filter(a => a.n === 'mla'))"
+                  " for (const t of [0.6, 0.8, 0.4, 1]) { const x = r.a[0] + t*(r.b[0]-r.a[0]), y = r.a[1] + t*(r.b[1]-r.a[1]),"
+                  " c = underPointer(x, y, W, H).core; if (c) return [x, y, c.n, c.k]; } return null; })()")
+    assert hit, "no clickable MLA arrow at the home view"
+    n, k = hit[2], hit[3]
+    page.click_at(at(hit[:2]))
+    time.sleep(1)
+    res["click"] = {"core": f"{n} {k + 1}", "handles_shown": page.js("!!picked && !!gizmoGeom(geom())"),
+                    "nothing_moved": page.js(pose) == before}
+    assert res["click"]["handles_shown"] and res["click"]["nothing_moved"], res["click"]
+    assert page.js(f"part === '{n}' && sel[part] === {k}"), "handles at another core"
+    shot("handles_home")
+    # drag one handle axis at the home view
+    for axis in ("y", "z", "x"):
+        c, t, length, _ = page.js(handle.format(axis))
+        point = next(([c[0] + f*(t[0]-c[0]), c[1] + f*(t[1]-c[1])] for f in (0.9, 0.8, 1.0, 0.6, 0.45)
+                      if page.js(f"(() => {{ const h = underPointer({c[0] + f*(t[0]-c[0])}, {c[1] + f*(t[1]-c[1])},"
+                                 " cvEl.clientWidth, cvEl.clientHeight).hit; return h && h.key; })()") == axis), None)
+        if point and length > 20:
+            break
+    else:
+        raise AssertionError("no handle axis can be grabbed at the home view")
+    ux, uy = (t[0]-c[0]) / length, (t[1]-c[1]) / length
+    page.mouse("mouseMoved", at(point))
+    page.mouse("mousePressed", at(point), button="left", buttons=1, clickCount=1)
+    for i in range(1, 11):
+        page.mouse("mouseMoved", at((point[0] + 5*i*ux, point[1] + 5*i*uy)), button="left", buttons=1)
+    page.mouse("mouseReleased", at((point[0] + 50*ux, point[1] + 50*uy)), button="left", clickCount=1)
+    time.sleep(1)
+    moved = page.js(f"POSE['{n}']")
+    res["drag"] = {"axis": axis, "moved_um": moved[axis], "others_zero": all(not v for key, v in moved.items() if key != axis)}
+    assert moved[axis] > 0 and res["drag"]["others_zero"], res["drag"]
+    shot("handle_dragged")
+    page.js("undoMove()")
+    assert page.js(pose) == before, "undo did not bring the part back"
+    # arrows and handles grow and shrink with the wheel (5 notches = 1.15^5 = 2.01 times)
+    a0, h0 = page.js(size.format(n, k)), page.js(handle.format("y"))
+    centre = h0[0]
+    wheel(centre, 5)
+    time.sleep(1)
+    a1, h1 = page.js(size.format(n, k)), page.js(handle.format("y"))
+    shot("zoomed_in")
+    wheel(h1[0], -10)
+    time.sleep(1)
+    a2, h2 = page.js(size.format(n, k)), page.js(handle.format("y"))
+    shot("zoomed_out")
+    ratio = lambda a, b: round(a / b, 2)
+    res["zoom"] = {"arrow_px": [round(a0[1], 2), round(a1[1], 2), round(a2[1], 2)],
+                   "arrow_in": ratio(a1[1], a0[1]), "arrow_out": ratio(a2[1], a1[1]),
+                   "handle_px": [round(h0[2]), round(h1[2]), round(h2[2])],
+                   "handle_in": ratio(h1[2], h0[2]), "handle_out": ratio(h2[2], h1[2]), "nothing_moved": page.js(pose) == before}
+    z = res["zoom"]
+    assert (1.7 < z["arrow_in"] < 2.4 and 1.7 < z["handle_in"] < 2.4 and z["arrow_out"] < 0.35
+            and z["handle_out"] < 0.35 and z["nothing_moved"]), z
+    res["errors"] = page.errors()
+    assert not res["errors"], res["errors"]
+    return res
 
 
 def main(argv):
@@ -276,6 +377,11 @@ exit 0""").splitlines()}
                                   "input_fields": fields, "view": view}
             assert not failed and fields > 20 and view["orbit_changes_picture"], r["5_self_update"]
             desktop_shot(out / "window_after_self_update.png")
+            page.js("location.reload()")          # a fresh page at the home view for the arrow and handle checks
+            time.sleep(3)
+            page = wait("the reloaded page", lambda: page.js("typeof arrows !== 'undefined' && arrows.length > 10") and page, 90)
+            time.sleep(3)
+            r["5_arrows_and_handles"] = arrows_check(page, lambda name: desktop_shot(out / f"window_{name}.png"))
             kill_all()
 
         # 6 program update by a click
