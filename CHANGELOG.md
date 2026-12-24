@@ -2,6 +2,12 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.15 (2026-12-25 00:55 Taipei)
+
+- DHM: a second lens choice, 20x (NA 0.40), next to 10x. It shows finer detail (3.3 um instead of 4.7 um) and has less focus depth (4.1 um instead of 8.4 um), but sees only half the width: about 4 of 16 waveguides instead of 6.
+- If you type your own magnification or NA, the list shows "with lens, your values".
+- 10x is the DHM team's lens. 20x and NA 0.40 are our assumption.
+
 ## v1.14 (2026-12-25 00:19)
 
 - The simulated DHM can now be "lensless" or "with lens" (under "DHM and focus layers"). The lens starts from the DHM team's 10x, NA 0.28, and you can change it. Pixel size, focus depth, field of view and the DHM images change with it.

@@ -826,7 +826,8 @@ def pose_notes(pose, p):
     room = p.value("dhm", "sensor_distance_um") - top
     lens = lens_setup(p)
     if lens:
-        notes.append(f"Lens {lens['M']:g}x, NA {lens['NA']:g} (DHM team values, measured at 638 nm): an ideal lens is assumed at "
+        whose = ("the DHM team's lens, used by them at 638 nm" if (lens["M"], lens["NA"]) == (10, 0.28) else "our assumption")
+        notes.append(f"Lens {lens['M']:g}x, NA {lens['NA']:g} ({whose}): an ideal lens is assumed at "
                      f"{lam * 1000:g} nm. The camera sees {lens['fov_z_um']:.0f} um along Z by {lens['fov_y_um']:.0f} um along Y.")
         if _tilted(pose):
             notes.append(f"Because a part is tilted, the image is calculated at {2 * lens['dx_um']:.2f} um, not at the camera pixel.")

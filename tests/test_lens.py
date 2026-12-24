@@ -22,6 +22,10 @@ class TestLens(unittest.TestCase):
         out = dhm.simulate(Params(d))
         self.assertEqual(out["sensor_I"].shape, (2448, 2048))
         self.assertAlmostEqual(out["dx_um"], 0.345)
+        d["dhm"]["lens_magnification"]["value"], d["dhm"]["lens_na"]["value"] = 20, 0.4
+        o = dhm.lens_setup(Params(d))                                 # 20x: half the field, about half the focus depth
+        self.assertAlmostEqual(o["fov_y_um"], 2448 * 0.1725)
+        self.assertAlmostEqual(o["dof_um"], 4.09, places=2)
         d["dhm"]["lens_na"]["value"] = 1.5
         with self.assertRaises(ValueError):
             dhm.lens_setup(Params(d))

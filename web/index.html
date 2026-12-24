@@ -120,7 +120,8 @@
       <details class="part"><summary>Point cloud</summary><div class="body"><div id="form-points"></div></div></details>
       <details class="part"><summary>DHM and focus layers</summary><div class="body">
         <div class="row" style="grid-template-columns:auto 1fr"><span>DHM setup</span><select id="dhm-setup">
-          <option value="lensless">lensless</option><option value="lens">with lens</option></select></div>
+          <option value="lensless">lensless</option><option value="10">with lens 10x, NA 0.28</option>
+          <option value="20">with lens 20x, NA 0.40</option><option value="own" hidden>with lens, your values</option></select></div>
         <div id="form-lens"></div>
         <p class="hint" id="dhm-optics"></p>
         <div class="row" style="grid-template-columns:auto 1fr"><span>Layer thickness from</span><select id="lay-dofsrc">
@@ -287,16 +288,20 @@ function lensOptics() {
   if (!(M > 0 && NA > 0 && NA < 1 && px > 0)) return null;
   return { px, res: lam / NA, dof: lam / (2 * NA * NA), y: px * d.lens_camera_px_wide.value, z: px * d.lens_camera_px_high.value };
 }
+// The lens choices: [magnification, NA]. 10x is the DHM team's lens; 20x is our assumption (CD, round 31).
+const LENSES = { 10: [10, 0.28], 20: [20, 0.4] };
+const lensChoice = () => params.dhm.setup.value !== 'lens' ? 'lensless'
+  : Object.keys(LENSES).find(k => LENSES[k][0] === params.dhm.lens_magnification.value && LENSES[k][1] === params.dhm.lens_na.value) || 'own';
 function lensInfo() {                                   // what the chosen setup does on the part
   if (!params) return;
   const lensed = params.dhm.setup.value === 'lens', o = lensOptics();
-  $('dhm-setup').value = params.dhm.setup.value; $('form-lens').hidden = !lensed; $('lay-dofsrc').disabled = lensed;
+  $('dhm-setup').value = lensChoice(); $('form-lens').hidden = !lensed; $('lay-dofsrc').disabled = lensed;
   if (lensed && !o) { $('dhm-optics').textContent = 'These lens values cannot work: magnification and pixel above 0, NA between 0 and 1.'; return; }
   const typed = $('lay-dofsrc').value === 'na' ? 2 * (params.wavelength_nm.value / 1000) / params.optics.na_eff.value ** 2 : params.optics.dof_um.value;
   const N = params.pic.waveguide_count.value, pitch = params.pic.channel_pitch_um.value;
   const n = o && Array.from({ length: N }, (_, k) => Math.abs((k - (N - 1) / 2) * pitch) < o.y / 2).filter(Boolean).length;
   $('dhm-optics').textContent = lensed
-    ? `On the part: pixel ${o.px.toFixed(3)} um, focus depth ${o.dof.toFixed(1)} um, finest detail ${o.res.toFixed(1)} um. Field of view ${o.z.toFixed(0)} um along Z x ${o.y.toFixed(0)} um along Y (about ${n} of ${params.pic.waveguide_count.value} waveguides). Lens values are the DHM team's, from 638 nm; at ${params.wavelength_nm.value} nm an ideal lens is assumed.`
+    ? `On the part: pixel ${o.px.toFixed(3)} um, focus depth ${o.dof.toFixed(1)} um, finest detail ${o.res.toFixed(1)} um. Field of view ${o.z.toFixed(0)} um along Z x ${o.y.toFixed(0)} um along Y (about ${n} of ${params.pic.waveguide_count.value} waveguides). ${lensChoice() === '10' ? "10x and NA 0.28 are the DHM team's lens, used by them at 638 nm" : lensChoice() === '20' ? '20x and NA 0.40 are our assumption' : 'These lens values are your own'}; at ${params.wavelength_nm.value} nm an ideal lens is assumed.`
     : `On the part: pixel ${params.dhm.pixel_um.value} um, focus depth ${(+typed).toFixed(1)} um (assumed), finest detail ${params.dhm.resolution_um.value} um (assumed). Field of view: all waveguides.`;
 }
 function renderForms() {
@@ -1135,7 +1140,11 @@ $('pic-preset').addEventListener('change', async e => {
     renderForms(); fitDone = false; paramsChanged();
   } catch (err) { status('Preset not loaded: ' + err.message); }
 });
-$('dhm-setup').addEventListener('change', e => { params.dhm.setup.value = e.target.value; lensInfo(); draw(); status(`DHM ${e.target.selectedOptions[0].text}. Press "DHM images" to see it.`); });
+$('dhm-setup').addEventListener('change', e => {
+  const lens = LENSES[e.target.value];
+  params.dhm.setup.value = e.target.value === 'lensless' ? 'lensless' : 'lens';
+  if (lens) [params.dhm.lens_magnification.value, params.dhm.lens_na.value] = lens;
+  renderForms(); draw(); status(`DHM ${e.target.selectedOptions[0].text}. Press "DHM images" to see it.`); });
 $('lay-dofsrc').addEventListener('change', lensInfo);
 $('dhm-noise').addEventListener('change', e => { params.dhm.phase_noise_rad.value = Number(e.target.value); status(`DHM phase noise ${e.target.value} rad. Press "DHM images" to use it.`); });
 $('save').addEventListener('click', async () => { try { const j = await api('/api/save', params); status('Settings saved: ' + j.path); } catch (e) { status('Settings not saved: ' + e.message); } });
