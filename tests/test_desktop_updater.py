@@ -163,6 +163,16 @@ class TestServerHealth(unittest.TestCase):
         self.assertNotEqual(pick_port(taken, tries=5), taken)
 
 
+class TestUpdateNotice(unittest.TestCase):
+    def test_script_carries_the_number(self):
+        from desktop.main import banner_js
+        js = banner_js("v1.10")
+        self.assertIn('"PML CPO v1.10 is ready to install."', js)
+        self.assertIn("translateX(-50%)", js)
+        self.assertNotIn("__TEXT__", js)
+        self.assertIn("A new PML CPO program", banner_js(""))
+
+
 class TestProgramUpdate(unittest.TestCase):
     def _release(self, build, blob, sha256=None):
         import hashlib

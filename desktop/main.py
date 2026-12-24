@@ -236,12 +236,12 @@ BANNER_JS = """(function (text) {
   d.appendChild(t); d.appendChild(b);
   document.body.appendChild(d);
   return true;
-})(%s);"""
+})(__TEXT__);"""
 
 
 def banner_js(version):
     what = f"PML CPO {version}" if version else "A new PML CPO program"
-    return BANNER_JS % json.dumps(f"{what} is ready to install.")
+    return BANNER_JS.replace("__TEXT__", json.dumps(f"{what} is ready to install."))
 
 
 class Api:
