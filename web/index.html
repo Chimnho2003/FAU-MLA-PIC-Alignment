@@ -197,7 +197,7 @@
     </div>
     <div class="card">
       <h2>Mouse</h2>
-      <p class="hint" style="margin:0">Wheel: zoom at the pointer. Middle button or left drag: pan. Shift + middle button: orbit around the point you press on, or around the middle of the parts when you press on empty space. Right-click a part: set the orbit centre (green dot). Double-click: fit all. Cube: click a side, edge, corner or arrow, or drag it. Click the small blue +Z arrow of a waveguide, lens or fibre: six handles appear there. Drag an arrow or ring to move or turn the whole part around that core, then Confirm. A click on empty space hides the handles.</p>
+      <p class="hint" style="margin:0">Wheel: zoom at the pointer. Middle button or left drag: pan. Shift + middle button: orbit around the point you press on, or around the middle of the parts when you press on empty space. Right-click a part: set the orbit centre (green dot). Double-click: fit all. Cube: click a side, edge, corner or arrow, or drag it. Click the small blue +Z arrow of a waveguide, lens or fibre: six handles appear there. Drag an arrow or ring to move or turn the whole part around that core, then Confirm. The handles have a real size like the parts: zoom out to see the whole rings. A click on empty space hides the handles.</p>
     </div>
   </aside>
 </div>
@@ -632,41 +632,71 @@ const RINGK = { p: ['z', 'x'], yw: ['y', 'z'], r: ['x', 'y'] };             // s
 const GCOL = { x: '#dc2626', y: '#15803d', z: '#2563eb', p: '#15803d', yw: '#dc2626', r: '#2563eb' };
 const vadd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], vmul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 const ringPt = (c, k, th, R) => vadd(c, vadd(vmul(axDir(RINGK[k][0]), Math.cos(th) * R), vmul(axDir(RINGK[k][1]), Math.sin(th) * R)));
+const GIZMO = { L: 1000, R: 650 };                        // um: axis length and ring radius, real sizes like the parts
 function gizmoGeom(G) {                                        // at the selected core
   if (!params || !on['show-' + part]) return null;
   const locked = part === 'pic' && picLocked, o = coreAt(part, Math.min(sel[part], coreCount(part) - 1), G), q = modelPose(part, locked ? zeroPose() : seen(part));
-  return { o, c: [o[0] + q.x, o[1] + q.y, o[2] + q.z], L: 104 / view.scale, R: 70 / view.scale, locked };
+  return { o, c: [o[0] + q.x, o[1] + q.y, o[2] + q.z], L: GIZMO.L, R: GIZMO.R, locked };
 }
-// A small +Z arrow at every core of the shown parts. All arrows of one part are parallel.
+// A +Z arrow at every core of the shown parts, with a real size in the scene: it grows and shrinks with the parts.
+// All arrows of one part are parallel. Length in um: short enough that PIC and MLA arrows facing each other do not
+// meet, and far below the pitch, so neighbours never touch.
+const arrowLen = G => Math.max(8, Math.min(40, 0.4 * (G.Gp - G.sag), 0.3 * G.pitch));
+const ARROW = { shaft: 0.14, head: 0.45, headLen: 0.4 };       // shares of the length
 let arrows = [];
 function drawCores(ctx, W, H, G, F) {
-  arrows = []; ctx.save(); ctx.strokeStyle = ctx.fillStyle = GCOL.z; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+  arrows = []; ctx.save(); ctx.fillStyle = ctx.strokeStyle = GCOL.z; ctx.lineWidth = 0.6; ctx.lineJoin = 'round';
+  const L = arrowLen(G);
   for (const n of ['pic', 'mla', 'fau']) if (on['show-' + n]) for (let k = 0; k < coreCount(n); k++) {
-    let P = coreAt(n, k, G), Q = vadd(P, basis(n)[2]);
+    let P = coreAt(n, k, G), Q = vadd(P, vmul(basis(n)[2], L));
     if (poseFns[n]) { P = poseFns[n](P); Q = poseFns[n](Q); }
-    const way = vadd(Q, vmul(P, -1)); if (F) P[2] = F.show(P[2]);
-    if (view.persp && depth(P) < eye.d * (NEAR - 1)) continue;
-    const S = handleScr(P, W, H), a = S(P), b = S(vadd(P, vmul(way, 18 / view.scale))), dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy);
-    if (m < 4) continue;                                       // points at the viewer
-    const ux = dx / m, uy = dy / m; arrows.push({ n, k, a, b });
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0] - ux * 4, b[1] - uy * 4); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(b[0] - ux * 6 - uy * 3, b[1] - uy * 6 + ux * 3); ctx.lineTo(b[0] - ux * 6 + uy * 3, b[1] - uy * 6 - ux * 3); ctx.fill();
+    if (F) { const z = F.show(P[2]); Q[2] += z - P[2]; P[2] = z; }
+    if (view.persp && Math.min(depth(P), depth(Q)) < eye.d * (NEAR - 1)) continue;
+    const a = toScr(P, W, H), b = toScr(Q, W, H), dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy);
+    const px = view.scale * nearness(P) * L, hw = ARROW.head * px / 2, sw = ARROW.shaft * px / 2;       // half widths in pixels
+    if (Math.max(a[0], b[0]) < -hw || Math.min(a[0], b[0]) > W + hw || Math.max(a[1], b[1]) < -hw || Math.min(a[1], b[1]) > H + hw) continue;
+    arrows.push({ n, k, a, b, hw });
+    ctx.beginPath();
+    if (m < hw) ctx.arc(a[0], a[1], hw, 0, 7);                 // points at the viewer: a disc
+    else {
+      const ux = dx / m, uy = dy / m, nx = -uy, ny = ux, t = [b[0] - dx * ARROW.headLen, b[1] - dy * ARROW.headLen];
+      [[a[0] + nx * sw, a[1] + ny * sw], [t[0] + nx * sw, t[1] + ny * sw], [t[0] + nx * hw, t[1] + ny * hw], b,
+        [t[0] - nx * hw, t[1] - ny * hw], [t[0] - nx * sw, t[1] - ny * sw], [a[0] - nx * sw, a[1] - ny * sw]]
+        .forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+      ctx.closePath();
+    }
+    ctx.fill(); ctx.stroke();
   }
   ctx.restore();
 }
-// The outer part of an arrow, so the handle along the row stays free at the arrows' feet.
-function coreHit(mx, my) {
-  let best = null, bd = 5;
+// Clickable: the drawn arrow and a few pixels around it, but never as far as half way to the next core.
+function coreHit(mx, my, any) {
+  let best = null, bd = Infinity;
   for (const r of arrows) {
-    if (picked && r.n === part && r.k === sel[part]) continue;
-    const d = segDist(mx, my, [r.a[0] + 0.35 * (r.b[0] - r.a[0]), r.a[1] + 0.35 * (r.b[1] - r.a[1])], r.b); if (d < bd) { bd = d; best = r; }
+    if (!any && picked && r.n === part && r.k === sel[part]) continue;
+    const near = arrows.find(o => o.n === r.n && Math.abs(o.k - r.k) === 1);
+    const room = near ? 0.45 * Math.max(Math.hypot(near.a[0] - r.a[0], near.a[1] - r.a[1]), 4) : Infinity;
+    const d = segDist(mx, my, r.a, r.b);
+    if (d <= Math.min(Math.max(5, r.hw + 2), room) && d < bd) { bd = d; best = r; }
   }
   return best;
 }
+// What is under the pointer: a core arrow or a move handle. Where they cross, the arrow wins only if it is big enough to
+// see and the pointer is on its body; its foot sits on the handle along the row, which must stay free to drag.
+function underPointer(mx, my, W, H) {
+  let core = coreHit(mx, my), hit = gizmoHit(mx, my, W, H);
+  if (core && hit) {
+    const dx = core.b[0] - core.a[0], dy = core.b[1] - core.a[1], m2 = dx * dx + dy * dy;
+    const t = m2 ? ((mx - core.a[0]) * dx + (my - core.a[1]) * dy) / m2 : 0;
+    if (m2 >= 36 && t >= 0.25 && segDist(mx, my, core.a, core.b) <= core.hw + 2) hit = null; else core = null;
+  }
+  return { core, hit };
+}
 function pickCore(n, k) { part = n; sel[n] = k; picked = true; showPose(); draw(); }
-// Handles keep one size on screen; each axis points exactly where the part will move in the picture.
-function handleScr(c, W, H) {
-  const s = proj(c), n = nearness(c);
+// Each axis points exactly where the part will move in the picture. real: the size is in um and grows with zoom like the
+// parts (move handles). Otherwise it keeps one size on screen (global axes).
+function handleScr(c, W, H, real) {
+  const s = proj(c), n = real ? 1 : nearness(c);
   return P => { const m = projMove(c, [P[0] - c[0], P[1] - c[1], P[2] - c[2]]); return pic2scr([s[0] + m[0] / n, s[1] + m[1] / n], W, H); };
 }
 function segDist(px, py, a, b) {
@@ -675,7 +705,7 @@ function segDist(px, py, a, b) {
 }
 function gizmoHit(mx, my, W, H) {
   const g = params && picked && gizmoGeom(geom()); if (!g || g.locked) return null;
-  const S = handleScr(g.c, W, H), c2 = S(g.c); let best = null, bd = 9;
+  const S = handleScr(g.c, W, H, true), c2 = S(g.c); let best = null, bd = 9;
   for (const k of ['x', 'y', 'z']) {
     const tip = S(vadd(g.c, vmul(axDir(k), g.L)));
     if (Math.hypot(tip[0] - c2[0], tip[1] - c2[1]) < 12) continue;       // axis points at the viewer: not draggable
@@ -690,12 +720,13 @@ function gizmoHit(mx, my, W, H) {
 }
 function drawGizmo(ctx, W, H, G) {
   const g = picked && gizmoGeom(G); if (!g) return;
-  const S = handleScr(g.c, W, H), c2 = S(g.c), q = POSE[part];
+  const S = handleScr(g.c, W, H, true), c2 = S(g.c), q = POSE[part];
+  const zk = Math.max(0.7, Math.min(2.2, g.L * view.scale / 150));             // line and tip thickness follow the zoom, within limits
   const path = pts => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); };
   ctx.save(); ctx.font = '600 12px system-ui, sans-serif'; ctx.lineJoin = 'round';
   if (g.locked) ctx.filter = 'opacity(0.45)';
   if ($('ghost').checked && pending(part)) {                                  // original origin, and the line to the new one
-    const S0 = handleScr(g.o, W, H), o2 = S0(g.o);
+    const S0 = handleScr(g.o, W, H, true), o2 = S0(g.o);
     ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]); path([o2, c2]); ctx.stroke(); ctx.setLineDash([]);
     ctx.globalAlpha = 0.45;
     for (const k of ['x', 'y', 'z']) { ctx.strokeStyle = GCOL[k]; ctx.lineWidth = 2; path([o2, S0(vadd(g.o, vmul(axDir(k), g.L * 0.45)))]); ctx.stroke(); }
@@ -709,24 +740,26 @@ function drawGizmo(ctx, W, H, G) {
       const a = q[k] * Math.PI / 180, w = [c2]; for (let i = 0; i <= 24; i++) w.push(S(ringPt(g.c, k, a * i / 24, g.R)));
       ctx.globalAlpha = 0.25; path(w); ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = 1.2; path([w[1], c2, w[25]]); ctx.stroke();
     }
-    ctx.globalAlpha = hot(k) ? 1 : 0.6; ctx.lineWidth = hot(k) ? 4 : 1.6; path(pts); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.globalAlpha = hot(k) ? 1 : 0.6; ctx.lineWidth = (hot(k) ? 4 : 1.6) * zk; path(pts); ctx.stroke(); ctx.globalAlpha = 1;
     // two-way arrow on the quarter of the ring nearest to the viewer
     const mid = [1, 3, 5, 7].map(i => i * Math.PI / 4).reduce((a, b) => dot(cam.in, ringPt([0, 0, 0], k, b, 1)) < dot(cam.in, ringPt([0, 0, 0], k, a, 1)) - 1e-6 ? b : a), half = 0.42;
     const arc = []; for (let i = 0; i <= 12; i++) arc.push(S(ringPt(g.c, k, mid - half + half * i / 6, g.R)));
-    ctx.lineWidth = hot(k) ? 5 : 3; path(arc); ctx.stroke();
+    ctx.lineWidth = (hot(k) ? 5 : 3) * zk; path(arc); ctx.stroke();
     for (const e of [-1, 1]) {
       const t = S(ringPt(g.c, k, mid + e * (half + 0.17), g.R)), b = S(ringPt(g.c, k, mid + e * (half - 0.03), g.R)), dx = t[0] - b[0], dy = t[1] - b[1], m = Math.hypot(dx, dy); if (m < 2) continue;
-      const w = hot(k) ? 7 : 5.5; path([t, [b[0] - dy / m * w, b[1] + dx / m * w], [b[0] + dy / m * w, b[1] - dx / m * w]]); ctx.closePath(); ctx.fill();
+      const w = (hot(k) ? 7 : 5.5) * zk; path([t, [b[0] - dy / m * w, b[1] + dx / m * w], [b[0] + dy / m * w, b[1] - dx / m * w]]); ctx.closePath(); ctx.fill();
     }
     if (hot(k)) { const t = S(ringPt(g.c, k, Math.PI / 4, g.R * 1.12)); ctx.fillText(AXNAME[k], t[0], t[1]); }
   }
   for (const k of ['x', 'y', 'z']) {
     const t = S(vadd(g.c, vmul(axDir(k), g.L))), dx = t[0] - c2[0], dy = t[1] - c2[1], m = Math.hypot(dx, dy); if (m < 12) continue;
     const ux = dx / m, uy = dy / m;
-    ctx.strokeStyle = ctx.fillStyle = GCOL[k]; ctx.lineWidth = hot(k) ? 4.5 : 2.6;
-    path([c2, [t[0] - ux * 8, t[1] - uy * 8]]); ctx.stroke();
-    path([t, [t[0] - ux * 12 - uy * 5, t[1] - uy * 12 + ux * 5], [t[0] - ux * 12 + uy * 5, t[1] - uy * 12 - ux * 5]]); ctx.closePath(); ctx.fill();
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(AXNAME[k], t[0] + ux * 11, t[1] + uy * 11); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    ctx.strokeStyle = ctx.fillStyle = GCOL[k]; ctx.lineWidth = (hot(k) ? 4.5 : 2.6) * zk;
+    const hl = 12 * zk, hw = 5 * zk;
+    path([c2, [t[0] - ux * hl * 0.7, t[1] - uy * hl * 0.7]]); ctx.stroke();
+    path([t, [t[0] - ux * hl - uy * hw, t[1] - uy * hl + ux * hw], [t[0] - ux * hl + uy * hw, t[1] - uy * hl - ux * hw]]); ctx.closePath(); ctx.fill();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const at = Math.min(m + 11, 190);                                      // letter stays in view when the tip is off screen
+    ctx.fillText(AXNAME[k], c2[0] + ux * at - (at < m ? uy * 12 : 0), c2[1] + uy * at + (at < m ? ux * 12 : 0)); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
   }
   ctx.fillStyle = '#0F172A'; ctx.beginPath(); ctx.arc(c2[0], c2[1], 3.5, 0, 7); ctx.fill();
   ctx.restore();
@@ -740,7 +773,8 @@ function placeMoveBox(W, H, G) {                                            // c
   for (const k of AXES) if (q[k]) { const r = tb.insertRow(); r.insertCell().textContent = AXNAME[k]; r.insertCell().textContent = fmt(k, q[k]); }
   $('movehead').textContent = `${part.toUpperCase()} ${CORE[part][2].toLowerCase()} ${sel[part] + 1} from original`; box.hidden = false;
   const c = toScr(g.c, W, H), bw = box.offsetWidth, bh = box.offsetHeight;
-  let x = c[0] + 128; if (x + bw > W - 8) x = c[0] - 128 - bw;
+  const off = Math.max(70, Math.min(230, g.R * view.scale + 24));
+  let x = c[0] + off; if (x + bw > W - 8) x = c[0] - off - bw;
   box.style.left = Math.max(8, Math.min(W - bw - 8, x)) + 'px'; box.style.top = Math.max(8, Math.min(H - bh - 8, c[1] - bh / 2)) + 'px';
 }
 function dragGizmo(mx, my) {
@@ -987,9 +1021,8 @@ cvEl.addEventListener('mousedown', e => {
   if (!params) return;
   cancelAnimationFrame(anim); $('menu').hidden = true;
   const [mx, my] = xy(e), W = cvEl.clientWidth, H = cvEl.clientHeight;
-  const cube = e.button === 0 ? cubeHit(mx, my, W) : null, core = e.button === 0 && !cube ? coreHit(mx, my) : null;
+  const cube = e.button === 0 ? cubeHit(mx, my, W) : null, { core, hit } = e.button === 0 && !cube ? underPointer(mx, my, W, H) : {};
   if (core) { pickCore(core.n, core.k); return; }                  // only shows the handles, nothing moves
-  const hit = e.button === 0 && !cube ? gizmoHit(mx, my, W, H) : null;
   if (hit) { pushUndo(); gizmo = { ...hit, lx: mx, ly: my, raw: seen(part)[hit.key] }; }
   else if (e.button <= 1) {
     drag = { x: e.clientX, y: e.clientY, mode: cube ? 'cube' : e.shiftKey ? 'orbit' : 'pan', cube, far: 0, left: e.button === 0 };
@@ -1007,7 +1040,7 @@ window.addEventListener('mousemove', e => {
     draw(); return;
   }
   if (e.target !== cvEl || !cam) return;
-  const [mx, my] = xy(e), c = cubeHit(mx, my, cvEl.clientWidth), a = c ? null : coreHit(mx, my), h = c || a ? null : gizmoHit(mx, my, cvEl.clientWidth, cvEl.clientHeight);
+  const [mx, my] = xy(e), c = cubeHit(mx, my, cvEl.clientWidth), { core: a, hit: h } = c ? {} : underPointer(mx, my, cvEl.clientWidth, cvEl.clientHeight);
   const ch = JSON.stringify([c, h && h.key]) !== JSON.stringify([cubeHover, hover && hover.key]);
   cubeHover = c; hover = h; cvEl.style.cursor = c || h || a ? 'pointer' : 'grab'; cvEl.title = c ? c.tip : a ? `${a.n.toUpperCase()} ${CORE[a.n][2].toLowerCase()} ${a.k + 1}` : ''; if (ch) draw();
 });
@@ -1032,7 +1065,7 @@ cvEl.addEventListener('wheel', e => {
   const [mx, my] = xy(e), f = e.deltaY < 0 ? 1.15 : 1 / 1.15, a = mx - cvEl.clientWidth / 2, b = my - cvEl.clientHeight / 2;
   touched = true; view.ox += a / view.scale * (1 - 1 / f); view.oy += b / view.scale * (1 - 1 / f); view.scale *= f; draw();
 }, { passive: false });
-cvEl.addEventListener('dblclick', e => { if (!cubeHit(...xy(e), cvEl.clientWidth)) { fitDone = false; draw(); } });
+cvEl.addEventListener('dblclick', e => { if (!cubeHit(...xy(e), cvEl.clientWidth) && !coreHit(...xy(e), true)) { fitDone = false; draw(); } });
 window.addEventListener('keydown', e => { if (e.key === 'Escape') { $('menu').hidden = true; if (picked) { picked = false; showPose(); draw(); } } if (e.key === 'Enter' && !/BUTTON|SELECT|SUMMARY/.test(document.activeElement.tagName) && (document.activeElement.tagName !== 'INPUT' || document.activeElement.closest('#pose'))) confirmMove(); });
 window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/INPUT|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); undoMove(); } });
 new ResizeObserver(() => { if (!touched) fitDone = false; draw(); }).observe($('stage'));
