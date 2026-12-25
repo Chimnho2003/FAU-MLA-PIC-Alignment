@@ -29,7 +29,7 @@ EXE = "PML CPO.exe"
 PORT = 8765
 CDP = 9333
 OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"   # older commit of the update branch: forces a download
-FROM_REF = "1be3580"        # the version before the newest one that was tested: self-update starts here
+FROM_REF = "036f14e"        # the version before the newest one that was tested: self-update starts here
 UPGRADE = Path(r"D:\upgrade\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
 # the version folders on the user's PC when the cleanup arrived, v1.1 to v1.9 without v1.3
 OLD_SET = ["edd4d6a", "b408e2b", "a36d841", "a63c195", "95faa16", "8420f9c", "e6da41a", "eb55280"]
@@ -291,6 +291,12 @@ def arrows_check(page, shot):
     return res
 
 
+def gap_field(page):
+    """The value of the MLA field "PIC facet to lens base (um)", as the settings form shows it."""
+    return page.js("(() => { const r = [...document.querySelectorAll('#form-mla .row')].find(e => e.textContent.includes('PIC facet to lens base'));"
+                   " const i = r && r.querySelector('input'); return i ? i.value : null; })()")
+
+
 def dhm_check(page, shot):
     """The "DHM images" button, in the installed program (it needs libraries the start page does not)."""
     page.click("#dhm")
@@ -351,6 +357,21 @@ def dhm_check(page, shot):
         shot(name)
         assert res[name]["head"].startswith("Found") and res[name]["table_rows"] > 1, res
     assert res["find_10x"]["head"].startswith("Found 6 of 6 waveguides in view"), res
+    page.js("{ const e = $('dhm-setup'); e.value = '20'; e.dispatchEvent(new Event('change', { bubbles: true })); }")
+    time.sleep(1)
+    page.click("#findwg")
+    wait("the waveguides with the 20x lens", lambda: not page.js("$('findwg').disabled") and page.js("$('wghead').textContent").startswith(("Found", "Find waveguides failed")), 900)
+    res["find_20x"] = {"head": page.js("$('wghead').textContent"), "server_peak_MB_so_far": peak()}
+    assert res["find_20x"]["head"].startswith("Found 4 of 4 waveguides in view"), res
+    page.js("$('wgbox').hidden = true")
+    page.click("#check-on")
+    wait("the alignment check table", lambda: page.js("!!document.querySelector('#check table')"), 30)
+    res["alignment_check"] = {"rows": page.js("[...document.querySelectorAll('#check table tr')].slice(1).map(r => [...r.cells].map(c => c.textContent).join(' | '))"),
+                              "sources": page.js("document.querySelectorAll('#check details li').length")}
+    shot("alignment")
+    limits = " ".join(res["alignment_check"]["rows"])
+    assert all(t in limits for t in ("1.44 um", "22.00 um", "0.240 deg", "0.043 deg")) and res["alignment_check"]["sources"] >= 4, res
+    assert not page.errors(), page.errors()
     assert not page.errors(), page.errors()
     assert not page.errors(), page.errors()
     return res
@@ -597,6 +618,8 @@ exit 0""").splitlines()}
             page = wait("the reloaded page", lambda: page.js("typeof arrows !== 'undefined' && arrows.length > 10") and page, 90)
             time.sleep(3)
             r["5_arrows_and_handles"] = arrows_check(page, lambda name: desktop_shot(out / f"window_{name}.png"))
+            r["5_gap_to_lens_base"] = gap_field(page)
+            assert r["5_gap_to_lens_base"] == "360", r["5_gap_to_lens_base"]
             r["5_dhm_images"] = dhm_check(page, lambda name: desktop_shot(out / f"window_{name}.png"))
             kill_all()
 
