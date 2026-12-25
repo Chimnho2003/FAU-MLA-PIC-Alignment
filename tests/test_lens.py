@@ -38,5 +38,17 @@ class TestLens(unittest.TestCase):
         self.assertEqual(merge_saved(_d(), chosen)["dhm"]["phase_noise_rad"]["value"], 0.03)
 
 
+class EveryLensChoice(unittest.TestCase):
+    def test_dhm_images_at_the_default_gap(self):
+        """What the "DHM images" button does, for each choice; also with the PIC moved far out of the view."""
+        away = {"pic": {"x": -900.0, "y": 0.0, "z": 0.0, "p": 0.0, "r": 0.0, "yw": 0.0}}
+        for M, NA, pose in ((10, 0.28, None), (20, 0.4, None), (20, 0.4, away)):
+            d = _d()
+            d["dhm"]["setup"]["value"] = "lens"
+            d["dhm"]["lens_magnification"]["value"], d["dhm"]["lens_na"]["value"] = M, NA
+            r = dhm.dhm_bundle(Params(d), pose=pose)
+            self.assertEqual(len(r["images"]), 3, (M, pose))
+
+
 if __name__ == "__main__":
     unittest.main()

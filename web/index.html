@@ -309,10 +309,11 @@ function lensInfo() {                                   // what the chosen setup
   const typed = $('lay-dofsrc').value === 'na' ? 2 * (params.wavelength_nm.value / 1000) / params.optics.na_eff.value ** 2 : params.optics.dof_um.value;
   const N = params.pic.waveguide_count.value, pitch = params.pic.channel_pitch_um.value;
   const n = o && Array.from({ length: N }, (_, k) => Math.abs((k - (N - 1) / 2) * pitch) < o.y / 2).filter(Boolean).length;
-  const from = o && num(params.mla, 'gap_to_pic_um', 360) / 2 - o.z / 2;
-  const noEdge = o && from > 0 ? ` DHM images look at the middle of the gap, so this view starts ${from.toFixed(0)} um past the PIC edge and does not show it.` : '';
+  // same rule as lens_view_start in dhm.py
+  const noLens = o && num(params.mla, 'gap_to_pic_um', 360) / 2 - o.z / 2 > -20
+    ? ' This view is too small to hold the PIC edge and the lenses together, so "DHM images" shows the PIC end only.' : '';
   $('dhm-optics').textContent = lensed
-    ? `On the part: pixel ${o.px.toFixed(3)} um, focus depth ${o.dof.toFixed(1)} um, finest detail ${o.res.toFixed(1)} um. Field of view ${o.z.toFixed(0)} um along Z x ${o.y.toFixed(0)} um along Y (about ${n} of ${params.pic.waveguide_count.value} waveguides). ${lensChoice() === '10' ? "10x and NA 0.28 are the DHM team's lens, used by them at 638 nm" : lensChoice() === '20' ? '20x and NA 0.40 are our assumption' : 'These lens values are your own'}; at ${params.wavelength_nm.value} nm an ideal lens is assumed.${noEdge}`
+    ? `On the part: pixel ${o.px.toFixed(3)} um, focus depth ${o.dof.toFixed(1)} um, finest detail ${o.res.toFixed(1)} um. Field of view ${o.z.toFixed(0)} um along Z x ${o.y.toFixed(0)} um along Y (about ${n} of ${params.pic.waveguide_count.value} waveguides). ${lensChoice() === '10' ? "10x and NA 0.28 are the DHM team's lens, used by them at 638 nm" : lensChoice() === '20' ? '20x and NA 0.40 are our assumption' : 'These lens values are your own'}; at ${params.wavelength_nm.value} nm an ideal lens is assumed.${noLens}`
     : `On the part: pixel ${params.dhm.pixel_um.value} um, focus depth ${(+typed).toFixed(1)} um (assumed), finest detail ${params.dhm.resolution_um.value} um (assumed). Field of view: all waveguides.`;
 }
 function renderForms() {

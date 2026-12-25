@@ -2,6 +2,12 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.19 (2026-12-25 10:35 Taipei)
+
+- Fixed: "DHM images" with the 20x lens failed since v1.17 (the wider gap moved the PIC out of the camera view).
+- With 20x, "DHM images" now shows the PIC end with its waveguides. The lenses are out of that view. 10x still shows both.
+- "DHM images" also works when the PIC is moved out of the view; the phase is then measured from the air.
+
 ## v1.18 (2026-12-25 10:45 Taipei)
 
 - "Alignment check" has new limits, for 1 dB loss through the two lenses: 1.44 um sideways, 22 um along the light, 0.24 deg pitch and yaw, 0.043 deg roll (before: 9.2 um, 2.37 um, 0.27, 0.139 and 0.056 deg from the handoff, which was worked out for another layout).

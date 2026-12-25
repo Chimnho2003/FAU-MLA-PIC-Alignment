@@ -416,6 +416,13 @@ def lens_setup(p):
             "resolution_um": lam / NA, "dof_um": lam / (2 * NA ** 2)}
 
 
+def lens_view_start(p, lens):
+    """Where the lens camera's field starts along x. Centred on the gap; if it is too small to reach the PIC that way,
+    it looks at the PIC end instead (the lenses are then out of view). Same rule as lensViewStart in web/index.html."""
+    x0 = p.value("mla", "gap_to_pic_um") / 2 - lens["fov_z_um"] / 2
+    return x0 if x0 <= -20.0 else -lens["fov_z_um"] / 2
+
+
 def _tilted(pose):
     return bool(pose) and any(abs(pose[n]["p"]) > 1e-9 or abs(pose[n]["r"]) > 1e-9 for n in ("pic", "mla") if n in pose)
 
@@ -451,7 +458,7 @@ def object_parts(p, pixel_um=None, include_mla=True, pose=None):
     if lens:                      # the camera sees only its own field, centred on the gap between PIC and MLA
         k = 2 if _tilted(pose) else 1       # a tilted part is calculated on 2 x 2 camera pixels, to fit a normal PC
         dx = k * lens["dx_um"]
-        x = p.value("mla", "gap_to_pic_um") / 2 - lens["fov_z_um"] / 2 + dx * (np.arange(lens["nx"] // k) + 0.5)
+        x = lens_view_start(p, lens) + dx * (np.arange(lens["nx"] // k) + 0.5)
         y = -lens["fov_y_um"] / 2 + dx * (np.arange(lens["ny"] // k) + 0.5)
     X, Y = np.meshgrid(x, y, indexing="xy")
     pic_pose, mla_pose = None, None
@@ -662,8 +669,10 @@ def reconstruct(p, out, seed=None):
     opd = out["opd_um"]
     pic = np.broadcast_to(x[None, :] < 0, opd.shape)
     chip = pic & (opd > 0)                      # inside the chip (outside the chip width OPD is 0)
-    bare = chip & (opd - np.min(opd[chip]) < 1e-3)
-    ref = np.angle(np.mean(np.exp(1j * wrapped[bare])))
+    bare = chip & (opd - np.min(opd[chip], initial=np.inf) < 1e-3)
+    if not chip.any():                          # the PIC is not in the picture (moved out of view): use the air
+        bare = opd == 0
+    ref = np.angle(np.mean(np.exp(1j * wrapped[bare]))) if bare.any() else 0.0
     rel = np.angle(np.exp(1j * (wrapped - ref)))
     unwrapped = np.unwrap(rel, axis=0)
     dOPD = (p.value("materials", "pic_core_n_1310") - p.value("materials", "sio2_n_1310")) * p.value("pic", "waveguide_height_um")
@@ -671,7 +680,7 @@ def reconstruct(p, out, seed=None):
     alias = alias_mask(p, x, out["y"], dx, lam)
     return {"amp": amp, "phase_wrapped": wrapped, "phase_rel": rel, "phase_unwrapped_rel": unwrapped,
             "alias": alias, "alias_fraction": float(alias.mean()),
-            "resolution_um": R, "sigma_px": sigma_px, "wg_step_rad": step,
+            "reference": "PIC bare" if chip.any() else "air", "resolution_um": R, "sigma_px": sigma_px, "wg_step_rad": step,
             "phase_noise_rad": p.value("dhm", "phase_noise_rad"),
             "snr_wg": step / p.value("dhm", "phase_noise_rad")}
 
@@ -903,7 +912,7 @@ def dhm_bundle(p, pose=None):
     for key, arr, title, unit, mask in [
         ("amplitude", rec["amp"], "Amplitude (assumed noise)", "a.u.", rec["alias"]),
         ("phase_wrapped", rec["phase_wrapped"], "Phase, wrapped", "rad", rec["alias"]),
-        ("phase_rel", rec["phase_rel"], "Phase, PIC bare = 0", "rad", rec["alias"]),
+        ("phase_rel", rec["phase_rel"], f"Phase, {rec['reference']} = 0", "rad", rec["alias"]),
     ]:
         buf = io.BytesIO()
         save_figure(buf, arr, title + how, unit, ext, mask=mask, fmt="PNG")
