@@ -868,18 +868,24 @@ ACCEPTANCE_V5 = {
 }
 
 
-# The same Case 1 limits in the APP axes, mapped by physical direction: light = Z in both; the handoff's X (array)
-# is the app's Y and its Y (chip normal) is the app's X. Pitch, yaw, roll turn about the same physical axes in both. The limits were derived for a FAU facing the PIC directly, not for the MLA.
+# The app's alignment check (CD, round 32): limits for 1 dB loss in the relay PIC core -> lens -> lens -> fibre,
+# calculated in CPO\\Software\\Plan\\2026-12-24-Alignment_Plan_After_DHM.md, section 8, in the APP axes
+# (Z = light, Y = along the row, X = up). They replace the handoff v5 limits, which were for a fibre array facing the PIC.
 ALIGNMENT_CHECK = {
     "rows": [
-        {"key": "z", "keys": ["z"], "name": "Z (light)", "limit": ACCEPTANCE_V5["Z"]["case1"], "unit": "um"},
-        {"key": "xy", "keys": ["x", "y"], "name": "X and Y (side)", "limit": 9.2, "unit": "um"},
-        {"key": "p", "keys": ["p"], "name": "Pitch", "limit": ACCEPTANCE_V5["pitch"]["case1"], "unit": "deg"},
-        {"key": "yw", "keys": ["yw"], "name": "Yaw", "limit": ACCEPTANCE_V5["yaw"]["case1"], "unit": "deg"},
-        {"key": "r", "keys": ["r"], "name": "Roll", "limit": ACCEPTANCE_V5["roll"]["case1"], "unit": "deg"},
+        {"key": "z", "keys": ["z"], "name": "Z (light)", "limit": 22.0, "unit": "um",
+         "from": "how far the core may be from the lens focus: about the Rayleigh length of a 6 um spot at 1310 nm (21.6 um)"},
+        {"key": "xy", "keys": ["x", "y"], "name": "X and Y (side)", "limit": 1.44, "unit": "um",
+         "from": "0.24 x the 6 um spot; agrees with Gradkowski 2025 (paper 23)"},
+        {"key": "p", "keys": ["p"], "name": "Pitch", "limit": 0.24, "unit": "deg",
+         "from": "a tilt moves the spot by focal length (350 um) x angle, up to 1.44 um"},
+        {"key": "yw", "keys": ["yw"], "name": "Yaw", "limit": 0.24, "unit": "deg", "from": "as pitch"},
+        {"key": "r", "keys": ["r"], "name": "Roll", "limit": 0.043, "unit": "deg",
+         "from": "16 channels at 127 um span 1905 um: the end channel moves 1.44 um"},
     ],
-    "note": ("Limits: handoff v5, Case 1. They were worked out for a fibre array facing the PIC directly, "
-             "not for this MLA. X and Y count together, as distance from the light axis, and their limit is for first light only."),
+    "note": ("Calculated for 1 dB loss, one axis at a time (errors together add up). Assumed: a 6 um light spot "
+             "(from the 6 um core, not measured), two equal ideal lenses of f = 350 um, core and fibre at their focus, "
+             "1310 nm. Not vendor or standard values. X and Y count together, as distance from the light axis."),
 }
 
 

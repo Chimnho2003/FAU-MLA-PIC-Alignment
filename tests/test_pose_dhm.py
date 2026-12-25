@@ -42,9 +42,10 @@ class ViewerDhmMap(unittest.TestCase):
         self.assertNotIn("almost invisible", " ".join(dhm.pose_notes(None, p)))
 
     def test_alignment_check_uses_app_axes(self):
-        """By physical direction: light = Z in both; the handoff's X (row) and Y (chip normal) are the app's Y and X."""
+        """CD, round 32: the 1 dB limits of the lens relay, each with its source."""
         rows = {r["key"]: r["limit"] for r in dhm.ALIGNMENT_CHECK["rows"]}
-        self.assertEqual(rows, {"z": 2.37, "xy": 9.2, "p": 0.270, "yw": 0.139, "r": 0.056})
+        self.assertEqual(rows, {"z": 22.0, "xy": 1.44, "p": 0.24, "yw": 0.24, "r": 0.043})
+        self.assertTrue(all(r["from"] for r in dhm.ALIGNMENT_CHECK["rows"]))
 
 
 class ObjectWithPose(unittest.TestCase):

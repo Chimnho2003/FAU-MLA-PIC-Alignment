@@ -2,6 +2,11 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.18 (2026-12-25 10:45 Taipei)
+
+- "Alignment check" has new limits, for 1 dB loss through the two lenses: 1.44 um sideways, 22 um along the light, 0.24 deg pitch and yaw, 0.043 deg roll (before: 9.2 um, 2.37 um, 0.27, 0.139 and 0.056 deg from the handoff, which was worked out for another layout).
+- "Where each limit comes from" lists the reason for each number. They are calculated with an assumed 6 um light spot, not measured.
+
 ## v1.17 (2026-12-25 10:25 Taipei)
 
 - The gap between PIC and MLA is now 350 um from the lens tip to the PIC (360 um to the flat lens base). It was 90 um, a guess that lost almost all the light. The new value is the focal length of the lens (0.35 mm at 1550 nm; not yet calculated for 1310 nm).

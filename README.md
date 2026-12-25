@@ -62,5 +62,5 @@ Run: `PYTHONPATH=src python -m fau_pic_sim.app` (opens http://127.0.0.1:8765).
 - Ground grid: fixed level plane 5 mm below the lowest part at the original positions, not drawn from below, main lines every 1 mm, faint lines every 0.2 mm, fainter with distance, spacing fixed at every zoom.
 - Perspective / Flat switch under the view cube. Perspective: far parts look smaller, and the scale bar holds at the origin of the selected part. Flat: same size at any distance.
 - Focus layers: one layer = points in focus at one height. Thickness = depth of field, 2 lambda / NA^2.
-- Alignment check (off by default): MLA pose relative to the PIC against the handoff v5 Case 1 limits. The light axis is Z in both. The handoff's X (array) is Y here, and its Y (chip normal) is X here. The limits were derived for an FAU facing the PIC, so they are only a guide for the MLA.
+- Alignment check (off by default): MLA pose relative to the PIC against calculated 1 dB limits (CD, round 32): 1.44 um sideways (X and Y together), 22 um along the light, 0.24 deg pitch and yaw, 0.043 deg roll. Assumed 6 um spot and f = 350 um lenses; the source of each number is listed under the table.
 - DHM limits: parts are thin sheets in the model. At the assumed 2 mm MLA height real edges can shift by several um, and at exactly 2000 um the plate edge has almost no phase contrast.

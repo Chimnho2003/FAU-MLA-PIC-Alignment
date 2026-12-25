@@ -939,6 +939,7 @@ function relativePose() {
   const d = 180 / Math.PI;
   return userPose('mla', { x: w[0] + pa[0] - pb[0], y: w[1] + pa[1] - pb[1], z: w[2] + pa[2] - pb[2], p: -Math.asin(R[2][0]) * d, yw: Math.atan2(R[1][0], R[0][0]) * d, r: Math.atan2(R[2][1], R[2][2]) * d });
 }
+let checkFrom = false;                                    // the list of sources stays open while the table redraws
 function showCheck() {
   const box = $('check'); box.hidden = !$('check-on').checked;
   if (box.hidden || !checkSpec || !params) return;
@@ -952,7 +953,12 @@ function showCheck() {
   }
   const s = document.createElement('p'); s.style.margin = '0 0 6px'; s.className = bad ? 'bad' : 'ok'; s.textContent = bad ? `${bad} of ${checkSpec.rows.length} outside the limit` : 'All inside the limits';
   const n = document.createElement('p'); n.className = 'hint'; n.textContent = checkSpec.note;
-  box.replaceChildren(s, tb, n);
+  const src = document.createElement('details'), sm = document.createElement('summary'), ul = document.createElement('ul');
+  sm.textContent = 'Where each limit comes from'; ul.style.paddingLeft = '16px'; src.className = 'hint'; src.open = checkFrom;
+  src.addEventListener('toggle', () => { checkFrom = src.open; });
+  for (const c of checkSpec.rows) { const li = document.createElement('li'); li.textContent = `${c.name}: ${c.from}`; ul.appendChild(li); }
+  src.append(sm, ul);
+  box.replaceChildren(s, tb, n, src);
 }
 
 // ---------- view cube with turn arrows ----------
