@@ -35,6 +35,7 @@ SUPERSEDED = {("pic", "chip_thickness_um"): 300, ("pic", "chip_length_um"): 2000
 # A file saved before the DHM phase noise default became 0.05 rad carries the old 0.03 and the old source text. CD could
 # not type this value in the app then, so it is not a choice. A 0.03 picked since has the new source text and stays.
 OLD_NOISE_SOURCE = "0.03 is a transfer assumption"
+OLD_GAP_SOURCE = "guess; MLA lens apex to PIC facet, assembly gap not received"
 
 
 def merge_saved(defaults, saved, path=()):
@@ -46,6 +47,9 @@ def merge_saved(defaults, saved, path=()):
         if "value" in node and "tag" in node:
             if path + (k,) == ("dhm", "phase_noise_rad") and saved[k].get("value") == 0.03 \
                     and OLD_NOISE_SOURCE in str(saved[k].get("source", "")):
+                continue
+            if path + (k,) == ("mla", "gap_to_pic_um") and saved[k].get("value") == 100 \
+                    and saved[k].get("source") == OLD_GAP_SOURCE:
                 continue
             if "value" in saved[k] and SUPERSEDED.get(path + (k,), object()) != saved[k]["value"]:
                 node["value"] = saved[k]["value"]

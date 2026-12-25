@@ -2,6 +2,13 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.17 (2026-12-25 10:25 Taipei)
+
+- The gap between PIC and MLA is now 350 um from the lens tip to the PIC (360 um to the flat lens base). It was 90 um, a guess that lost almost all the light. The new value is the focal length of the lens (0.35 mm at 1550 nm; not yet calculated for 1310 nm).
+- A gap you typed and saved yourself is kept. A saved old default moves to the new value.
+- The blue arrows keep their size. With the wider gap the PIC and MLA arrows no longer cross.
+- With the 10x lens, "DHM images" shows the PIC edge and the lenses together. With 20x the view starts just past the PIC edge and does not show it.
+
 ## v1.16 (2026-12-25 05:45 Taipei)
 
 - New button "Find waveguides". It makes a simulated DHM image of the PIC, finds the waveguides in that image and shows them as 3D points: red dots (found) inside black rings (true position).

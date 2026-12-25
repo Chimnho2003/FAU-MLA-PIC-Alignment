@@ -49,7 +49,7 @@ class Cores(unittest.TestCase):
         out = dhm.simulate(p)
         path = os.path.join(tempfile.mkdtemp(), "m.mat")
         dhm.export_mat(path, p, out, dhm.reconstruct(p, out))
-        got = dhm.mla_lens_centres(path, x_col_um=95.0)["centres_um"]
+        got = dhm.mla_lens_centres(path, x_col_um=p.value("mla", "gap_to_pic_um") - 5.0)["centres_um"]
         true = geometry.core_yz(p, "mla")[0]
         self.assertGreaterEqual(len(got), 12)
         for v in got:

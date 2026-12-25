@@ -261,7 +261,7 @@ const LAB = {
   waveguide_width_um: 'Waveguide width (um)', waveguide_height_um: 'Waveguide height (um)',
   core_height_um: 'Core centre depth below top (um)', lower_cladding_um: 'Lower cladding (um)',
   chip_length_um: 'Chip length, Z (um)', chip_width_um: 'Chip width, Y (um)', chip_thickness_um: 'Chip thickness, X (um)',
-  substrate_thickness_um: 'Thickness, Z (um)', plate_height_um: 'Height, X (um)', gap_to_pic_um: 'Gap to PIC (um)',
+  substrate_thickness_um: 'Thickness, Z (um)', plate_height_um: 'Height, X (um)', gap_to_pic_um: 'PIC facet to lens base (um)',
   lens_magnification: 'Magnification (x)', lens_na: 'Lens NA', lens_camera_pixel_um: 'Camera pixel (um)',
   lens_camera_px_wide: 'Camera pixels along Y', lens_camera_px_high: 'Camera pixels along Z', dof_um: 'Depth of field (um)', na_eff: 'Effective NA', sensor_pixel_um: 'Sensor pixel (um)', focus_step_um: 'Focus step (um)',
   paper_wavelength_nm: 'Paper 161 wavelength (nm)', paper_resolution_um: 'Paper 161 resolution (um)',
@@ -309,8 +309,10 @@ function lensInfo() {                                   // what the chosen setup
   const typed = $('lay-dofsrc').value === 'na' ? 2 * (params.wavelength_nm.value / 1000) / params.optics.na_eff.value ** 2 : params.optics.dof_um.value;
   const N = params.pic.waveguide_count.value, pitch = params.pic.channel_pitch_um.value;
   const n = o && Array.from({ length: N }, (_, k) => Math.abs((k - (N - 1) / 2) * pitch) < o.y / 2).filter(Boolean).length;
+  const from = o && num(params.mla, 'gap_to_pic_um', 360) / 2 - o.z / 2;
+  const noEdge = o && from > 0 ? ` DHM images look at the middle of the gap, so this view starts ${from.toFixed(0)} um past the PIC edge and does not show it.` : '';
   $('dhm-optics').textContent = lensed
-    ? `On the part: pixel ${o.px.toFixed(3)} um, focus depth ${o.dof.toFixed(1)} um, finest detail ${o.res.toFixed(1)} um. Field of view ${o.z.toFixed(0)} um along Z x ${o.y.toFixed(0)} um along Y (about ${n} of ${params.pic.waveguide_count.value} waveguides). ${lensChoice() === '10' ? "10x and NA 0.28 are the DHM team's lens, used by them at 638 nm" : lensChoice() === '20' ? '20x and NA 0.40 are our assumption' : 'These lens values are your own'}; at ${params.wavelength_nm.value} nm an ideal lens is assumed.`
+    ? `On the part: pixel ${o.px.toFixed(3)} um, focus depth ${o.dof.toFixed(1)} um, finest detail ${o.res.toFixed(1)} um. Field of view ${o.z.toFixed(0)} um along Z x ${o.y.toFixed(0)} um along Y (about ${n} of ${params.pic.waveguide_count.value} waveguides). ${lensChoice() === '10' ? "10x and NA 0.28 are the DHM team's lens, used by them at 638 nm" : lensChoice() === '20' ? '20x and NA 0.40 are our assumption' : 'These lens values are your own'}; at ${params.wavelength_nm.value} nm an ideal lens is assumed.${noEdge}`
     : `On the part: pixel ${params.dhm.pixel_um.value} um, focus depth ${(+typed).toFixed(1)} um (assumed), finest detail ${params.dhm.resolution_um.value} um (assumed). Field of view: all waveguides.`;
 }
 function renderForms() {
@@ -386,7 +388,7 @@ function geom(ex = on['lay-exag']) {
   const p = params, N = num(p.pic, 'waveguide_count', 16), pitch = num(p.pic, 'channel_pitch_um', 127);
   const core = num(p.pic, 'core_height_um', 16.5), wgH = num(p.pic, 'waveguide_height_um', 6);
   const sag = num(p.mla, 'lens_sag_um', 10) * (ex ? LENS_EXAG : 1);
-  const Gp = num(p.mla, 'gap_to_pic_um', 100) + (ex ? SEP_EXAG : 0), thk = num(p.mla, 'substrate_thickness_um', 760);
+  const Gp = num(p.mla, 'gap_to_pic_um', 360) + (ex ? SEP_EXAG : 0), thk = num(p.mla, 'substrate_thickness_um', 760);
   return { N, pitch, zAxis: -core, sag, Gp, thk, ex, lensK: ex ? LENS_EXAG : 1,
     chipL: num(p.pic, 'chip_length_um', 5000), picHY: num(p.pic, 'chip_width_um', 5000) / 2,
     depth: Math.max(0.05, core - wgH / 2) + wgH + num(p.pic, 'lower_cladding_um', 0) + num(p.pic, 'chip_thickness_um', 500),
@@ -737,7 +739,7 @@ function gizmoGeom(G) {                                        // at the selecte
 // A +Z arrow at every core of the shown parts, with a real size in the scene: it grows and shrinks with the parts.
 // All arrows of one part are parallel. Length in um: short enough that PIC and MLA arrows facing each other do not
 // meet, and far below the pitch, so neighbours never touch.
-const arrowLen = G => 3 * Math.max(8, Math.min(40, 0.4 * (G.Gp - G.sag), 0.3 * G.pitch));   // um, 108 with the defaults (CD)
+const arrowLen = G => 3 * Math.max(8, Math.min(36, 0.4 * (G.Gp - G.sag), 0.3 * G.pitch));   // um, 108 with the defaults (CD)
 const ARROW = { shaft: 0.14, head: 0.45, headLen: 0.4 };       // shares of the length
 // [fill, edge] per part (CD): PIC light blue, MLA and FAU dark blue, so crossing arrows can be told apart
 const ARROWCOL = { pic: ['#38BDF8', '#075985'], mla: ['#1E3A8A', '#FFFFFF'], fau: ['#1E3A8A', '#FFFFFF'] };

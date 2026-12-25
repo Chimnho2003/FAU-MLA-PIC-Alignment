@@ -12,6 +12,8 @@ from fau_pic_sim.params import DEFAULT_PATH, Params
 
 # 2001 um: at exactly 2000 um the glass phase is almost a whole number of cycles (see PhaseCoincidence)
 PLATE_H = 2001.0
+GP = Params.load().value("mla", "gap_to_pic_um")                  # PIC facet to flat lens base
+BACK = GP + Params.load().value("mla", "substrate_thickness_um")  # back face of the plate
 
 
 def _simulate(dx=0.0, dy=0.0, rot=0.0, plate_h=PLATE_H):
@@ -41,7 +43,7 @@ class MlaReadbackNominal(unittest.TestCase):
 
     def test_back_edge_and_rotation(self):
         r = dhm.mla_readback(self.path)
-        self.assertAlmostEqual(r["x_back_edge_um"], 860.0, delta=2.0)
+        self.assertAlmostEqual(r["x_back_edge_um"], BACK, delta=2.0)
         self.assertLess(abs(r["rotation_deg_from_back_edge"]), 0.1)
 
     def test_plate_ends(self):
@@ -51,7 +53,7 @@ class MlaReadbackNominal(unittest.TestCase):
         self.assertAlmostEqual(hi, 1016.0, delta=3.0)
 
     def test_lens_centres_and_pitch(self):
-        c = dhm.mla_lens_centres(self.path, x_col_um=95.6)
+        c = dhm.mla_lens_centres(self.path, x_col_um=GP - 4.4)
         self.assertEqual(c["lens_found"], 16)
         self.assertAlmostEqual(c["pitch_um"], 127.0, delta=0.1)
 
@@ -67,7 +69,7 @@ class MlaReadbackShifted(unittest.TestCase):
 
     def test_shift_and_rotation(self):
         r = dhm.mla_readback(self.path)
-        self.assertAlmostEqual(r["x_back_edge_um"], 866.0, delta=2.0)
+        self.assertAlmostEqual(r["x_back_edge_um"], BACK + 6.0, delta=2.0)
         self.assertAlmostEqual(r["rotation_deg_from_back_edge"], 0.5, delta=0.1)
 
 

@@ -270,10 +270,10 @@
       "tag": "guess"
     },
     "gap_to_pic_um": {
-      "value": 100,
+      "value": 360,
       "unit": "um",
-      "source": "guess; MLA lens apex to PIC facet, assembly gap not received",
-      "tag": "guess"
+      "source": "CD, round 32 (2026-12-25): lens focus, about 350 um from the lens apex to the PIC facet, so 360 um to the flat lens base (sag 10 um). Focal length 0.35 mm at 1550 nm (Sumita); not yet calculated for 1310 nm",
+      "tag": "assumed"
     },
     "plate_height_um": {
       "value": 2000,
