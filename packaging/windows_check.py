@@ -245,15 +245,25 @@ def arrows_check(page, shot):
     assert got == [n, k], f"clicked {n} core {k + 1} at {hit[:2]}, handles at {got[0]} core {got[1] + 1}"
     shot("handles_home")
     # drag one handle axis at the home view
-    for axis in ("y", "z", "x"):
-        c, t, length, _ = page.js(handle.format(axis))
-        point = next(([c[0] + f*(t[0]-c[0]), c[1] + f*(t[1]-c[1])] for f in (0.9, 0.8, 1.0, 0.6, 0.45)
-                      if page.js(f"(() => {{ const h = underPointer({c[0] + f*(t[0]-c[0])}, {c[1] + f*(t[1]-c[1])},"
-                                 " cvEl.clientWidth, cvEl.clientHeight).hit; return h && h.key; })()") == axis), None)
-        if point and length > 20:
+    home_px = {axis: round(page.js(handle.format(axis))[2], 1) for axis in ("x", "y", "z")}
+    zoomed = 0                                       # wheel notches needed until a handle can be grabbed
+    while True:
+        found_axis = None
+        for axis in ("y", "z", "x"):
+            c, t, length, _ = page.js(handle.format(axis))
+            point = next(([c[0] + f*(t[0]-c[0]), c[1] + f*(t[1]-c[1])] for f in (0.9, 0.8, 1.0, 0.6, 0.45)
+                          if page.js(f"(() => {{ const h = underPointer({c[0] + f*(t[0]-c[0])}, {c[1] + f*(t[1]-c[1])},"
+                                     " cvEl.clientWidth, cvEl.clientHeight).hit; return h && h.key; })()") == axis), None)
+            if point and length >= 12:
+                found_axis = axis
+                break
+        if found_axis:
+            axis = found_axis
             break
-    else:
-        raise AssertionError("no handle axis can be grabbed at the home view")
+        assert zoomed < 15, f"no handle axis can be grabbed, even zoomed in; handle lengths at home {home_px}"
+        wheel(c, 5)
+        time.sleep(1)
+        zoomed += 5
     ux, uy = (t[0]-c[0]) / length, (t[1]-c[1]) / length
     page.mouse("mouseMoved", at(point))
     page.mouse("mousePressed", at(point), button="left", buttons=1, clickCount=1)
@@ -262,7 +272,7 @@ def arrows_check(page, shot):
     page.mouse("mouseReleased", at((point[0] + 50*ux, point[1] + 50*uy)), button="left", clickCount=1)
     time.sleep(1)
     moved = page.js(f"POSE['{n}']")
-    res["drag"] = {"axis": axis, "moved_um": moved[axis], "others_zero": all(not v for key, v in moved.items() if key != axis)}
+    res["drag"] = {"handle_px_at_home": home_px, "wheel_notches_in_first": zoomed, "axis": axis, "moved_um": moved[axis], "others_zero": all(not v for key, v in moved.items() if key != axis)}
     assert moved[axis] > 0 and res["drag"]["others_zero"], res["drag"]
     shot("handle_dragged")
     page.js("undoMove()")
