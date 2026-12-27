@@ -2,6 +2,11 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.20 (2026-12-27 11:35 Taipei)
+
+- The GitHub page has a new README with figures that explain the project. The app works as in v1.19.
+- The old README text is now in docs/technical-notes.md.
+
 ## v1.19 (2026-12-25 10:35 Taipei)
 
 - Fixed: "DHM images" with the 20x lens failed since v1.17 (the wider gap moved the PIC out of the camera view).
