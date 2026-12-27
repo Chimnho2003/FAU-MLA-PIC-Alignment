@@ -1,10 +1,14 @@
-# FAU/MLA to PIC alignment simulator
+# Fibre-to-chip alignment simulator (FAU/MLA to PIC)
 
 This project develops software to align optical fibres with a photonic chip automatically. The software will measure where the parts are with an infrared holographic microscope, then move them into place on six axes. Today it does this in simulation: it models the parts, simulates the microscope images, and finds the chip's waveguides in 3D from one image.
 
-![3D point model of a photonic chip with 16 waveguides, a microlens array and a fibre array](docs/images/parts-3d.png)
+![The lens array moves back into line with the chip while the alignment check changes from too far to OK](docs/images/demo.gif)
 
-*The three parts as the app shows them, drawn as 3D points at true scale. The small arrows show the direction of each waveguide, lens and fibre.*
+*The lens array starts 400 µm to the side and turned by 6°. As it moves back, the alignment check on the right changes to "All inside the limits". Here the position is typed in; moving the parts automatically is a later step.*
+
+| How it works | Code | Values and sources | Windows app |
+|---|---|---|---|
+| [Operating flow](docs/operating-flow.md) · [Technical notes](docs/technical-notes.md) | [src/fau_pic_sim](src/fau_pic_sim) | [default.json](params/default.json) | [PML-CPO-Setup.exe](https://github.com/Chimnho2003/FAU-MLA-PIC-Alignment/releases/download/desktop-latest/PML-CPO-Setup.exe) |
 
 ## Why alignment is hard
 
@@ -17,6 +21,10 @@ Three parts must line up:
 | **PIC** | Photonic integrated circuit | The chip. Its waveguides carry the light to the chip edge. |
 | **MLA** | Microlens array | A row of tiny lenses that collects the light from each waveguide. |
 | **FAU** | Fibre array unit | A block that holds the optical fibres in a row. |
+
+![3D point model of a photonic chip with 16 waveguides, a microlens array and a fibre array](docs/images/parts-3d.png)
+
+*The three parts as the app shows them, drawn as 3D points at true scale. The small arrows show the direction of each waveguide, lens and fibre.*
 
 We calculated how far the MLA can move from its ideal position before 1 dB of light (about 20 %) is lost:
 
@@ -33,7 +41,7 @@ These limits assume a 6 µm light spot and two equal, ideal lenses. Each one app
 
 ![Side view: infrared light passes up through the gap between chip and lenses into a camera, while the fibre side moves on six axes](docs/images/concept.svg)
 
-A digital holographic microscope (DHM) looks at the gap between the parts from above. It uses short-wave infrared (SWIR) light at 1310 nm, and it records phase as well as brightness. Phase shows how much the glass delays the light, so it reveals waveguides that are almost invisible in a normal image.
+A digital holographic microscope (DHM) looks at the gap between the parts from above. It uses short-wave infrared (SWIR) light with a wavelength of 1310 nm. It records phase as well as brightness. Phase shows how much the glass delays the light, so it reveals waveguides that are almost invisible in a normal image.
 
 The chip stays fixed. The lens and fibre side moves in X, Y, Z, pitch, yaw and roll. The hardware is not final, and this layout is our current assumption.
 
@@ -47,7 +55,7 @@ The chip stays fixed. The lens and fibre side moves in X, Y, Z, pitch, yaw and r
 
 *Simulated view with a 10x lens. The waveguides hardly appear in the amplitude image but stand out in the phase image. Grey areas at the lens rims are too steep to resolve.*
 
-**2. Find the waveguides in 3D.** The app searches the simulated image for waveguides, fits a model to each one, and returns its position and height.
+**2. Find the waveguides in 3D.** The app searches the simulated image for waveguides, fits a model to each one, and returns its position and height. The [operating flow](docs/operating-flow.md) shows each step.
 
 ![Found waveguide positions on top of the true positions, with a table of errors](docs/images/waveguides-found.png)
 
@@ -91,7 +99,24 @@ Each input in [`params/default.json`](params/default.json) has a unit, a source 
 
 The chip and lens dimensions that no source gives are assumptions, and the app marks them as such.
 
-## More
+## Tools used
 
-- [Technical notes](docs/technical-notes.md): code structure, axes, methods, known limits and tests
-- [Changelog](CHANGELOG.md): what changed in each version
+| Area | Tools |
+|---|---|
+| Simulation and analysis | Python, NumPy, SciPy |
+| Images | Pillow |
+| 3D view | HTML, JavaScript and Canvas, without a 3D library |
+| Point cloud files | PLY and CSV |
+
+## Repository structure
+
+```text
+src/fau_pic_sim/   simulation, waveguide finder, surface analysis, local web server
+web/               the page with the 3D view
+params/            all input values with their sources, and chip presets
+tests/             automatic tests
+scripts/           a study of how well the MLA position can be read back
+docs/              operating flow, technical notes, figures
+launcher.py        starts the app and keeps it up to date
+CHANGELOG.md       what changed in each version
+```

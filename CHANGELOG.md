@@ -2,6 +2,11 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.21 (2026-12-27 12:45 Taipei)
+
+- The README now starts with a short moving picture of the app, and has links, tools and the folder structure.
+- New page docs/operating-flow.md: how the app works, step by step. The app works as in v1.20.
+
 ## v1.20 (2026-12-27 11:35 Taipei)
 
 - The GitHub page has a new README with figures that explain the project. The app works as in v1.19.
