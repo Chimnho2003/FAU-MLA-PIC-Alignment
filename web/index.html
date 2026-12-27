@@ -191,6 +191,7 @@
       <div id="lockrow" hidden><p class="hint" style="margin:0 0 8px">PIC is locked in place on its holder.</p><button class="btn" id="pic-lock">Unlock PIC</button></div>
       <div id="posearea">
         <p class="hint" id="posehead" style="margin:0 0 8px"></p>
+        <label style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><span id="core-label">Fibre</span><select id="core-sel" style="width:auto"></select><span class="hint">shows its handles</span></label>
         <div class="pose" id="pose"></div>
         <div class="steps">
           <label>Step, um<select id="step-um"><option>0.1</option><option selected>1</option><option>10</option><option>100</option></select></label>
@@ -213,7 +214,7 @@
     </div>
     <div class="card">
       <h2>Mouse</h2>
-      <p class="hint" style="margin:0">Wheel: zoom at the pointer. Middle button or left drag: pan. Shift + middle button: orbit around the point you press on, or around the middle of the parts when you press on empty space. Right-click a part: set the orbit centre (green dot). Double-click: fit all. Cube: click a side, edge, corner or arrow, or drag it. Click the small blue +Z arrow of a waveguide or fibre: six handles appear there. Drag an arrow or ring to move or turn the whole part around that core, then Confirm. The handles grow with the parts when you zoom in (zoom out to see the whole rings) and never get smaller than a set size on screen. A click on empty space hides the handles.</p>
+      <p class="hint" style="margin:0">Wheel: zoom at the pointer. Middle button or left drag: pan. Shift + middle button: orbit around the point you press on, or around the middle of the parts when you press on empty space. Right-click a part: set the orbit centre (green dot). Double-click: fit all. Cube: click a side, edge, corner or arrow, or drag it. Click a blue +Z arrow of a waveguide or fibre, or choose its number under Move part: six handles appear there. Drag an arrow or ring to move or turn the whole part around that core, then Confirm. The handles grow with the parts when you zoom in (zoom out to see the whole rings) and never get smaller than a set size on screen. A click on empty space hides the handles.</p>
     </div>
   </aside>
 </div>
@@ -764,15 +765,18 @@ function gizmoGeom(G) {                                        // at the selecte
 // All arrows of one part are parallel. Length in um: short enough that PIC and MLA arrows facing each other do not
 // meet, and far below the pitch, so neighbours never touch.
 const arrowLen = G => 3 * Math.max(8, Math.min(36, G.mla ? 0.4 * (G.Gp - G.sag) : 36, 0.3 * G.pitch));   // um, 108 with the defaults (CD)
+const ARROW_MIN_PX = 16;                                       // on screen an arrow is never shorter than this (CD)
 const ARROW = { shaft: 0.14, head: 0.45, headLen: 0.4 };       // shares of the length
 // [fill, edge] per part (CD): PIC light blue, MLA and FAU dark blue, so crossing arrows can be told apart
 const ARROWCOL = { pic: ['#38BDF8', '#075985'], mla: ['#1E3A8A', '#FFFFFF'], fau: ['#1E3A8A', '#FFFFFF'] };
 let arrows = [];
 function drawCores(ctx, W, H, G, F) {
   arrows = []; ctx.save(); ctx.lineWidth = 1; ctx.lineJoin = 'round';
-  const L = arrowLen(G);
+  const real = arrowLen(G);
   for (const n of ['pic', 'mla', 'fau']) if (on['show-' + n]) for (let k = 0; k < coreCount(n); k++) {
-    let P = coreAt(n, k, G), Q = vadd(P, vmul(basis(n)[2], L));
+    let P = coreAt(n, k, G);
+    const L = Math.max(real, ARROW_MIN_PX / (view.scale * nearness(poseFns[n] ? poseFns[n](P) : P)));
+    let Q = vadd(P, vmul(basis(n)[2], L));
     if (poseFns[n]) { P = poseFns[n](P); Q = poseFns[n](Q); }
     if (F) { const z = F.show(P[2]); Q[2] += z - P[2]; P[2] = z; }
     if (view.persp && Math.min(depth(P), depth(Q)) < eye.d * (NEAR - 1)) continue;
@@ -801,12 +805,12 @@ function coreHit(mx, my, any) {
   for (const r of arrows) {
     const near = arrows.find(o => o.n === r.n && Math.abs(o.k - r.k) === 1);
     const room = near ? 0.45 * Math.max(Math.hypot(near.a[0] - r.a[0], near.a[1] - r.a[1]), 4) : Infinity;
-    const d = segDist(mx, my, r.a, r.b);
-    if (d > Math.min(Math.max(5, r.hw + 2), room)) continue;
+    const d = segDist(mx, my, r.a, r.b), tight = room < 5;        // zoomed out: the arrows lie on top of each other
+    if (d > (tight ? 6 : Math.min(Math.max(5, r.hw + 2), room))) continue;
     const dx = r.b[0] - r.a[0], dy = r.b[1] - r.a[1], m2 = dx * dx + dy * dy;
     const t = m2 ? Math.max(0, Math.min(1, ((mx - r.a[0]) * dx + (my - r.a[1]) * dy) / m2)) : 0;   // 0 foot, 1 tip
-    const score = (t >= 0.6 ? 0 : 1000) + 10 * Math.max(0, d - r.hw / 2) + t;
-    if (score < bd) { bd = score; best = r; }
+    const score = (t >= 0.6 ? 0 : 1000) + 10 * (tight ? d : Math.max(0, d - r.hw / 2)) + t;
+    if (score < bd) { bd = score; best = r; best.tight = tight; }
   }
   return best && !any && picked && best.n === part && best.k === sel[part] ? null : best;
 }
@@ -815,7 +819,8 @@ function coreHit(mx, my, any) {
 // of the facing part reach across that handle too, so right on a handle line the handle wins over them.
 function underPointer(mx, my, W, H) {
   let core = coreHit(mx, my), hit = gizmoHit(mx, my, W, H);
-  if (core && hit) {
+  if (core && hit && core.tight) core = null;                    // crowded arrows never steal a handle
+  else if (core && hit) {
     const dx = core.b[0] - core.a[0], dy = core.b[1] - core.a[1], m2 = dx * dx + dy * dy;
     const t = m2 ? ((mx - core.a[0]) * dx + (my - core.a[1]) * dy) / m2 : 0;
     if (m2 >= 36 && t >= 0.25 && segDist(mx, my, core.a, core.b) <= core.hw + 2 && !(core.n !== part && hit.d <= 5)) hit = null; else core = null;
@@ -934,9 +939,16 @@ for (const k of AXES) {
 function confirmMove() { if (!pending(part)) return; CONF[part] = { ...POSE[part] }; showPose(); draw(); }
 function pushUndo() { undo.push([part, { ...POSE[part] }, { ...CONF[part] }]); if (undo.length > 200) undo.shift(); }
 function undoMove() { const u = undo.pop(); if (!u) return; POSE[u[0]] = u[1]; CONF[u[0]] = u[2]; part = u[0]; showPose(); draw(); }
+$('core-sel').addEventListener('change', e => pickCore(part, +e.target.value));
+function showCoreSel() {
+  const box = $('core-sel'), n = coreCount(part);
+  if (box.options.length !== n) box.replaceChildren(...Array.from({ length: n }, (_, k) => new Option(k + 1, k)));
+  box.value = Math.min(sel[part], n - 1); $('core-label').textContent = CORE[part][2];
+}
 function showPose(typing) {
   const q = seen(part), locked = part === 'pic' && picLocked;
   document.querySelectorAll('[data-part]').forEach(b => b.setAttribute('aria-pressed', b.dataset.part === part));
+  if (params) showCoreSel();
   if (axesSpec && params) $('posehead').textContent = `${CORE[part][2]} ${sel[part] + 1} of ${coreCount(part)}. ${picked ? '' : 'Click a blue +Z arrow to show the handles. '}Along the ${part.toUpperCase()}'s own axes. +Z goes toward the ${axDir('z')[0] > 0 ? (part === 'fau' ? 'fibres' : part === 'mla' ? 'FAU' : mlaOn() ? 'MLA' : 'FAU') : (part === 'pic' ? 'back of the PIC' : 'PIC')}.`;
   $('lockrow').hidden = !locked; $('posearea').hidden = locked; $('pic-relock').hidden = part !== 'pic';
   for (const k of AXES) { if (inputs[k] !== typing) inputs[k].value = +q[k].toFixed(4); inputs[k].classList.toggle('moved', !!q[k]); }

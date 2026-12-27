@@ -2,6 +2,11 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.25 (2026-12-27 17:45 Taipei)
+
+- The blue arrows stay big enough to click when you zoom out.
+- New list under "Move part": choose a fibre or waveguide by its number. Use it when the arrows are too close together.
+
 ## v1.24 (2026-12-27 14:55 Taipei)
 
 - The six move handles no longer become tiny when you zoom out: they keep a minimum size on screen.
