@@ -2,6 +2,12 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.23 (2026-12-27 14:37 Taipei)
+
+- The GitHub page, its pictures, the moving picture and the docs pages now show the FAU facing the PIC, without the MLA.
+- The page says what is assumed for the FAU: the glue index, the core at the fibre centre, and the fibre height in the block.
+- The app works as in v1.22.
+
 ## v1.22 (2026-12-27 14:10 Taipei)
 
 - The MLA is hidden. The app now shows the FAU facing the PIC. The MLA part of the program is kept and can come back.

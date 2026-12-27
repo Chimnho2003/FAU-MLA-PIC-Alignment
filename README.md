@@ -1,10 +1,10 @@
-# Fibre-to-chip alignment simulator (FAU/MLA to PIC)
+# Fibre-to-chip alignment simulator (FAU to PIC)
 
-This project develops software to align optical fibres with a photonic chip automatically. The software will measure where the parts are with an infrared holographic microscope, then move them into place on six axes. Today it does this in simulation: it models the parts, simulates the microscope images, and finds the chip's waveguides in 3D from one image.
+This project develops software to align optical fibres with a photonic chip automatically. The software will measure where the parts are with an infrared holographic microscope, then move them into place on six axes. Today it does this in simulation: it models the parts, simulates the microscope images, and finds the chip's waveguides and the fibres in 3D from those images.
 
-![The lens array moves back into line with the chip while the alignment check changes from too far to OK](docs/images/demo.gif)
+![The fibre block moves up to the chip edge while the alignment check changes from too far to OK](docs/images/demo.gif)
 
-*The lens array starts 400 µm to the side and turned by 6°. As it moves back, the alignment check on the right changes to "All inside the limits". Here the position is typed in; moving the parts automatically is a later step.*
+*The fibre block starts 1.5 mm away from the chip, 300 µm to the side and turned by 5°. As it moves in, the alignment check on the right changes to "All inside the limits". Here the position is typed in; moving the parts automatically is a later step.*
 
 | How it works | Code | Values and sources | Windows app |
 |---|---|---|---|
@@ -14,57 +14,65 @@ This project develops software to align optical fibres with a photonic chip auto
 
 Co-packaged optics (CPO) places optical connections next to the processor or switch chip, so data travels as light over most of its path. That light must pass between waveguides about 6 µm wide and optical fibres. A small error in position or angle loses much of it.
 
-Three parts must line up:
+Two parts must line up, edge to edge:
 
 | Part | Full name | Role |
 |---|---|---|
 | **PIC** | Photonic integrated circuit | The chip. Its waveguides carry the light to the chip edge. |
-| **MLA** | Microlens array | A row of tiny lenses that collects the light from each waveguide. |
-| **FAU** | Fibre array unit | A block that holds the optical fibres in a row. |
+| **FAU** | Fibre array unit | A glass block that holds the optical fibres in a row. |
 
-![3D point model of a photonic chip with 16 waveguides, a microlens array and a fibre array](docs/images/parts-3d.png)
+![3D point model of a photonic chip with 16 waveguides facing a fibre block with 16 fibre cores](docs/images/parts-3d.png)
 
-*The three parts as the app shows them, drawn as 3D points at true scale. The small arrows show the direction of each waveguide, lens and fibre.*
+*The two parts as the app shows them, drawn as 3D points at true scale. The app builds both in the same way: top surface, bottom surface and light-carrying cores. The chip is 5 mm long and the fibre block 12 mm.*
 
-We calculated how far the MLA can move from its ideal position before 1 dB of light (about 20 %) is lost:
+Alignment happens in two stages. The coarse stage must bring the fibres close enough to see light through the waveguides. The fine stage then maximises that light. The app now checks the coarse stage, with these calculated limits:
 
-| Direction | Limit for 1 dB loss |
-|---|---|
-| Sideways and up or down | 1.44 µm |
-| Along the light | 22 µm |
-| Pitch and yaw | 0.24° |
-| Roll, over 16 channels | 0.043° |
+| Direction | Coarse limit | What the limit means |
+|---|---|---|
+| Gap between chip and fibres | 17.6 ± 2.36 µm | 2 dB loss (about 37 % of the light) |
+| Pitch | 0.271° | 2 dB loss |
+| Yaw | 0.139° | 2 dB loss |
+| Roll, over 16 channels | 0.082° | 2 dB loss |
+| Sideways and up or down | 9.2 µm | First light only: 9.2 µm alone loses about 17 dB |
 
-These limits assume a 6 µm light spot and two equal, ideal lenses. Each one applies to a single axis with all others perfect. We have not measured them yet.
+The sideways direction is the hardest. By our calculation, two equal 9.2 µm light spots already lose 1 dB when they are 2.2 µm apart, so the fine stage has to correct what the coarse stage leaves.
+
+These limits assume a standard single-mode fibre with a 9.2 µm light spot, glued to the chip edge. Each one applies to a single axis with all others perfect. The model chip has an assumed 6 µm spot, so its real loss would be larger. We have not measured the limits yet.
 
 ## How it will work
 
-![Side view: infrared light passes up through the gap between chip and lenses into a camera, while the fibre side moves on six axes](docs/images/concept.svg)
+![Side view: infrared light passes up through the chip edge, the gap and the fibre block into a camera, while the fibre block moves on six axes](docs/images/concept.svg)
 
 A digital holographic microscope (DHM) looks at the gap between the parts from above. It uses short-wave infrared (SWIR) light with a wavelength of 1310 nm. It records phase as well as brightness. Phase shows how much the glass delays the light, so it reveals waveguides that are almost invisible in a normal image.
 
-The chip stays fixed. The lens and fibre side moves in X, Y, Z, pitch, yaw and roll. The hardware is not final, and this layout is our current assumption.
+The chip stays fixed. The fibre block moves in X, Y, Z, pitch, yaw and roll. The hardware is not final, and this layout is our current assumption.
 
-![Six steps: model the parts, simulate DHM and find waveguides work today; plan the move, move the stage and fine alignment are planned](docs/images/workflow.svg)
+![Six steps: model the parts, simulate DHM and find the cores work today; plan the move, move the stage and fine alignment are planned](docs/images/workflow.svg)
 
 ## What works today
 
 **1. Simulate the microscope images.** The app calculates the amplitude and phase images that the microscope would record. You can choose the lens, the noise and the position of each part.
 
-![Simulated amplitude and phase images of the chip edge and the lens array](docs/images/dhm-simulated.png)
+![Simulated amplitude and phase images of the chip edge, the gap and the fibre block](docs/images/dhm-simulated.png)
 
-*Simulated view with a 10x lens. The waveguides hardly appear in the amplitude image but stand out in the phase image. Grey areas at the lens rims are too steep to resolve.*
+*Simulated view with a 10x lens. The waveguides hardly appear in the amplitude image but stand out in the phase image. The fibres show as stripes: phase repeats after each full wavelength of delay, and the round fibre and the glue around it differ by several wavelengths.*
 
-**2. Find the waveguides in 3D.** The app searches the simulated image for waveguides, fits a model to each one, and returns its position and height. The [operating flow](docs/operating-flow.md) shows each step.
+**2. Find the waveguides and fibres in 3D.** The app simulates one image of the chip end and one of the fibre block end. It fits a model to each waveguide and each fibre, and returns their positions and heights. The [operating flow](docs/operating-flow.md) shows each step.
 
-![Found waveguide positions on top of the true positions, with a table of errors](docs/images/waveguides-found.png)
+![Found positions on top of the true positions for chip and fibre block, with a table of errors](docs/images/waveguides-found.png)
 
-*The app found all 6 waveguides in the camera view. The typical error was 0.004 µm sideways and 0.25 µm in height.*
+*The app found all 6 waveguides and all 6 fibres in the camera view. The typical error was 0.004 µm sideways and 0.25 µm in height for the waveguides, and 0.003 µm and 0.14 µm for the fibres.*
 
 > [!IMPORTANT]
-> These errors come from an ideal simulation. On real images of a glass sample, the scatter was about 12 times larger than a simulation like this predicts.
+> These errors come from an ideal simulation: the same kind of model makes the image and reads it. On real images of a glass sample, the scatter of the waveguide positions was about 12 times larger than a simulation like this predicts. The fibre search has not been tried on real images.
 
-**3. Move the parts and check the result.** You can move each part on six axes in the 3D view. The alignment check compares its position with the 1 dB limits above.
+The fibre result also rests on three assumptions:
+
+- **Glue:** its refractive index at 1310 nm is not published. The app uses 1.544, the value of an uncured fibre-array epoxy in visible light. This value changes the image strongly.
+- **Fibre core:** the app finds each fibre as a whole and takes the core to be at its centre.
+- **Fibre height:** the datasheet does not say how high the fibres sit in the block. The app assumes 1.0 mm below the top.
+
+**3. Move the parts and check the result.** You can move each part on six axes in the 3D view. The alignment check compares its position with the coarse limits above.
 
 ## Try it
 
@@ -79,25 +87,27 @@ pip install -r requirements.txt
 python launcher.py
 ```
 
-The viewer opens in your browser. To repeat the result above, open **DHM and focus layers**, set **DHM setup** to "with lens 10x, NA 0.28", and click **Find waveguides**.
+The viewer opens in your browser. To repeat the result above, open **DHM and focus layers**, set **DHM setup** to "with lens 10x, NA 0.28", and click **Find cores**.
 
 ## What comes next
 
 - Read real SWIR DHM images from the lab.
 - Calculate the six-axis correction from the 3D points.
-- Add the second lens array on the fibre side.
 - Connect the motor drives.
 - Fine-tune the position with the light power measured through the waveguides.
 
 ## Where the values come from
 
-Each input in [`params/default.json`](params/default.json) has a unit, a source and a tag that says whether it is sourced or a guess. The main sources are:
+Each input in [`params/default.json`](params/default.json) has a unit, a source and a tag that says how reliable it is, for example sourced, assumed or guess. The main sources are:
 
 - **Chip:** Huang et al. (2023), [Robust Edge Coupling Probe Applied in Wafer-Level Optical Testing](https://doi.org/10.1109/ECTC51909.2023.00300). Waveguide size, depth and pitch.
-- **Lenses:** Sumita Optical Glass, [microlens array catalogue](https://www.sumita-opt.co.jp/download_files/en/product/202611_microlens_array.pdf). Lens size, pitch and focal length.
+- **Fibre block:** Browave, [fibre array datasheet B1](https://www.browave.com/uploads/images/Datasheet%20B1_FA%20%20Rev%20B.pdf). Size of the 16-channel block.
+- **Fibre:** Corning, [SMF-28e+ product information](https://www.corning.com/media/worldwide/coc/documents/Fiber/product-information-sheets/PI-1463-AEN.pdf). Core, cladding and light spot size.
+- **Glue:** Epoxy Technology, [EPO-TEK 302-3M-R](https://meridianadhesives.com/products/epo-tek-302-3m-r/). Refractive index before curing.
+- **Glass of the block:** SCHOTT, [BOROFLOAT 33](https://www.schott.com/en-gb/products/borofloat/technical-details). Refractive index, extended to 1310 nm by us.
 - **Focus method:** Dubois et al. (2006), [Focus plane detection criteria in digital holography microscopy by amplitude analysis](https://doi.org/10.1364/OE.14.005895).
 
-The chip and lens dimensions that no source gives are assumptions, and the app marks them as such.
+Where no source gives a value, we made an assumption, and the app marks it.
 
 ## Tools used
 
@@ -111,11 +121,11 @@ The chip and lens dimensions that no source gives are assumptions, and the app m
 ## Repository structure
 
 ```text
-src/fau_pic_sim/   simulation, waveguide finder, surface analysis, local web server
+src/fau_pic_sim/   simulation, waveguide and fibre finder, surface analysis, local web server
 web/               the page with the 3D view
 params/            all input values with their sources, and chip presets
 tests/             automatic tests
-scripts/           a study of how well the MLA position can be read back
+scripts/           an earlier study of how well a part's position can be read back
 docs/              operating flow, technical notes, figures
 launcher.py        starts the app and keeps it up to date
 CHANGELOG.md       what changed in each version
