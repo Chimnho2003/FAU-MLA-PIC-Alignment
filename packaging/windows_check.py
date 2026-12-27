@@ -29,7 +29,7 @@ EXE = "PML CPO.exe"
 PORT = 8765
 CDP = 9333
 OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"   # older commit of the update branch: forces a download
-FROM_REF = "cea8dfc"        # the version before the newest one that was tested: self-update starts here
+FROM_REF = "4a10b7f"        # the version before the newest one that was tested: self-update starts here
 UPGRADE = Path(r"D:\upgrade\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
 # the version folders on the user's PC when the cleanup arrived, v1.1 to v1.9 without v1.3
 OLD_SET = ["edd4d6a", "b408e2b", "a36d841", "a63c195", "95faa16", "8420f9c", "e6da41a", "eb55280"]
@@ -264,6 +264,8 @@ def arrows_check(page, shot):
         wheel(c, 5)
         time.sleep(1)
         zoomed += 5
+    # an axis is about 70 px on screen at the home view (less when it points towards the viewer)
+    assert zoomed == 0 and max(home_px.values()) >= 55 and min(home_px.values()) >= 30, (home_px, zoomed)
     ux, uy = (t[0]-c[0]) / length, (t[1]-c[1]) / length
     page.mouse("mouseMoved", at(point))
     page.mouse("mousePressed", at(point), button="left", buttons=1, clickCount=1)
@@ -289,13 +291,16 @@ def arrows_check(page, shot):
     a2, h2 = page.js(size.format(n, k)), page.js(handle.format("y"))
     shot("zoomed_out")
     ratio = lambda a, b: round(a / b, 2)
+    wheel(a2 and h2[0], 30)                      # far enough in that the real size is above the minimum again
+    time.sleep(1)
+    h3 = page.js(handle.format("y"))
     res["zoom"] = {"arrow_px": [round(a0[1], 2), round(a1[1], 2), round(a2[1], 2)],
                    "arrow_in": ratio(a1[1], a0[1]), "arrow_out": ratio(a2[1], a1[1]),
-                   "handle_px": [round(h0[2]), round(h1[2]), round(h2[2])],
-                   "handle_in": ratio(h1[2], h0[2]), "handle_out": ratio(h2[2], h1[2]), "nothing_moved": page.js(pose) == before}
+                   "handle_px_home_in5_out10_in30": [round(h0[2]), round(h1[2]), round(h2[2]), round(h3[2])],
+                   "nothing_moved": page.js(pose) == before}
     z = res["zoom"]
-    assert (1.7 < z["arrow_in"] < 2.4 and 1.7 < z["handle_in"] < 2.4 and z["arrow_out"] < 0.35
-            and z["handle_out"] < 0.35 and z["nothing_moved"]), z
+    assert (1.7 < z["arrow_in"] < 2.4 and z["arrow_out"] < 0.35 and z["nothing_moved"]
+            and h2[2] >= 0.8 * h0[2] and h3[2] >= 2 * h0[2]), z     # never below the minimum, grows with a big zoom
     res["errors"] = page.errors()
     assert not res["errors"], res["errors"]
     return res
