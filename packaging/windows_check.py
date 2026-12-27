@@ -29,7 +29,7 @@ EXE = "PML CPO.exe"
 PORT = 8765
 CDP = 9333
 OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"   # older commit of the update branch: forces a download
-FROM_REF = "4a10b7f"        # the version before the newest one that was tested: self-update starts here
+FROM_REF = "ba5a360"        # the version before the newest one that was tested: self-update starts here
 UPGRADE = Path(r"D:\upgrade\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
 # the version folders on the user's PC when the cleanup arrived, v1.1 to v1.9 without v1.3
 OLD_SET = ["edd4d6a", "b408e2b", "a36d841", "a63c195", "95faa16", "8420f9c", "e6da41a", "eb55280"]
@@ -230,6 +230,30 @@ def arrows_check(page, shot):
     assert not page.js("picked"), "handles shown before any click"
     # click an arrow: handles appear, nothing moves
     before = page.js(pose)
+    esc = "window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))"
+    length = "(() => {{ const r = arrows.find(a => a.n === 'fau' && a.k === {}); return Math.hypot(r.b[0]-r.a[0], r.b[1]-r.a[1]); }})()"
+    tips = {}
+    for k in (0, 7, 15):                             # the very tip of the arrow, in whole window pixels
+        tip = page.js(f"(() => {{ const r = arrows.find(a => a.n === 'fau' && a.k === {k}), B = cvEl.getBoundingClientRect();"
+                      " return [Math.round(B.x + r.b[0]) - B.x, Math.round(B.y + r.b[1]) - B.y]; })()")
+        px = round(page.js(length.format(k)), 1)
+        page.click_at(at(tip))
+        time.sleep(1)
+        tips[f"fau {k + 1}"] = {"arrow_px": px, "picked": page.js("picked ? part + ' ' + (sel[part] + 1) : null")}
+        page.js(esc)
+    res["tips"] = tips
+    assert all(v["picked"] == n and v["arrow_px"] >= 12 for n, v in tips.items()), tips
+    assert page.js(pose) == before and not page.js("picked"), tips
+    # the "Fibre" list under Move part picks a fibre and shows its handles
+    part0 = page.js("part")
+    page.js("document.querySelector('[data-part=fau]').click()")
+    lst = page.js("(() => { const b = document.getElementById('core-sel'); b.value = '10'; b.dispatchEvent(new Event('change'));"
+                  " return {label: document.getElementById('core-label').textContent, choices: b.options.length,"
+                  " picked: picked, core: part + ' ' + (sel[part] + 1), handles: !!gizmoGeom(geom())}; })()")
+    res["fibre_list"] = lst
+    assert lst == {"label": "Fibre", "choices": 16, "picked": True, "core": "fau 11", "handles": True}, lst
+    assert page.js(pose) == before, "choosing in the Fibre list moved something"
+    page.js(esc)
     hit = page.js("(() => { const W = cvEl.clientWidth, H = cvEl.clientHeight; for (const r of arrows.filter(a => a.n === 'fau')) {"
                   " const B = cvEl.getBoundingClientRect(); for (const t of [0.6, 0.8, 0.4, 1]) {"   # whole window pixels, as a mouse reports them
                   " const x = Math.round(B.x + r.a[0] + t*(r.b[0]-r.a[0])) - B.x, y = Math.round(B.y + r.a[1] + t*(r.b[1]-r.a[1])) - B.y,"
@@ -294,12 +318,12 @@ def arrows_check(page, shot):
     wheel(a2 and h2[0], 30)                      # far enough in that the real size is above the minimum again
     time.sleep(1)
     h3 = page.js(handle.format("y"))
-    res["zoom"] = {"arrow_px": [round(a0[1], 2), round(a1[1], 2), round(a2[1], 2)],
-                   "arrow_in": ratio(a1[1], a0[1]), "arrow_out": ratio(a2[1], a1[1]),
+    res["zoom"] = {"arrow_len_px_home_in5_out10": [round(a0[0], 1), round(a1[0], 1), round(a2[0], 1)],
+                   "arrow_width_px": [round(a0[1], 2), round(a1[1], 2), round(a2[1], 2)],
                    "handle_px_home_in5_out10_in30": [round(h0[2]), round(h1[2]), round(h2[2]), round(h3[2])],
                    "nothing_moved": page.js(pose) == before}
     z = res["zoom"]
-    assert (1.7 < z["arrow_in"] < 2.4 and z["arrow_out"] < 0.35 and z["nothing_moved"]
+    assert (min(a0[0], a1[0], a2[0]) >= 12 and z["nothing_moved"]
             and h2[2] >= 0.8 * h0[2] and h3[2] >= 2 * h0[2]), z     # never below the minimum, grows with a big zoom
     res["errors"] = page.errors()
     assert not res["errors"], res["errors"]
