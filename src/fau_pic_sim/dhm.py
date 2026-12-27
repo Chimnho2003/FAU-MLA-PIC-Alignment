@@ -72,6 +72,8 @@ def part_origin_xy(p, name):
     """In-plane origin of a part (x, y): PIC = facet, waveguide 1; MLA = vertex of lens 1."""
     if name == "pic":
         return (0.0, first_core_y(p, "pic"))
+    if name == "fau":
+        return geometry.fau_face_x(p), first_core_y(p, "fau")
     return (p.value("mla", "gap_to_pic_um") - p.value("mla", "lens_sag_um"), first_core_y(p, "mla"))
 
 
@@ -416,15 +418,20 @@ def lens_setup(p):
             "resolution_um": lam / NA, "dof_um": lam / (2 * NA ** 2)}
 
 
+def _facing_gap(p):
+    """Gap between the PIC facet and the part that faces it."""
+    return p.value("mla", "gap_to_pic_um") if geometry.mla_on(p) else p.value("fau", "gap_to_pic_um")
+
+
 def lens_view_start(p, lens):
     """Where the lens camera's field starts along x. Centred on the gap; if it is too small to reach the PIC that way,
     it looks at the PIC end instead (the lenses are then out of view). Same rule as lensViewStart in web/index.html."""
-    x0 = p.value("mla", "gap_to_pic_um") / 2 - lens["fov_z_um"] / 2
+    x0 = _facing_gap(p) / 2 - lens["fov_z_um"] / 2
     return x0 if x0 <= -20.0 else -lens["fov_z_um"] / 2
 
 
 def _tilted(pose):
-    return bool(pose) and any(abs(pose[n]["p"]) > 1e-9 or abs(pose[n]["r"]) > 1e-9 for n in ("pic", "mla") if n in pose)
+    return bool(pose) and any(abs(pose[n]["p"]) > 1e-9 or abs(pose[n]["r"]) > 1e-9 for n in ("pic", "mla", "fau") if n in pose)
 
 
 def lens_filter(field, dx, NA, lam, pad=128):
@@ -434,6 +441,25 @@ def lens_filter(field, dx, NA, lam, pad=128):
     F = np.fft.fft2(f)
     F[(fx[None, :] ** 2 + fy[:, None] ** 2) > (NA / lam) ** 2] = 0
     return np.fft.ifft2(F)[pad:-pad, pad:-pad]
+
+
+def _fau_opd(p, X, Y):
+    """FAU as a thin sheet seen from above: glass block, a glue layer one fibre thick, fibre claddings and cores."""
+    x0, L = geometry.fau_face_x(p), p.value("fau", "block_length_um")
+    n_glass, n_glue = _n(p, "fau_glass_n_1310"), _n(p, "fau_glue_n_1310")
+    n_clad, n_core = _n(p, "smf28_clad_n_1310"), _n(p, "fiber_core_n_1310")
+    block = (X >= x0) & (X <= x0 + L) & (np.abs(Y) <= geometry.fau_half_y(p))
+    d_clad = p.value("fau", "cladding_diameter_um")
+
+    def chord(a):
+        out = np.zeros_like(X)
+        for yc in geometry.core_yz(p, "fau")[0]:
+            out = np.maximum(out, 2.0 * np.sqrt(np.clip(a * a - (Y - yc) ** 2, 0.0, None)))
+        return out
+
+    opd = ((n_glass - 1) * (p.value("fau", "block_height_um") - d_clad) + (n_glue - 1) * d_clad
+           + (n_clad - n_glue) * chord(d_clad / 2.0) + (n_core - n_clad) * chord(p.value("fau", "core_diameter_um") / 2.0))
+    return np.where(block, opd, 0.0)
 
 
 def object_parts(p, pixel_um=None, include_mla=True, pose=None):
@@ -451,7 +477,11 @@ def object_parts(p, pixel_um=None, include_mla=True, pose=None):
     lc = p.value("pic", "lower_cladding_um")
     wgH = p.value("pic", "waveguide_height_um")
     uc = max(0.05, p.value("pic", "core_height_um") - wgH / 2)
-    xmax = (p.value("mla", "gap_to_pic_um") + p.value("mla", "substrate_thickness_um") + 40.0) if include_mla else 0.0
+    mla = geometry.mla_on(p)            # off: the second part ("_mla" names below) is the FAU
+    other = "mla" if mla else "fau"
+    far = (p.value("mla", "gap_to_pic_um") + p.value("mla", "substrate_thickness_um") + 40.0) if mla \
+        else geometry.fau_face_x(p) + fov
+    xmax = far if include_mla else 0.0
     x = -fov + dx * (np.arange(int(round((fov + xmax) / dx))) + 0.5)
     y = -halfY + dx * (np.arange(int(round(2 * halfY / dx))) + 0.5)
     lens = None if pixel_um else lens_setup(p)
@@ -464,31 +494,33 @@ def object_parts(p, pixel_um=None, include_mla=True, pose=None):
     pic_pose, mla_pose = None, None
     if pose is not None:
         chipL = p.value("pic", "chip_length_um")
-        Gp, thk = p.value("mla", "gap_to_pic_um"), p.value("mla", "substrate_thickness_um")
         if "pic" in pose:
             pic_pose = dhm_pose_from_viewer(pose["pic"], part_origin_xy(p, "pic"))
-        if "mla" in pose:
-            mla_pose = dhm_pose_from_viewer(pose["mla"], part_origin_xy(p, "mla"))
+        if other in pose:
+            mla_pose = dhm_pose_from_viewer(pose[other], part_origin_xy(p, other))
     Xp, Yp = X, Y
     if pic_pose is not None:
         Xp, Yp = _pose_map(X, Y, *pic_pose)
     opd_p = np.where((Xp <= 0) & (np.abs(Yp) <= _pic_half_y(p)), _pic_opd(p, Xp, Yp, dx, G, N, pitch, chipT, lc, wgH, uc), 0.0)
-    if include_mla:
+    if include_mla and mla:
         opd_m, amp_m_fac = _mla_opd(p, X, Y, pose=mla_pose)
+    elif include_mla:
+        Xf, Yf = (X, Y) if mla_pose is None else _pose_map(X, Y, *mla_pose)
+        opd_m, amp_m_fac = _fau_opd(p, Xf, Yf), np.ones_like(opd_p)
     else:
         opd_m, amp_m_fac = np.zeros_like(opd_p), np.ones_like(opd_p)
     if pose is not None and "pic" in pose and (abs(pose["pic"]["p"]) > 1e-9 or abs(pose["pic"]["r"]) > 1e-9):
         T_pic = p.value("pic", "chip_thickness_um") + p.value("pic", "core_height_um") + p.value("pic", "waveguide_height_um") / 2
         sh = refraction_shift(pose["pic"], T_pic)
         opd_p = ray_opd(p, "pic", X, Y, pose["pic"], pitch_dx=dx, shift=sh)
-    if pose is not None and include_mla and "mla" in pose and (abs(pose["mla"]["p"]) > 1e-9 or abs(pose["mla"]["r"]) > 1e-9):
+    if pose is not None and include_mla and mla and "mla" in pose and (abs(pose["mla"]["p"]) > 1e-9 or abs(pose["mla"]["r"]) > 1e-9):
         sh = refraction_shift(pose["mla"], p.value("mla", "plate_height_um"))
         opd_m, amp_m_fac = ray_opd(p, "mla", X, Y, pose["mla"], pitch_dx=dx, shift=sh, return_amp=True)
     alpha = p.value("dhm", "alpha_per_cm") * 1e-4
     amp_p = np.exp(-0.5 * alpha * opd_p)
     amp_m = amp_m_fac * np.exp(-0.5 * alpha * opd_m)
     z_p = float(pose["pic"].get("z", 0.0)) if pose and "pic" in pose else 0.0
-    z_m = float(pose["mla"].get("z", 0.0)) if pose and "mla" in pose else 0.0
+    z_m = float(pose[other].get("z", 0.0)) if pose and other in pose else 0.0
     return x, y, opd_p, amp_p, opd_m, amp_m, z_p, z_m
 
 
@@ -577,8 +609,9 @@ def simulate(p, seed=None, pixel_um=None, pose=None):
         term_p = tilted_propagate(p, "pic", fp0, x, lam, z, pose["pic"])
     else:
         term_p = angular_spectrum(np.exp(1j * 2 * np.pi * z_p / lam) * fp0, dx, z - z_p, lam)
-    if tilted("mla"):
-        term_m = tilted_propagate(p, "mla", fm0, x, lam, z, pose["mla"])
+    other = "mla" if geometry.mla_on(p) else "fau"
+    if tilted(other):
+        term_m = tilted_propagate(p, other, fm0, x, lam, z, pose[other])
     else:
         term_m = angular_spectrum(np.exp(1j * 2 * np.pi * z_m / lam) * fm0, dx, z - z_m, lam)
     field_s = angular_spectrum(np.ones_like(fp0), dx, z, lam) + term_p + term_m
@@ -628,6 +661,8 @@ def alias_mask(p, x, y, dx, lam):
     Gp = p.value("mla", "gap_to_pic_um"); sag = p.value("mla", "lens_sag_um")
     ny, nx = len(y), len(x)
     mask = np.zeros((ny, nx), bool)
+    if not geometry.mla_on(p):              # no lens rims to resolve
+        return mask
     cols = np.where((x > Gp - sag - 2) & (x < Gp + 2))[0]
     if cols.size == 0:
         return mask
@@ -827,11 +862,13 @@ def pose_notes(pose, p):
     notes = []
     lam = p.value("wavelength_nm") / 1000.0
     H, n = p.value("mla", "plate_height_um"), p.value("mla", "substrate_n_1310") or 1.45
+    mla = geometry.mla_on(p)
+    other, H = ("mla", H) if mla else ("fau", p.value("fau", "block_height_um"))
     contrast = 2.0 * abs(np.sin(np.pi * (n - 1) * H / lam))
-    if contrast < 0.2:
+    if mla and contrast < 0.2:
         notes.append(f"MLA plate edge almost invisible: {(n - 1) * H / lam:.2f} phase cycles through {H:g} um of glass, "
                      f"close to a whole number. A height change of about {lam / (n - 1) / 2:.1f} um brings it back.")
-    top = -p.value("pic", "core_height_um") + H / 2 + (pose["mla"]["z"] if pose and "mla" in pose else 0.0)
+    top = -p.value("pic", "core_height_um") + H / 2 + (pose[other]["z"] if pose and other in pose else 0.0)
     room = p.value("dhm", "sensor_distance_um") - top
     lens = lens_setup(p)
     if lens:
@@ -841,16 +878,16 @@ def pose_notes(pose, p):
         if _tilted(pose):
             notes.append(f"Because a part is tilted, the image is calculated at {2 * lens['dx_um']:.2f} um, not at the camera pixel.")
     elif room < 100:
-        notes.append(f"MLA top is only {room:.1f} um below the sensor (assumed distance)." if room > 0 else
-                     f"MLA top is {-room:.1f} um above the sensor: this setup is not possible.")
+        notes.append(f"{other.upper()} top is only {room:.1f} um below the sensor (assumed distance)." if room > 0 else
+                     f"{other.upper()} top is {-room:.1f} um above the sensor: this setup is not possible.")
     notes.append("Model treats each part as a thin sheet. For a part this tall the real edge can shift by several um.")
-    for part, T in (("pic", p.value("pic", "chip_thickness_um")), ("mla", H)):
+    for part, T in (("pic", p.value("pic", "chip_thickness_um")), (other, H)):
         q = pose.get(part) if pose else None
         if q and max(abs(q["p"]), abs(q["r"])) > 1e-9:
             th = np.deg2rad(max(abs(q["p"]), abs(q["r"])))
             notes.append(f"{part.upper()} tilt smears its edge over {T * np.sin(th):.1f} um.")
     q = pose.get("fau") if pose else None
-    if q and any(abs(q[k]) > 1e-9 for k in ("x", "y", "z", "p", "yw", "r")):
+    if mla and q and any(abs(q[k]) > 1e-9 for k in ("x", "y", "z", "p", "yw", "r")):
         notes.append("FAU is not in the DHM model.")
     return notes
 
@@ -874,6 +911,24 @@ ACCEPTANCE_V5 = {
     "cases": ("Case 1 = tolerance the link budget allows (v5 Sec. 4). Case 2 = acceptance limit for the DHM "
               "measurement with per-part calibration, i.e. what remains after the DHM's own uncertainty (v5 Sec. 5)."),
     "note": "Design proposals to verify on hardware, not vendor or standard values.",
+}
+
+
+# The check while the MLA is hidden: FAU facing the PIC. Limits of the 2 dB coarse case (CD, round 58).
+ALIGNMENT_CHECK_FAU = {
+    "title": "2 dB coarse",
+    "rows": [
+        {"key": "z", "keys": ["z"], "name": "Z (gap)", "limit": 2.36, "unit": "um",
+         "from": "Coupling Loss and Handoff deck, slide 14: gap 17.6 +/- 2.36 um"},
+        {"key": "xy", "keys": ["x", "y"], "name": "X and Y (side)", "limit": 9.2, "unit": "um",
+         "from": "slide 14: first light only. This is not a 2 dB limit; 9.2 um sideways alone loses about 17 dB"},
+        {"key": "p", "keys": ["p"], "name": "Pitch", "limit": 0.271, "unit": "deg", "from": "slide 14"},
+        {"key": "yw", "keys": ["yw"], "name": "Yaw", "limit": 0.139, "unit": "deg", "from": "slide 14"},
+        {"key": "r", "keys": ["r"], "name": "Roll", "limit": 0.082, "unit": "deg", "from": "slide 14"},
+    ],
+    "note": ("Coarse alignment, 2 dB, one axis at a time (errors together add up). The deck assumes a standard fibre "
+             "(9.2 um spot) glued straight to the chip edge, 1310 nm, 16 channels, no lens array. Our PIC has an "
+             "assumed 6 um spot, so the real loss is larger. X and Y count together."),
 }
 
 

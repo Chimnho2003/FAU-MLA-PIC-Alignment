@@ -29,7 +29,8 @@ RUNTIME_DIR = Path(os.environ.get("FAU_PIC_RUNTIME_DIR") or ROOT / "runtime")
 
 # Old default values that a saved file may still carry. A saved value equal to one of these was not a
 # choice of the user, so the new default replaces it.
-SUPERSEDED = {("pic", "chip_thickness_um"): 300, ("pic", "chip_length_um"): 2000, ("mla", "plate_height_um"): 140}
+SUPERSEDED = {("pic", "chip_thickness_um"): 300, ("pic", "chip_length_um"): 2000, ("mla", "plate_height_um"): 140,
+              ("fau", "block_margin_um"): 200}
 
 
 # A file saved before the DHM phase noise default became 0.05 rad carries the old 0.03 and the old source text. CD could
@@ -75,9 +76,12 @@ def generate(data, noise, max_points):
     density = p.value("sampling", "points_per_um2")
     clouds = {
         "pic": geometry.pic_view_cloud(p, rng, noise=noise),
-        "fau": geometry.fau_cloud(p, rng, density, noise=noise),
-        "mla": geometry.mla_view_cloud(p, rng, noise=noise),
     }
+    if geometry.mla_on(p):
+        clouds["fau"] = geometry.fau_cloud(p, rng, density, noise=noise)
+        clouds["mla"] = geometry.mla_view_cloud(p, rng, noise=noise)
+    else:
+        clouds["fau"] = geometry.fau_view_cloud(p, rng, noise=noise)
     out, counts = {}, {}
     sub_rng = np.random.default_rng(0)
     for name, (pts, _nrm, lab) in clouds.items():
@@ -103,8 +107,12 @@ def analyse(data, noise, max_points):
     p = Params(data)
     rng = np.random.default_rng(p.value("sampling", "seed"))
     density = p.value("sampling", "points_per_um2")
-    group = {"group_pitch_um": p.value("mla", "lens_pitch_um"), "group_count": p.value("mla", "lens_count")}
-    builders = {"pic": geometry.pic_cloud, "fau": geometry.fau_cloud, "mla": geometry.mla_cloud}
+    builders = {"pic": geometry.pic_cloud, "fau": geometry.fau_cloud}
+    if geometry.mla_on(p):
+        builders["mla"] = geometry.mla_cloud
+        group = {"group_pitch_um": p.value("mla", "lens_pitch_um"), "group_count": p.value("mla", "lens_count")}
+    else:
+        group = {"group_pitch_um": p.value("fau", "pitch_um"), "group_count": p.value("fau", "fiber_count")}
     report, parts = {}, {}
     sub_rng = np.random.default_rng(0)
     for name, fn in builders.items():
@@ -176,7 +184,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, axes.for_viewer())
         elif self.path == "/api/alignment-check":
             from . import dhm
-            self._json(200, dhm.ALIGNMENT_CHECK)
+            on = geometry.mla_on(Params(current_params()[0]))
+            self._json(200, dhm.ALIGNMENT_CHECK if on else dhm.ALIGNMENT_CHECK_FAU)
         elif self.path == "/api/params":
             data, src = current_params()
             data["_source"] = src
@@ -199,7 +208,8 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/waveguides":
                 from . import waveguide_find
                 body = self._body()
-                self._json(200, waveguide_find.find(Params(body["params"]), pose=body.get("pose")))
+                self._json(200, waveguide_find.find(Params(body["params"]), pose=body.get("pose"),
+                                                    part=body.get("part", "pic")))
             elif self.path == "/api/analyze":
                 body = self._body()
                 self._json(200, analyse(body["params"], bool(body.get("noise", True)), int(body.get("max_points", 12000))))

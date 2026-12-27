@@ -186,3 +186,84 @@ def reconstruct(field, px_um, lam_um, na, z_range, rows_per_point, min_sep_um, r
     info = dict(tilt_px_per_row=k, focus_z_um=z0, n_waveguides=len(wg), explained=expl,
                 whole=[dict(across_um=a, z_air_um=b, phi=c, radius_um=abs(d)) for a, b, c, d in p_all])
     return points, info
+
+
+def reconstruct_fibres(field, px_um, lam_um, na, z_range, rows_per_point, min_sep_um, light, n_medium, height_um,
+                       max_dx=0.25, z_step=5.0, rel=0.4, edge_um=10.0):
+    """Fibres of known size and index (light(x, dx, kz) gives the light leaving one fibre of outer diameter height_um at x = 0).
+    Matched filter for the start values, then a damped Gauss-Newton fit of sideways and focus for all fibres.
+    The field must already be divided by the bare block: fibres fill the view, so no background is taken from it."""
+    H, W = field.shape
+    opt = Optics(W, px_um, lam_um, na, max_dx=max_dx)
+    f = np.fft.fftfreq(opt.M, opt.dx)
+    kz_m = 2 * np.pi * np.sqrt(np.maximum(0, (n_medium / lam_um) ** 2 - f ** 2)) - 2 * np.pi * n_medium / lam_um
+    mid = opt.x[opt.M // 2]
+    core = np.fft.fft(light(opt.x - mid, opt.dx, kz_m) - 1) * np.exp(-0.5j * kz_m * height_um)  # back to the centre
+
+    def one(x0, z):
+        return opt.bins(np.fft.ifft(core * np.exp(-2j * np.pi * f * (x0 - mid) + 1j * opt.kz * z) * opt.pas))
+
+    k = estimate_tilt(field)
+    S = straighten(field, k)
+    flat = lambda rows: np.median(rows.real, 0) + 1j * np.median(rows.imag, 0) - 1
+    data = flat(S)
+    # start values: slide the picture of one fibre over the data (FFT correlation), for every focus height
+    shifts = (np.arange(W) + 0.5) * px_um
+    at = (W // 2 + 0.5) * px_um
+    L = 2 ** int(np.ceil(np.log2(2 * W)))
+    D = np.fft.fft(data, L)
+    best = None
+    for z in np.arange(z_range[0], z_range[1] + z_step, z_step):
+        T = one(at, z)
+        c = np.fft.ifft(D * np.conj(np.fft.fft(T, L)))
+        score = c[(np.arange(W) - W // 2) % L].real / np.sqrt((np.abs(T) ** 2).sum())
+        score[(shifts < edge_um) | (shifts > W * px_um - edge_um)] = -np.inf
+        if best is None or score.max() > best[0]:
+            best = (score.max(), z, score)
+    _, z0, score = best
+    s, found = score.copy(), []
+    sep = int(min_sep_um / px_um)
+    while s.max() > rel * score.max():
+        j = int(s.argmax())
+        found.append(shifts[j])
+        s[max(0, j - sep):j + sep] = -np.inf
+    p0 = np.array([[x, z0] for x in sorted(found)])
+
+    def fit_xz(d, p, iters=30):
+        step = np.array([2e-3, 2e-2])
+        resid = lambda q: _split(sum(one(*r) for r in q.reshape(-1, 2)) - d)
+        p = p.ravel().copy()
+        r, mu = resid(p), 1e-3
+        for _ in range(iters):
+            J = []
+            for i in range(p.size):
+                q = p[i - i % 2:i - i % 2 + 2]
+                e = np.zeros(2)
+                e[i % 2] = step[i % 2]
+                J.append(_split(one(*(q + e)) - one(*(q - e))) / (2 * e[i % 2]))
+            J = np.array(J).T
+            A, g = J.T @ J, J.T @ r
+            while True:
+                dp = -np.linalg.solve(A + mu * np.diag(np.diag(A) + 1e-9), g)
+                r2 = resid(p + dp)
+                if r2 @ r2 < r @ r or mu > 1e8:
+                    break
+                mu *= 10
+            if r2 @ r2 >= r @ r:
+                break
+            p, r, mu = p + dp, r2, max(mu / 10, 1e-7)
+            if np.all(np.abs(dp) < np.tile(step, p.size // 2) * 0.1):
+                break
+        d2 = _split(d)
+        return p.reshape(-1, 2), float(1 - r @ r / (d2 @ d2))
+
+    p_all, _ = fit_xz(data, p0)
+    points = []
+    for n in range(H // rows_per_point):
+        y0, y1 = n * rows_per_point, (n + 1) * rows_per_point
+        p, e = fit_xz(flat(S[y0:y1]), p_all, iters=8)
+        yc = (y0 + y1) / 2
+        for w, (x0, z) in enumerate(p):
+            points.append(dict(wg=w + 1, along_um=yc * px_um, across_um=x0 + k * (yc - H / 2) * px_um,
+                               z_air_um=z, explained=e))
+    return points

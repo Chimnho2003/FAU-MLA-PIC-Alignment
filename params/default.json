@@ -7,6 +7,9 @@
     "tag": "sourced"
   },
   "materials": {
+    "fiber_core_n_1310": {"value": 1.452, "unit": "", "source": "0.36 % above the cladding index 1.4468 (Corning SMF-28e+ datasheet: index difference 0.36 %)", "tag": "assumed"},
+    "fau_glass_n_1310": {"value": 1.459, "unit": "", "source": "FAU block, SCHOTT Borofloat 33 (Browave lists Pyrex, Tempax, quartz, silicon). SCHOTT optical table: 1.4628 at 1000 nm; minus the 0.0035 that fused silica drops from 1000 to 1310 nm. Calculated by us", "tag": "assumed"},
+    "fau_glue_n_1310": {"value": 1.544, "unit": "", "source": "EPO-TEK 302-3M-R datasheet (made for V-groove fibre arrays): 1.5442 at 589 nm, UNCURED. Cured value at 1310 nm not published; glue used by Browave not published", "tag": "verify"},
     "silicon_n_1310": {
       "value": 3.502,
       "unit": "",
@@ -161,6 +164,7 @@
     }
   },
   "mla": {
+    "enabled": {"value": false, "unit": "", "source": "CD 2026-12-27: MLA hidden, FAU faces the PIC directly", "tag": "our choice"},
     "core_error_um": {
       "value": 0.5,
       "unit": "um",
@@ -283,6 +287,11 @@
     }
   },
   "fau": {
+    "gap_to_pic_um": {"value": 17.64, "unit": "um", "source": "report SWIR DHM Coarse-to-Fine Handoff v7, 2 dB coarse case: gap 17.64 +/- 2.36 um (CD, round 58)", "tag": "sourced"},
+    "core_diameter_um": {"value": 8.2, "unit": "um", "source": "Corning SMF-28 class datasheet; not the All Ring part", "tag": "assumed"},
+    "block_length_um": {"value": 12000, "unit": "um", "source": "Browave B1 datasheet, 16 channels at 127 um: L 12 mm", "tag": "sourced"},
+    "block_height_um": {"value": 2500, "unit": "um", "source": "Browave B1 datasheet, 16 channels: H 2.5 mm", "tag": "sourced"},
+    "axis_below_top_um": {"value": 1000, "unit": "um", "source": "assumed: 1.0 mm lid on a 1.5 mm V-groove base; height of the fibres inside the block is not published", "tag": "assumed"},
     "core_error_um": {
       "value": 0.5,
       "unit": "um",
@@ -320,10 +329,10 @@
       "tag": "guess"
     },
     "block_margin_um": {
-      "value": 200,
+      "value": 647.5,
       "unit": "um",
-      "source": "guess",
-      "tag": "guess"
+      "source": "from Browave B1 width 3.2 mm: (3200 - 15 x 127) / 2",
+      "tag": "sourced"
     },
     "roughness_Ra_nm": {
       "value": 3.5,

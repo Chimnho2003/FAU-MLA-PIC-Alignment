@@ -15,6 +15,8 @@ R = RX(yaw) RY(pitch) RZ(roll), the same physical order as the model's Rz(yaw) R
 """
 import numpy as np
 
+from . import geometry
+
 FRAME = "pic_only"
 FRAMES = ("to_mla", "pic_only")
 PARTS = ("pic", "mla", "fau", "global")
@@ -73,8 +75,7 @@ def place(name, points, normals, p):
         up = -p.value("pic", "core_height_um")
         return (np.column_stack([gap - pts[:, 2], pts[:, 1], pts[:, 0] + up]),
                 np.column_stack([-nrm[:, 2], nrm[:, 1], nrm[:, 0]]))
-    front = gap + p.value("mla", "substrate_thickness_um") + p.value("fau", "gap_to_mla_um")
-    return (np.column_stack([front - pts[:, 0], pts[:, 1], pts[:, 2]]),
+    return (np.column_stack([geometry.fau_face_x(p) - pts[:, 0], pts[:, 1], pts[:, 2] + geometry.fau_axis_z(p)]),
             np.column_stack([-nrm[:, 0], nrm[:, 1], nrm[:, 2]]))
 
 

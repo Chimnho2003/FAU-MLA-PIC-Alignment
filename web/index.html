@@ -104,7 +104,7 @@
 <body>
 <header>
   <h1>PML CPO</h1>
-  <span class="sub">Simulated FAU, MLA and PIC alignment</span>
+  <span class="sub">Simulated FAU and PIC alignment</span>
   <span id="ver" title=""><span class="dot"></span><span id="vertxt">Connecting</span></span>
   <button id="newver" hidden>New version ready: reload</button>
 </header>
@@ -119,7 +119,7 @@
           <option value="pic_silicon_soi">Silicon SOI (old guess set)</option>
         </select></div>
         <div id="form-pic"></div></div></details>
-      <details class="part"><summary>MLA</summary><div class="body"><div id="form-mla"></div></div></details>
+      <details class="part mla-only" hidden><summary>MLA</summary><div class="body"><div id="form-mla"></div></div></details>
       <details class="part"><summary>FAU</summary><div class="body"><div id="form-fau"></div></div></details>
       <details class="part"><summary>Point cloud</summary><div class="body"><div id="form-points"></div></div></details>
       <details class="part"><summary>DHM and focus layers</summary><div class="body">
@@ -142,8 +142,8 @@
   <div class="right">
     <div class="toolbar">
       <button class="btn on" id="show-pic" aria-pressed="true"><span class="swatch" style="background:#475569"></span>PIC</button>
-      <button class="btn on" id="show-mla" aria-pressed="true"><span class="swatch" style="background:#0D9488"></span>MLA</button>
-      <button class="btn" id="show-fau" aria-pressed="false"><span class="swatch" style="background:#8B5CF6"></span>FAU</button>
+      <button class="btn mla-only" id="show-mla" aria-pressed="false" hidden><span class="swatch" style="background:#0D9488"></span>MLA</button>
+      <button class="btn on" id="show-fau" aria-pressed="true"><span class="swatch" style="background:#8B5CF6"></span>FAU</button>
       <div class="sep"></div>
       <button class="btn on" id="lay-grid" aria-pressed="true" title="Main lines every 1 mm, faint lines every 0.2 mm" aria-label="Ground grid">Grid</button>
       <button class="btn on" id="lay-global" aria-pressed="true" title="Fixed X, Y, Z on the ground, 5 mm from the nearest part in X, Y and Z. Never moves with a part">Global</button>
@@ -151,7 +151,7 @@
       <button class="btn" id="lay-exag" aria-pressed="false" title="Fixed factors, written below the view. Off = true scale">Enlarge small features</button>
       <div class="sep"></div>
       <button class="btn" id="dhm">DHM images</button>
-      <button class="btn" id="findwg" title="Find the PIC waveguides in 3D from a simulated DHM image">Find waveguides</button>
+      <button class="btn" id="findwg" title="Find the PIC waveguides and the FAU fibre cores in 3D from simulated DHM images">Find cores</button>
       <button class="btn" id="analyse">Analyse surface</button>
     </div>
     <div id="stage">
@@ -165,7 +165,7 @@
         <div id="dhmimgs"></div><ul id="dhmtxt"></ul>
       </div>
       <div class="float" id="wgbox" hidden>
-        <div class="top"><b id="wghead">Waveguides</b><button class="btn" data-close="wgbox">Close</button></div>
+        <div class="top"><b id="wghead">Cores</b><button class="btn" data-close="wgbox">Close</button></div>
         <div id="wgbody"></div>
       </div>
       <div class="float" id="resbox" hidden>
@@ -180,13 +180,13 @@
       <span id="lay-kv"></span>
       <label class="chk" style="margin:0"><input type="checkbox" id="lay-focus"> Only points in focus</label>
     </div>
-    <div id="foot"><b id="scale-note" style="font-weight:600;color:var(--ink2)"></b><span><span class="swatch" style="background:#EA6A0A"></span>Waveguides</span><span><span class="swatch" style="background:#C026D3"></span>Lenses</span><span id="grid-note">Grid: 1 mm, faint lines 0.2 mm</span><span>Simulated points</span><span id="status" role="status"></span></div>
+    <div id="foot"><b id="scale-note" style="font-weight:600;color:var(--ink2)"></b><span><span class="swatch" style="background:#EA6A0A"></span>Waveguides and fibre cores</span><span class="mla-only" hidden><span class="swatch" style="background:#C026D3"></span>Lenses</span><span id="grid-note">Grid: 1 mm, faint lines 0.2 mm</span><span>Simulated points</span><span id="status" role="status"></span></div>
   </div>
   <aside id="tools">
     <div class="card">
       <h2>Move part</h2>
       <div class="seg" role="group" aria-label="Part to move">
-        <button data-part="pic">PIC</button><button data-part="mla">MLA</button><button data-part="fau">FAU</button>
+        <button data-part="pic">PIC</button><button data-part="mla" class="mla-only" hidden>MLA</button><button data-part="fau">FAU</button>
       </div>
       <div id="lockrow" hidden><p class="hint" style="margin:0 0 8px">PIC is locked in place on its holder.</p><button class="btn" id="pic-lock">Unlock PIC</button></div>
       <div id="posearea">
@@ -213,7 +213,7 @@
     </div>
     <div class="card">
       <h2>Mouse</h2>
-      <p class="hint" style="margin:0">Wheel: zoom at the pointer. Middle button or left drag: pan. Shift + middle button: orbit around the point you press on, or around the middle of the parts when you press on empty space. Right-click a part: set the orbit centre (green dot). Double-click: fit all. Cube: click a side, edge, corner or arrow, or drag it. Click the small blue +Z arrow of a waveguide, lens or fibre: six handles appear there. Drag an arrow or ring to move or turn the whole part around that core, then Confirm. The handles have a real size like the parts: zoom out to see the whole rings. A click on empty space hides the handles.</p>
+      <p class="hint" style="margin:0">Wheel: zoom at the pointer. Middle button or left drag: pan. Shift + middle button: orbit around the point you press on, or around the middle of the parts when you press on empty space. Right-click a part: set the orbit centre (green dot). Double-click: fit all. Cube: click a side, edge, corner or arrow, or drag it. Click the small blue +Z arrow of a waveguide or fibre: six handles appear there. Drag an arrow or ring to move or turn the whole part around that core, then Confirm. The handles have a real size like the parts: zoom out to see the whole rings. A click on empty space hides the handles.</p>
     </div>
   </aside>
 </div>
@@ -250,9 +250,9 @@ let poseFns = { pic: null, mla: null, fau: null };
 // POSE always counts from the first original position, before and after confirming.
 const CONF = { pic: zeroPose(), mla: zeroPose(), fau: zeroPose() };
 const pending = n => !isZero(POSE[n]) && AXES.some(k => POSE[n][k] !== CONF[n][k]);
-let part = 'mla', picLocked = true, gizmo = null, hover = null;
+let part = 'fau', picLocked = true, gizmo = null, hover = null;
 const undo = [];
-const on = { 'show-pic': true, 'show-mla': true, 'show-fau': false, 'lay-grid': true, 'lay-global': true, 'lay-dof': false, 'lay-exag': false };
+const on = { 'show-pic': true, 'show-mla': false, 'show-fau': true, 'lay-grid': true, 'lay-global': true, 'lay-dof': false, 'lay-exag': false };
 
 // ---------- settings form ----------
 const isLeaf = o => o && typeof o === 'object' && 'value' in o && 'tag' in o;
@@ -261,7 +261,7 @@ const LAB = {
   waveguide_width_um: 'Waveguide width (um)', waveguide_height_um: 'Waveguide height (um)',
   core_height_um: 'Core centre depth below top (um)', lower_cladding_um: 'Lower cladding (um)',
   chip_length_um: 'Chip length, Z (um)', chip_width_um: 'Chip width, Y (um)', chip_thickness_um: 'Chip thickness, X (um)',
-  substrate_thickness_um: 'Thickness, Z (um)', plate_height_um: 'Height, X (um)', gap_to_pic_um: 'PIC facet to lens base (um)',
+  substrate_thickness_um: 'Thickness, Z (um)', plate_height_um: 'Height, X (um)', gap_to_pic_um: 'Gap to the PIC facet (um)',
   lens_magnification: 'Magnification (x)', lens_na: 'Lens NA', lens_camera_pixel_um: 'Camera pixel (um)',
   lens_camera_px_wide: 'Camera pixels along Y', lens_camera_px_high: 'Camera pixels along Z', dof_um: 'Depth of field (um)', na_eff: 'Effective NA', sensor_pixel_um: 'Sensor pixel (um)', focus_step_um: 'Focus step (um)',
   paper_wavelength_nm: 'Paper 161 wavelength (nm)', paper_resolution_um: 'Paper 161 resolution (um)',
@@ -276,6 +276,7 @@ const labelFor = (k, v) => LAB[k] || (s => s.charAt(0).toUpperCase() + s.slice(1
 function buildForm(node, box) {
   for (const [k, v] of Object.entries(node)) {
     if (k.startsWith('_') || SKIP.has(k) || !v || typeof v !== 'object') continue;
+    if (!mlaOn() && (k === 'gap_to_mla_um' || k === 'lid_height_um')) continue;
     if (isLeaf(v)) {
       if (typeof v.value === 'string') continue;
       const row = document.createElement('label'); row.className = 'row'; row.title = v.source || '';
@@ -301,6 +302,8 @@ function lensOptics() {
 const LENSES = { 10: [10, 0.28], 20: [20, 0.4] };
 const lensChoice = () => params.dhm.setup.value !== 'lens' ? 'lensless'
   : Object.keys(LENSES).find(k => LENSES[k][0] === params.dhm.lens_magnification.value && LENSES[k][1] === params.dhm.lens_na.value) || 'own';
+const mlaOn = () => !!(params && params.mla.enabled.value);       // off (CD): the FAU faces the PIC directly
+const facingGap = () => mlaOn() ? num(params.mla, 'gap_to_pic_um', 360) : num(params.fau, 'gap_to_pic_um', 17.64);
 function lensInfo() {                                   // what the chosen setup does on the part
   if (!params) return;
   const lensed = params.dhm.setup.value === 'lens', o = lensOptics();
@@ -310,8 +313,8 @@ function lensInfo() {                                   // what the chosen setup
   const N = params.pic.waveguide_count.value, pitch = params.pic.channel_pitch_um.value;
   const n = o && Array.from({ length: N }, (_, k) => Math.abs((k - (N - 1) / 2) * pitch) < o.y / 2).filter(Boolean).length;
   // same rule as lens_view_start in dhm.py
-  const noLens = o && num(params.mla, 'gap_to_pic_um', 360) / 2 - o.z / 2 > -20
-    ? ' This view is too small to hold the PIC edge and the lenses together, so "DHM images" shows the PIC end only.' : '';
+  const noLens = o && facingGap() / 2 - o.z / 2 > -20
+    ? ` This view is too small to hold the PIC edge and the ${mlaOn() ? 'lenses' : 'FAU'} together, so "DHM images" shows the PIC end only.` : '';
   $('dhm-optics').textContent = lensed
     ? `On the part: pixel ${o.px.toFixed(3)} um, focus depth ${o.dof.toFixed(1)} um, finest detail ${o.res.toFixed(1)} um. Field of view ${o.z.toFixed(0)} um along Z x ${o.y.toFixed(0)} um along Y (about ${n} of ${params.pic.waveguide_count.value} waveguides). ${lensChoice() === '10' ? "10x and NA 0.28 are the DHM team's lens, used by them at 638 nm" : lensChoice() === '20' ? '20x and NA 0.40 are our assumption' : 'These lens values are your own'}; at ${params.wavelength_nm.value} nm an ideal lens is assumed.${noLens}`
     : `On the part: pixel ${params.dhm.pixel_um.value} um, focus depth ${(+typed).toFixed(1)} um (assumed), finest detail ${params.dhm.resolution_um.value} um (assumed). Field of view: all waveguides.`;
@@ -365,7 +368,10 @@ $('newver').addEventListener('click', () => location.reload());
 async function loadParams() {
   if (!axesSpec) axesSpec = await api('/api/axes');
   params = await api('/api/params');
-  renderForms(); checkVersion(); showPose();
+  renderForms(); checkVersion();
+  for (const e of document.querySelectorAll('.mla-only')) e.hidden = !mlaOn();
+  if (mlaOn()) { on['show-mla'] = true; $('show-mla').classList.add('on'); $('show-mla').setAttribute('aria-pressed', 'true'); }
+  showPose();
   await generate(true);
 }
 let genNo = 0;
@@ -390,17 +396,21 @@ function geom(ex = on['lay-exag']) {
   const core = num(p.pic, 'core_height_um', 16.5), wgH = num(p.pic, 'waveguide_height_um', 6);
   const sag = num(p.mla, 'lens_sag_um', 10) * (ex ? LENS_EXAG : 1);
   const Gp = num(p.mla, 'gap_to_pic_um', 360) + (ex ? SEP_EXAG : 0), thk = num(p.mla, 'substrate_thickness_um', 760);
+  const mla = mlaOn(), fauL = num(p.fau, 'block_length_um', 12000), fauHY = (num(p.fau, 'fiber_count', 16) - 1) * num(p.fau, 'pitch_um', 127) / 2 + num(p.fau, 'block_margin_um', 647.5);
   return { N, pitch, zAxis: -core, sag, Gp, thk, ex, lensK: ex ? LENS_EXAG : 1,
     chipL: num(p.pic, 'chip_length_um', 5000), picHY: num(p.pic, 'chip_width_um', 5000) / 2,
     depth: Math.max(0.05, core - wgH / 2) + wgH + num(p.pic, 'lower_cladding_um', 0) + num(p.pic, 'chip_thickness_um', 500),
     mlaHY: num(p.mla, 'lens_count', 16) * num(p.mla, 'lens_pitch_um', 127) / 2, plateH: num(p.mla, 'plate_height_um', 2000),
-    XF: Gp + thk + num(p.fau, 'gap_to_mla_um', 100), blockL: num(p.fau, 'block_margin_um', 200), fauH: num(p.fau, 'cladding_diameter_um', 125) / 2 + 20 };
+    mla, XF: mla ? Gp + thk + num(p.fau, 'gap_to_mla_um', 100) : num(p.fau, 'gap_to_pic_um', 10) + (ex ? SEP_EXAG : 0),
+    zF: mla ? 0 : -core, blockL: mla ? num(p.fau, 'block_margin_um', 200) : fauL, fauHY: mla ? num(p.mla, 'lens_count', 16) * num(p.mla, 'lens_pitch_um', 127) / 2 : fauHY,
+    fauH: mla ? num(p.fau, 'cladding_diameter_um', 125) / 2 + 20 : num(p.fau, 'axis_below_top_um', 1000),
+    fauB: mla ? num(p.fau, 'cladding_diameter_um', 125) / 2 + 20 : num(p.fau, 'block_height_um', 2500) - num(p.fau, 'axis_below_top_um', 1000) };
 }
 function boxes(G) {        // [x0, x1, y0, y1, z0, z1]; used for fit only, never drawn
   return {
     pic: [-G.chipL, 0, -G.picHY, G.picHY, -G.depth, 0],
     mla: [G.Gp - G.sag, G.Gp + G.thk, -G.mlaHY, G.mlaHY, G.zAxis - G.plateH / 2, G.zAxis + G.plateH / 2],
-    fau: [G.XF, G.XF + G.blockL, -G.mlaHY, G.mlaHY, -G.fauH, G.fauH]
+    fau: [G.XF, G.XF + G.blockL, -G.fauHY, G.fauHY, G.zF - G.fauB, G.zF + G.fauH]
   };
 }
 const corners = b => [0, 1, 2, 3, 4, 5, 6, 7].map(i => [b[i & 1], b[2 + (i >> 1 & 1)], b[4 + (i >> 2)]]);
@@ -411,7 +421,7 @@ const coreCount = n => num(params[n], CORE[n][0], 16);
 function coreAt(n, k, G) {                                     // model frame, at the original position
   const N = coreCount(n), i = globalDir('y')[1] > 0 ? k : N - 1 - k;                 // i counts from the most negative model y
   const e = clouds && clouds[n] && clouds[n].core_err[i] || [0, 0], y = (i - (N - 1) / 2) * num(params[n], CORE[n][1], 127) + e[0];
-  return n === 'pic' ? [0, y, G.zAxis + e[1]] : n === 'mla' ? [G.Gp - G.sag, y, G.zAxis + e[1]] : [G.XF, y, e[1]];
+  return n === 'pic' ? [0, y, G.zAxis + e[1]] : n === 'mla' ? [G.Gp - G.sag, y, G.zAxis + e[1]] : [G.XF, y, G.zF + e[1]];
 }
 const pivot = (name, G) => coreAt(name, 0, G);
 // POSE is stored for core 1. The panel and the handles show the selected core: turning then goes around that core.
@@ -454,6 +464,7 @@ function focusInfo(G) {
   const pitch = step ? num(params.optics, 'focus_step_um', 2) : dof + gap;
   let hi = 0, lo = -G.depth;
   if (on['show-mla']) { hi = Math.max(hi, G.zAxis + G.plateH / 2); lo = Math.min(lo, G.zAxis - G.plateH / 2); }
+  if (!G.mla && on['show-fau']) { hi = Math.max(hi, G.zF + G.fauH); lo = Math.min(lo, G.zF - G.fauB); }
   const K = Math.max(1, Math.ceil((hi - lo) / pitch) + 1), sl = $('lay-k');
   if (+sl.max !== K - 1) { const z = +sl.dataset.z || 0; sl.max = K - 1; sl.value = Math.round((hi - z) / pitch); }
   const sel = +sl.value, zc = hi - sel * pitch;
@@ -544,9 +555,10 @@ function cubeCentre() {                                  // zoomed in so far tha
 // A level plane 5 mm below the lowest part at the original positions. Zoom and moves never change it. Not drawn when seen from below.
 // Global origin: on the ground, 5 mm from the nearest part along X, Y and Z (hidden parts count too), at the original positions.
 // So every part lies at positive X, Y, Z. Main grid lines cross at the origin.
-const GLOBAL_FREE = 5000, groundZ = G => { const B = boxes(G); return Math.min(B.pic[4], B.mla[4], B.fau[4]) - GLOBAL_FREE; };     // from the original positions: moving a part never moves the ground
+const shownBoxes = G => Object.entries(boxes(G)).filter(([n]) => n !== 'mla' || G.mla).map(e => e[1]);
+const GLOBAL_FREE = 5000, groundZ = G => Math.min(...shownBoxes(G).map(b => b[4])) - GLOBAL_FREE;     // from the original positions: moving a part never moves the ground
 function globalOrigin(G, z = groundZ(G)) {
-  const o = pivot('pic', G), all = Object.values(boxes(geom(false))).flatMap(corners), O = [0, 0, z];
+  const o = pivot('pic', G), all = shownBoxes(geom(false)).flatMap(corners), O = [0, 0, z];
   for (const [k, i] of [['z', 0], ['y', 1]]) {
     const s = globalDir(k)[i], low = Math.min(...all.map(P => s * (P[i] - o[i])));                       // lowest edge, seen from waveguide 1
     O[i] = o[i] + s * (low - GLOBAL_FREE);
@@ -633,7 +645,7 @@ const MIDDLE = new Set([9, 12]);
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 function localToWorld(name, c, i, G) {
   if (name === 'pic') return [c.x[i], c.y[i], c.z[i]];
-  if (name === 'fau') return [G.XF - c.x[i], c.y[i], c.z[i]];
+  if (name === 'fau') return [G.XF - c.x[i], c.y[i], c.z[i] + G.zF];
   return [G.Gp - c.z[i] * (c.label[i] === 6 ? G.lensK : 1), c.y[i], c.x[i] + G.zAxis];     // MLA: local z = light axis, local x = up
 }
 // Points go straight into the pixel buffer: fast enough for a smooth drag. Farther points are paler.
@@ -660,14 +672,14 @@ function drawPoints(ctx, W, H, dpr, G, F) {
     const c = clouds[n], base = rgb(PCOL[n]), wg = rgb(WG), lens = rgb(LENS), foc = rgb(FOCUS), edge = rgb(EDGE), fn = poseFns[n];
     for (let i = 0; i < c.x.length; i++) {
       let P = localToWorld(n, c, i, G); if (fn) P = fn(P);
-      const l = c.label[i]; let col = l === 2 ? wg : l === 6 ? lens : base, size = s;
+      const l = c.label[i], isCore = l === 2 || (l === 5 && !G.mla); let col = isCore ? wg : l === 6 ? lens : base, size = s;
       let f = 0.5 * Math.max(0, Math.min(1, (dot(cam.in, P) - near) / (far - near || 1)));
       if (MIDDLE.has(l)) f = Math.min(0.75, f + 0.3);
       if (mode === 'edge') { col = c.edge[i] ? edge : [148, 163, 184]; f = c.edge[i] ? 0 : 0.4; }
       else if (mode === 'nerr') { const t = Math.min(1, c.normal_err[i] / 10); col = [14 + t * 170, 116 - t * 90, 144 - t * 110]; f = 0.6 * (1 - t); }
       if (F) {
         const inF = Math.abs(P[2] - F.zc) <= F.dof / 2;
-        if (inF) { col = l === 2 ? wg : l === 6 ? lens : foc; f = 0; size = s + 1; } else if (only) continue; else f = 0.72;
+        if (inF) { col = isCore ? wg : l === 6 ? lens : foc; f = 0; size = s + 1; } else if (only) continue; else f = 0.72;
         P[2] = F.show(P[2]);
       }
       plot(P, pack(col, f), size);
@@ -678,15 +690,17 @@ function drawPoints(ctx, W, H, dpr, G, F) {
 
 // ---------- waveguides found in the simulated DHM image ----------
 let found = null;                                          // { d: server answer, key: what it was computed from }
-const foundKey = () => JSON.stringify([activePose('pic'), params.pic, params.dhm, params.wavelength_nm, params.materials]);
+const FOUNDPARTS = () => mlaOn() ? ['pic'] : ['pic', 'fau'];
+const foundKey = () => JSON.stringify([FOUNDPARTS().map(activePose), params.pic, params.fau, params.dhm, params.wavelength_nm, params.materials]);
 const FOUNDCOL = '#DC2626';
 function drawFound(ctx, W, H, F) {                          // true = black ring, found = red dot inside it
-  if (!found || $('wgbox').hidden || !on['show-pic']) return;
+  if (!found || $('wgbox').hidden) return;
   const stale = found.key !== foundKey();
-  $('wghead').textContent = stale ? 'Part or settings changed: press "Find waveguides" again' : found.head;
+  $('wghead').textContent = stale ? 'Part or settings changed: press "Find cores" again' : found.head;
   if (stale) return;
   ctx.save(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#0F172A'; ctx.fillStyle = FOUNDCOL;
-  for (const [list, r] of [[found.d.truth, 5], [found.d.points, 3]]) for (const q of list) {
+  const shown = Object.entries(found.d).filter(([n]) => on['show-' + n]);
+  for (const [list, r] of shown.flatMap(([, d]) => [[d.truth, 5], [d.points, 3]])) for (const q of list) {
     const P = [q[0], q[1], F ? F.show(q[2]) : q[2]];
     if (view.persp && depth(P) < eye.d * (NEAR - 1)) continue;
     const s = toScr(P, W, H); ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 7); r === 5 ? ctx.stroke() : ctx.fill();
@@ -694,33 +708,41 @@ function drawFound(ctx, W, H, F) {                          // true = black ring
   ctx.restore();
 }
 function zoomFound() {                                      // from above, in the part of the picture the panel leaves free
-  if (!found || !found.d.truth.length) return;
+  const truth = found ? Object.values(found.d).flatMap(d => d.truth) : [];
+  if (!truth.length) return;
   const cv = $('cv'), W = cv.clientWidth, H = cv.clientHeight, box = $('wgbox').offsetWidth + 20, free = W - box > 200 ? W - box : W;
   cancelAnimationFrame(anim); Object.assign(view, { yaw: 90, elev: 90, roll: 0 }); setCam();
-  const R = ranges(found.d.truth); eye.c = R.map(r => (r[0] + r[1]) / 2);
-  const q = found.d.truth.map(proj);
+  const R = ranges(truth); eye.c = R.map(r => (r[0] + r[1]) / 2);
+  const q = truth.map(proj);
   view.scale = Math.min(...q.map(v => Math.min(free * 0.42 / (Math.abs(v[0]) + 1), H * 0.42 / (Math.abs(v[1]) + 1))));
   view.ox = -(W - free) / 2 / view.scale; view.oy = 0; touched = true; draw();
 }
-function showFound(d) {
+function showFound(res) {
   const box = $('wgbody'); box.textContent = '';
   const el = (tag, text, parent = box) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; };
   const um = v => v === null ? '-' : (v >= 0 ? '+' : '') + v.toFixed(Math.abs(v) < 1 ? 3 : 1);
-  el('div', d.setup + (d.false ? `. ${d.false} false detection(s)` : ''));
   const key = el('div'); const dot = (css, t) => { const s = el('span', '', key); s.className = 'dot'; s.style.cssText = css; el('span', ' ' + t + '   ', key); };
   dot(`background:${FOUNDCOL}`, 'found'); dot('border:1.5px solid #0F172A', 'true position');
+  const zoom = el('button', 'Zoom to the cores'); zoom.className = 'btn'; zoom.addEventListener('click', zoomFound);
+  let last;
+  for (const [n, d] of Object.entries(res)) {
+  const one = n === 'fau' ? 'Fibre core' : 'Waveguide';
+  el('h3', `${n === 'fau' ? 'FAU fibre cores' : 'PIC waveguides'}: found ${d.found} of ${d.in_view} in view (${d.count} in total)`);
+  el('div', d.setup + (d.false ? `. ${d.false} false detection(s)` : ''));
+  last = d;
   if (d.found) el('div', `Typical error: sideways ${d.rms_sideways_um.toFixed(3)} um, height ${d.rms_height_um.toFixed(2)} um (simulation, ideal).`);
   const t = el('table'), head = el('tr', undefined, t);
-  for (const h of ['Waveguide', 'Result', 'Sideways error, Y (um)', 'Height error, X (um)', 'Points']) el('th', h, head);
+  for (const h of [one, 'Result', 'Sideways error, Y (um)', 'Height error, X (um)', 'Points']) el('th', h, head);
   for (const r of d.table.filter(r => r.status !== 'out of view')) {
     const tr = el('tr', undefined, t);
     for (const c of [r.number, r.status, um(r.sideways_um), um(r.height_um), r.points || '-']) el('td', String(c), tr);
   }
   const out = d.table.filter(r => r.status === 'out of view').map(r => r.number);
-  if (out.length) el('div', 'Out of the camera view: waveguide ' + out.reduce((a, n) => { const l = a[a.length - 1]; l && l[1] === n - 1 ? l[1] = n : a.push([n, n]); return a; }, [])
+   if (out.length) el('div', `Out of the camera view: ${one.toLowerCase()} ` + out.reduce((a, n) => { const l = a[a.length - 1]; l && l[1] === n - 1 ? l[1] = n : a.push([n, n]); return a; }, [])
     .map(([a, b]) => a === b ? a : `${a} to ${b}`).join(', ') + '.');
-  const zoom = el('button', 'Zoom to the waveguides'); zoom.className = 'btn'; zoom.addEventListener('click', zoomFound);
-  const notes = el('ul'); for (const n of d.notes) el('li', n, notes);
+  }
+  const d = last, notes = el('ul'); for (const n of d.notes.filter(n => !n.startsWith('For this search'))) el('li', n, notes);
+  el('li', 'For this search the camera looks at one part at a time, at its end, so the view differs from the one in DHM images.', notes);
   const det = el('details'); el('summary', 'Where each step comes from', det);
   const ol = el('ol', undefined, det); for (const [step, src] of d.sources) el('li', `${step}: ${src}`, ol);
 }
@@ -740,7 +762,7 @@ function gizmoGeom(G) {                                        // at the selecte
 // A +Z arrow at every core of the shown parts, with a real size in the scene: it grows and shrinks with the parts.
 // All arrows of one part are parallel. Length in um: short enough that PIC and MLA arrows facing each other do not
 // meet, and far below the pitch, so neighbours never touch.
-const arrowLen = G => 3 * Math.max(8, Math.min(36, 0.4 * (G.Gp - G.sag), 0.3 * G.pitch));   // um, 108 with the defaults (CD)
+const arrowLen = G => 3 * Math.max(8, Math.min(36, G.mla ? 0.4 * (G.Gp - G.sag) : 36, 0.3 * G.pitch));   // um, 108 with the defaults (CD)
 const ARROW = { shaft: 0.14, head: 0.45, headLen: 0.4 };       // shares of the length
 // [fill, edge] per part (CD): PIC light blue, MLA and FAU dark blue, so crossing arrows can be told apart
 const ARROWCOL = { pic: ['#38BDF8', '#075985'], mla: ['#1E3A8A', '#FFFFFF'], fau: ['#1E3A8A', '#FFFFFF'] };
@@ -914,7 +936,7 @@ function undoMove() { const u = undo.pop(); if (!u) return; POSE[u[0]] = u[1]; C
 function showPose(typing) {
   const q = seen(part), locked = part === 'pic' && picLocked;
   document.querySelectorAll('[data-part]').forEach(b => b.setAttribute('aria-pressed', b.dataset.part === part));
-  if (axesSpec && params) $('posehead').textContent = `${CORE[part][2]} ${sel[part] + 1} of ${coreCount(part)}. ${picked ? '' : 'Click a blue +Z arrow to show the handles. '}Along the ${part.toUpperCase()}'s own axes. +Z goes toward the ${axDir('z')[0] > 0 ? (part === 'fau' ? 'fibres' : part === 'mla' ? 'FAU' : 'MLA') : (part === 'pic' ? 'back of the PIC' : 'PIC')}.`;
+  if (axesSpec && params) $('posehead').textContent = `${CORE[part][2]} ${sel[part] + 1} of ${coreCount(part)}. ${picked ? '' : 'Click a blue +Z arrow to show the handles. '}Along the ${part.toUpperCase()}'s own axes. +Z goes toward the ${axDir('z')[0] > 0 ? (part === 'fau' ? 'fibres' : part === 'mla' ? 'FAU' : mlaOn() ? 'MLA' : 'FAU') : (part === 'pic' ? 'back of the PIC' : 'PIC')}.`;
   $('lockrow').hidden = !locked; $('posearea').hidden = locked; $('pic-relock').hidden = part !== 'pic';
   for (const k of AXES) { if (inputs[k] !== typing) inputs[k].value = +q[k].toFixed(4); inputs[k].classList.toggle('moved', !!q[k]); }
   $('moved').textContent = isZero(POSE[part]) ? 'At the original position' : (dist(q) < 0.005 ? 'Turned around this core, which stays in place' : `Moved ${dist(q).toFixed(2)} um from original`) + (pending(part) ? '' : ', confirmed');
@@ -932,20 +954,22 @@ function showGlobal() {
   globalPos(part).forEach((v, i) => { const s = document.createElement('span'), l = document.createElement('b'); l.textContent = AXNAME[AXK[i]] + ' '; l.style.color = GCOL[AXK[i]]; s.append(l, (Math.abs(v) < 0.005 ? 0 : v).toFixed(2).replace('-', '\u2212')); row.append(s); });
   box.append(head, row);
 }
-// MLA pose seen from the PIC: equals the MLA change when the PIC has not moved.
+// Pose of the facing part (FAU, or MLA when shown) seen from the PIC: equals its own change when the PIC has not moved.
+const facingPart = () => mlaOn() ? 'mla' : 'fau';
 function relativePose() {
-  const a = activePose('pic'), b = modelPose('mla', POSE.mla); if (isZero(a)) return POSE.mla;
-  const G = geom(), Ra = rotM(a), Rb = rotM(b), RT = Ra[0].map((_, i) => Ra.map(r => r[i])), pa = pivot('pic', G), pb = pivot('mla', G);
+  const n = facingPart(), own = POSE[n];
+  const a = activePose('pic'), b = modelPose(n, POSE[n]); if (isZero(a)) return own;
+  const G = geom(), Ra = rotM(a), Rb = rotM(b), RT = Ra[0].map((_, i) => Ra.map(r => r[i])), pa = pivot('pic', G), pb = pivot(n, G);
   const w = mulV(RT, [0, 1, 2].map(i => pb[i] + [b.x, b.y, b.z][i] - pa[i] - [a.x, a.y, a.z][i])), R = RT.map(r => [0, 1, 2].map(j => r[0] * Rb[0][j] + r[1] * Rb[1][j] + r[2] * Rb[2][j]));
   const d = 180 / Math.PI;
-  return userPose('mla', { x: w[0] + pa[0] - pb[0], y: w[1] + pa[1] - pb[1], z: w[2] + pa[2] - pb[2], p: -Math.asin(R[2][0]) * d, yw: Math.atan2(R[1][0], R[0][0]) * d, r: Math.atan2(R[2][1], R[2][2]) * d });
+  return userPose(n, { x: w[0] + pa[0] - pb[0], y: w[1] + pa[1] - pb[1], z: w[2] + pa[2] - pb[2], p: -Math.asin(R[2][0]) * d, yw: Math.atan2(R[1][0], R[0][0]) * d, r: Math.atan2(R[2][1], R[2][2]) * d });
 }
 let checkFrom = false;                                    // the list of sources stays open while the table redraws
 function showCheck() {
   const box = $('check'); box.hidden = !$('check-on').checked;
   if (box.hidden || !checkSpec || !params) return;
   const q = relativePose(), tb = document.createElement('table'); tb.className = 'check';
-  const hr = tb.insertRow(); for (const t of ['MLA to PIC', 'Off by', 'Allowed', 'Result']) { const th = document.createElement('th'); th.textContent = t; hr.appendChild(th); }
+  const hr = tb.insertRow(); for (const t of [checkSpec.title || 'MLA to PIC', 'Off by', 'Allowed', 'Result']) { const th = document.createElement('th'); th.textContent = t; hr.appendChild(th); }
   let bad = 0;
   for (const c of checkSpec.rows) {
     const v = Math.hypot(...c.keys.map(k => q[k])), ok = v <= c.limit, r = tb.insertRow(), dg = c.unit === 'deg' ? 3 : 2;
@@ -1109,7 +1133,7 @@ function draw() {
   for (const P of [orbitDot || orbitSet]) if (P) { const q = toScr(P, W, H); ctx.fillStyle = '#22C55E'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, 7); ctx.fill(); ctx.stroke(); }     // orbit centre
   drawScale(ctx, W, H); drawCube(ctx, W); placeMoveBox(W, H, G); showGlobal();
   $('grid-note').hidden = !on['lay-grid'];
-  $('scale-note').textContent = G.ex ? `Enlarged: lens height x${LENS_EXAG}, PIC to MLA gap +${SEP_EXAG} um` + (F && F.gap ? `, layer gap x${GAP_EXAG}` : '') : 'True scale';
+  $('scale-note').textContent = G.ex ? (G.mla ? `Enlarged: lens height x${LENS_EXAG}, PIC to MLA gap +${SEP_EXAG} um` : `Enlarged: PIC to FAU gap +${SEP_EXAG} um`) + (F && F.gap ? `, layer gap x${GAP_EXAG}` : '') : 'True scale';
   if (view.persp) $('scale-note').textContent += ', far parts look smaller';
 }
 function drawScale(ctx, W, H) {
@@ -1222,28 +1246,29 @@ $('reset').addEventListener('click', async () => {
   try { await api('/api/reset', {}); fitDone = false; $('pic-preset').value = ''; await loadParams(); status('Settings are back to the defaults'); } catch (e) { status('Reset failed: ' + e.message); }
 });
 $('dhm').addEventListener('click', async () => {
-  const pose = Object.fromEntries(['pic', 'mla', 'fau'].map(n => [n, activePose(n)])), tilt = ['pic', 'mla'].some(n => pose[n].p || pose[n].r), btn = $('dhm');
+  const pose = Object.fromEntries(['pic', 'mla', 'fau'].map(n => [n, activePose(n)])), tilt = ['pic', facingPart()].some(n => pose[n].p || pose[n].r), btn = $('dhm');
   $('dhmbox').hidden = false; $('wgbox').hidden = true; $('dhmimgs').textContent = ''; $('dhmtxt').textContent = ''; btn.disabled = true;
   $('dhmhead').textContent = tilt ? 'Calculating DHM images with tilt, about 2 minutes' : lensOptics() ? 'Calculating DHM images with the lens, about 30 seconds' : 'Calculating DHM images, about 15 seconds';
   try {
     const d = await api('/api/dhm', { params, pose }), s = d.summary, li = t => { const e = document.createElement('li'); e.textContent = t; $('dhmtxt').appendChild(e); };
-    $('dhmhead').textContent = 'DHM images of ' + (isZero(pose.mla) && isZero(pose.pic) ? 'the original position' : 'the moved parts');
+    $('dhmhead').textContent = 'DHM images of ' + (isZero(pose[facingPart()]) && isZero(pose.pic) ? 'the original position' : 'the moved parts');
     for (const [k, b64] of Object.entries(d.images)) { const im = document.createElement('img'); im.src = 'data:image/png;base64,' + b64; im.alt = im.title = k.replace(/_/g, ' '); $('dhmimgs').appendChild(im); }
     d.pose_notes.forEach(li);
     li(`Waveguide phase step ${s.wg_step_rad.toFixed(2)} rad, noise ${s.noise_rad} rad. Wavelength ${s.wavelength_nm} nm, pixel ${s.grid_dx_um.toFixed(2)} um, ${s.lens ? `lens ${s.lens.M}x NA ${s.lens.NA}, focus depth ${s.lens.dof_um.toFixed(1)} um` : `sensor at ${s.sensor_distance_um} um (assumed)`}.`);
-    li(`Grey pixels: lens rim too steep to resolve, ${(100 * s.alias_fraction).toFixed(1)} % of the image. One top view cannot separate top and bottom surfaces.`);
+    li((mlaOn() ? `Grey pixels: lens rim too steep to resolve, ${(100 * s.alias_fraction).toFixed(1)} % of the image. ` : '') + 'One top view cannot separate top and bottom surfaces.');
   } catch (e) { $('dhmhead').textContent = 'DHM images failed: ' + e.message; }
   btn.disabled = false;
 });
 $('findwg').addEventListener('click', async () => {
   const btn = $('findwg'), key = foundKey(); btn.disabled = true; found = null;
   $('dhmbox').hidden = true; $('wgbox').hidden = false; $('wgbody').textContent = '';
-  $('wghead').textContent = `Making the DHM image and searching it, about ${lensOptics() ? '30 seconds' : '1.5 minutes'}`; draw();
+  $('wghead').textContent = `Making the DHM images and searching them, about ${lensOptics() ? '1 minute' : '3 minutes'}`; draw();
   try {
-    const d = await api('/api/waveguides', { params, pose: { pic: activePose('pic') } });
-    found = { d, key, head: `Found ${d.found} of ${d.in_view} waveguides in view (${d.count} on the PIC)` };
+    const d = {};
+    for (const n of FOUNDPARTS()) d[n] = await api('/api/waveguides', { params, part: n, pose: { [n]: activePose(n) } });
+    found = { d, key, head: Object.entries(d).map(([n, r]) => `${n.toUpperCase()}: ${r.found} of ${r.in_view} found`).join(', ') };
     showFound(d); $('wghead').textContent = found.head; zoomFound();
-  } catch (e) { $('wghead').textContent = 'Find waveguides failed: ' + e.message; }
+  } catch (e) { $('wghead').textContent = 'Find cores failed: ' + e.message; }
   btn.disabled = false; draw();
 });
 $('analyse').addEventListener('click', async () => {

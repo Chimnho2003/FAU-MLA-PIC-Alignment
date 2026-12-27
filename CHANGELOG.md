@@ -2,6 +2,17 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.22 (2026-12-27 14:10 Taipei)
+
+- The MLA is hidden. The app now shows the FAU facing the PIC. The MLA part of the program is kept and can come back.
+- The FAU has the size of the Browave B1 array (16 channels): 3.2 mm wide, 12 mm long, 2.5 mm high.
+- The FAU's 3D points are made like the PIC's: top, bottom and fibre cores.
+- "DHM images" shows the FAU fibres, and "Find cores" finds the fibres on both the PIC and the FAU. The glass, glue and
+  fibre have their own refractive index (the glue value is not confirmed).
+- "Alignment check" uses the 2 dB coarse case of the Coupling Loss and Handoff deck, slide 14. The sideways row
+  (9.2 um) is only for seeing first light, not a 2 dB limit.
+- The gap between FAU and PIC is 17.64 um.
+
 ## v1.21 (2026-12-27 12:45 Taipei)
 
 - The README now starts with a short moving picture of the app, and has links, tools and the folder structure.

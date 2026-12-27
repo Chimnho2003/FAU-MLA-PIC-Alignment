@@ -31,6 +31,9 @@ LABEL_MLA_BOTTOM = 11
 LABEL_MLA_MIDDLE = 12
 LABEL_PIC_SIDE = 13
 LABEL_MLA_SIDE = 14
+LABEL_FAU_BOTTOM = 15
+LABEL_FAU_SIDE = 16
+LABEL_FAU_MIDDLE = 17
 
 LABEL_NAMES = {
     LABEL_PIC_TOP: "pic_top",
@@ -48,7 +51,31 @@ LABEL_NAMES = {
     LABEL_MLA_MIDDLE: "mla_middle",
     LABEL_PIC_SIDE: "pic_side",
     LABEL_MLA_SIDE: "mla_side",
+    LABEL_FAU_BOTTOM: "fau_bottom",
+    LABEL_FAU_SIDE: "fau_side",
+    LABEL_FAU_MIDDLE: "fau_middle",
 }
+
+
+def mla_on(p):
+    """False (CD, 2026-12-27): the MLA is hidden and the FAU faces the PIC directly. The MLA code is kept."""
+    return bool(p.value("mla", "enabled"))
+
+
+def fau_face_x(p):
+    """Model x of the FAU end face (the PIC facet is at 0)."""
+    if mla_on(p):
+        return p.value("mla", "gap_to_pic_um") + p.value("mla", "substrate_thickness_um") + p.value("fau", "gap_to_mla_um")
+    return p.value("fau", "gap_to_pic_um")
+
+
+def fau_axis_z(p):
+    """Model z of the fibre row: level with the waveguides when the FAU faces the PIC."""
+    return 0.0 if mla_on(p) else -p.value("pic", "core_height_um")
+
+
+def fau_half_y(p):
+    return (p.value("fau", "fiber_count") - 1) * p.value("fau", "pitch_um") / 2.0 + p.value("fau", "block_margin_um")
 
 
 def sigma_from_ra(ra_nm):
@@ -336,6 +363,31 @@ def pic_view_cloud(p, rng, noise=True):
     nv = np.array([[0, 0, 1.0], [0, 0, -1.0], [0, -1.0, 0], [0, 1.0, 0]])[face]
     groups.append((np.column_stack([x, yc + u * w, -(uc + wgH / 2.0) + up[k] + v * wgH]), nv))
     labels.append(LABEL_PIC_CHANNEL)
+    return _stack([g[0] for g in groups], [g[1] for g in groups],
+                  [np.full(len(g[0]), k) for g, k in zip(groups, labels)])
+
+
+def fau_view_cloud(p, rng, noise=True):
+    """Simulated detection cloud of the FAU, made the same way as the PIC one (CD, 2026-12-27).
+    Frame of fau_cloud: end face at x = 0, block toward -x (so +x points to the PIC), y = row, z = up from the fibre row.
+
+    Dense: top layer, bottom layer and fibre cores. Sparse: the side faces and the clean glass."""
+    N = p.value("fau", "fiber_count")
+    L, hy = p.value("fau", "block_length_um"), fau_half_y(p)
+    top = p.value("fau", "axis_below_top_um")           # lid side above the fibres, V-groove base below
+    bottom = top - p.value("fau", "block_height_um")
+    a = p.value("fau", "core_diameter_um") / 2.0
+    sigma = sigma_from_ra(p.value("fau", "roughness_Ra_nm")) if noise else 0.0
+    n_face, n_core, n_side, n_mid = _share_counts(p, "waveguide_share")
+    groups = _box_layers(rng, (-L, 0.0, -hy, hy, bottom, top), n_face, n_side, n_mid, sigma)
+    labels = [LABEL_FAU_LID, LABEL_FAU_BOTTOM, LABEL_FAU_SIDE, LABEL_FAU_MIDDLE]
+
+    ys, up = core_yz(p, "fau")
+    k = rng.integers(0, N, n_core)
+    x, th = rng.uniform(-L, 0.0, n_core), rng.uniform(0.0, 2 * math.pi, n_core)
+    nv = np.column_stack([np.zeros(n_core), np.sin(th), np.cos(th)])
+    groups.append((np.column_stack([x, ys[k], up[k]]) + a * nv, nv))
+    labels.append(LABEL_FAU_FIBER)
     return _stack([g[0] for g in groups], [g[1] for g in groups],
                   [np.full(len(g[0]), k) for g, k in zip(groups, labels)])
 
