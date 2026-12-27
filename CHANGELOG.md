@@ -2,6 +2,13 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.26 (2026-12-27 21:01 Taipei)
+
+- The GitHub page now shows the plan: one DHM image at the start, then position sensors, then the measured light.
+- It shows the two stages: FAU to PIC now, the lens arrays later.
+- New pictures and a new moving picture with the larger arrows and the fibre list of v1.24 and v1.25.
+- The app works as in v1.25.
+
 ## v1.25 (2026-12-27 17:45 Taipei)
 
 - The blue arrows stay big enough to click when you zoom out.

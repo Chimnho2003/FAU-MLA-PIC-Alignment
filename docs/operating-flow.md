@@ -1,6 +1,6 @@
 # Operating flow
 
-This page follows the code of version 1.22 from the settings to the result. File names refer to `src/fau_pic_sim/`.
+This page follows the code of version 1.25 from the settings to the result. File names refer to `src/fau_pic_sim/`.
 
 ## The app
 
@@ -11,6 +11,7 @@ The app runs a small web server on your own computer. The page in `web/index.htm
 | Open the app, change a setting | `/api/generate` | `geometry.py` | 3D points of the PIC and the FAU |
 | **DHM images** | `/api/dhm` | `dhm.py` | Simulated amplitude and phase images |
 | **Find cores** | `/api/waveguides`, once for each part | `waveguide_find.py`, `waveguide_fit.py` | 3D positions of waveguides and fibres, and their errors |
+| **Move part**: type a value, drag a handle, or choose a fibre or waveguide by its number | none, runs in the page | `web/index.html` | The part moves on six axes, around the chosen core |
 | **Analyse surface** | `/api/analyze` | `analysis.py` | Surface normals, roughness and edges |
 | **Alignment check** | `/api/alignment-check` | limits in `dhm.py` | Position compared with the coarse limits |
 
@@ -18,7 +19,7 @@ PIC is the photonic chip. FAU is the fibre array unit, the glass block that hold
 
 ## Find cores
 
-The app makes one simulated image of the PIC end and one of the FAU end, and searches each with its own method.
+The app makes one simulated image of the PIC end and one of the FAU end, and searches each with its own method. The real machine will take only one image that shows both ends; the app does not search such an image yet.
 
 ```mermaid
 flowchart TD
@@ -69,3 +70,24 @@ flowchart TD
 The check compares one axis at a time. Errors on several axes add up, so a position close to several limits loses more than 2 dB.
 
 The limits for gap, pitch, yaw and roll each stand for 2 dB of loss. The sideways limit of 9.2 µm does not: at that distance the fibres only just receive light, about 17 dB below the best position.
+
+## Planned alignment, not built yet
+
+The microscope takes one image, at the start. After that, position sensors track the moves and the measured light guides the fine step.
+
+```mermaid
+flowchart TD
+    A["Take one DHM image of the PIC end and the FAU end"] --> B["Find the waveguides and fibres in 3D"]
+    B --> C["Calculate the correction on six axes"]
+    C --> D["Move the FAU"]
+    D --> E["Position sensors track the move"]
+    E --> F{"At the calculated position?"}
+    F -- no --> D
+    F -- yes --> G["Measure the light through fibres and waveguides"]
+    G --> H{"More light after a small step?"}
+    H -- yes --> I["Keep the step and try the next one"]
+    I --> G
+    H -- no --> J["Best position found"]
+```
+
+The single image has to serve the whole alignment, so an error in it stays until the fine step corrects it. Height is the weaker direction: in simulation, one image with the 10x lens gives it to about 1 to 3 µm, after allowing for the larger scatter seen on real images. How far the fine step can search is not calculated yet.

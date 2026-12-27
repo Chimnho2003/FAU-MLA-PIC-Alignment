@@ -1,6 +1,6 @@
 # Fibre-to-chip alignment simulator (FAU to PIC)
 
-This project develops software to align optical fibres with a photonic chip automatically. The software will measure where the parts are with an infrared holographic microscope, then move them into place on six axes. Today it does this in simulation: it models the parts, simulates the microscope images, and finds the chip's waveguides and the fibres in 3D from those images.
+This project develops software to align optical fibres with a photonic chip automatically. The software will take one image with an infrared holographic microscope, work out where the parts are, and then move them into place on six axes. Today it does this in simulation: it models the parts, simulates the microscope images, and finds the chip's waveguides and the fibres in 3D from the simulated images.
 
 ![The fibre block moves up to the chip edge while the alignment check changes from too far to OK](docs/images/demo.gif)
 
@@ -25,7 +25,7 @@ Two parts must line up, edge to edge:
 
 *The two parts as the app shows them, drawn as 3D points at true scale. The app builds both in the same way: top surface, bottom surface and light-carrying cores. The chip is 5 mm long and the fibre block 12 mm.*
 
-Alignment happens in two stages. The coarse stage must bring the fibres close enough to see light through the waveguides. The fine stage then maximises that light. The app now checks the coarse stage, with these calculated limits:
+Alignment happens in two steps. The coarse step must bring the fibres close enough to see light through the waveguides. The fine step then maximises that light. The app now checks the coarse step, with these calculated limits:
 
 | Direction | Coarse limit | What the limit means |
 |---|---|---|
@@ -35,17 +35,32 @@ Alignment happens in two stages. The coarse stage must bring the fibres close en
 | Roll, over 16 channels | 0.082° | 2 dB loss |
 | Sideways and up or down | 9.2 µm | First light only: 9.2 µm alone loses about 17 dB |
 
-The sideways direction is the hardest. By our calculation, two equal 9.2 µm light spots already lose 1 dB when they are 2.2 µm apart, so the fine stage has to correct what the coarse stage leaves.
+The sideways direction is the hardest. By our calculation, two equal 9.2 µm light spots already lose 1 dB when they are 2.2 µm apart, so the fine step has to correct what the coarse step leaves.
 
 These limits assume a standard single-mode fibre with a 9.2 µm light spot, glued to the chip edge. Each one applies to a single axis with all others perfect. The model chip has an assumed 6 µm spot, so its real loss would be larger. We have not measured the limits yet.
+
+## Project stages
+
+| Stage | Parts | Status |
+|---|---|---|
+| **A** | Fibre block faces the chip directly, 17.6 µm apart | Now. The app shows this stage. |
+| **B** | Microlens arrays added between the chip and the fibres | Later |
+
+The rest of this page describes stage A.
 
 ## How it will work
 
 ![Side view: infrared light passes up through the chip edge, the gap and the fibre block into a camera, while the fibre block moves on six axes](docs/images/concept.svg)
 
-A digital holographic microscope (DHM) looks at the gap between the parts from above. It uses short-wave infrared (SWIR) light with a wavelength of 1310 nm. It records phase as well as brightness. Phase shows how much the glass delays the light, so it reveals waveguides that are almost invisible in a normal image.
+A digital holographic microscope (DHM) looks at the gap between the parts from above, and its light passes through them from below (transmission). It uses short-wave infrared (SWIR) light with a wavelength of 1310 nm. It records phase as well as brightness. Phase shows how much the glass delays the light, so it reveals waveguides that are almost invisible in a normal image.
 
-The chip stays fixed. The fibre block moves in X, Y, Z, pitch, yaw and roll. The hardware is not final, and this layout is our current assumption.
+The plan uses the microscope only once:
+
+1. **One image at the start.** It gives the 3D positions of the waveguides and the fibres, and from them the first correction.
+2. **Move the fibre block.** The chip stays fixed. The block moves in X, Y, Z, pitch, yaw and roll, and position sensors track the move. The microscope takes no second image.
+3. **Fine alignment.** Light runs through the fibres and the chip to a detector. The block moves in small steps until the detector reads the most light.
+
+The hardware is not final, and this layout is our current assumption.
 
 ![Six steps: model the parts, simulate DHM and find the cores work today; plan the move, move the stage and fine alignment are planned](docs/images/workflow.svg)
 
@@ -57,7 +72,7 @@ The chip stays fixed. The fibre block moves in X, Y, Z, pitch, yaw and roll. The
 
 *Simulated view with a 10x lens. The waveguides hardly appear in the amplitude image but stand out in the phase image. The fibres show as stripes: phase repeats after each full wavelength of delay, and the round fibre and the glue around it differ by several wavelengths.*
 
-**2. Find the waveguides and fibres in 3D.** The app simulates one image of the chip end and one of the fibre block end. It fits a model to each waveguide and each fibre, and returns their positions and heights. The [operating flow](docs/operating-flow.md) shows each step.
+**2. Find the waveguides and fibres in 3D.** For this search the app simulates two images, one of the chip end and one of the fibre block end. Doing it from a single image that shows both, as planned, is not built yet. It fits a model to each waveguide and each fibre, and returns their positions and heights. The [operating flow](docs/operating-flow.md) shows each step.
 
 ![Found positions on top of the true positions for chip and fibre block, with a table of errors](docs/images/waveguides-found.png)
 
@@ -72,7 +87,7 @@ The fibre result also rests on three assumptions:
 - **Fibre core:** the app finds each fibre as a whole and takes the core to be at its centre.
 - **Fibre height:** the datasheet does not say how high the fibres sit in the block. The app assumes 1.0 mm below the top.
 
-**3. Move the parts and check the result.** You can move each part on six axes in the 3D view. The alignment check compares its position with the coarse limits above.
+**3. Move the parts and check the result.** You can move each part on six axes in the 3D view. Click the blue arrow of a waveguide or fibre, or choose its number from the list under **Move part**, and the part turns around that core. The alignment check compares its position with the coarse limits above.
 
 ## Try it
 
@@ -92,9 +107,11 @@ The viewer opens in your browser. To repeat the result above, open **DHM and foc
 ## What comes next
 
 - Read real SWIR DHM images from the lab.
+- Find the waveguides and the fibres in one single image.
 - Calculate the six-axis correction from the 3D points.
-- Connect the motor drives.
+- Connect the motor drives and the position sensors.
 - Fine-tune the position with the light power measured through the waveguides.
+- Stage B: add the microlens arrays.
 
 ## Where the values come from
 
