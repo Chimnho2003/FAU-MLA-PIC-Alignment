@@ -1,4 +1,4 @@
-"""Local web app: edit PIC/MLA/FAU/material parameters and view synthetic point clouds in 3D.
+"""Local web app: edit PIC/FAU/material parameters (MLA kept, hidden) and view synthetic point clouds in 3D.
 
 Run:  PYTHONPATH=src python -m fau_pic_sim.app          (opens on http://127.0.0.1:8765)
 Binds to 127.0.0.1 only. Saves edits to params/user.json (defaults stay in params/default.json).

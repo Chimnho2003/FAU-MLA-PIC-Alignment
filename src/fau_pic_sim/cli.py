@@ -1,4 +1,4 @@
-"""Command line: generate synthetic PIC, MLA and FAU point clouds from params/*.json.
+"""Command line: generate synthetic PIC and FAU point clouds (and the MLA when mla.enabled is on) from params/*.json.
 Files use the app axes (axes.py): X up, Y along the row, Z along the light, all parts in the assembly.
 
 Example:
@@ -35,8 +35,9 @@ def main(argv=None):
     parts = {
         "pic": geometry.pic_cloud(p, rng, density, noise=noise),
         "fau": geometry.fau_cloud(p, rng, density, noise=noise),
-        "mla": geometry.mla_cloud(p, rng, density, noise=noise),
     }
+    if geometry.mla_on(p):
+        parts["mla"] = geometry.mla_cloud(p, rng, density, noise=noise)
 
     for name, (pts, nrm, lab) in parts.items():
         pts, nrm = axes.export_cloud(name, pts, nrm, p)          # all parts placed in the assembly, user axes

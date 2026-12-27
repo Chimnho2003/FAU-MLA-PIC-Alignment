@@ -88,7 +88,7 @@ def export_cloud(name, points, normals, p, frame=None):
 def describe(frame=None):
     frame = frame or FRAME
     return ("X up, Y along the row, Z along the light, " +
-            ("+Z from the PIC to the MLA" if frame == "to_mla" else "+Z from the MLA into the PIC; the PIC's own Z and Y point the other way"))
+            ("+Z from the PIC to the MLA" if frame == "to_mla" else "+Z toward the PIC; the PIC's own Z and Y point the other way"))
 
 
 def for_viewer():

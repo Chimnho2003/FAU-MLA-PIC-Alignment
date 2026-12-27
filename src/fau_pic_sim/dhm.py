@@ -736,7 +736,7 @@ def export_mat(path, p, out, rec):
         "alias": rec["alias"].astype(np.uint8),
         "channel_array_half_um": float(_channel_half_um(p)),      # simulated only: limits waveguide search
         "setup": ("transmission, IR from below, " + (f"lens {out['lens']['M']:g}x NA {out['lens']['NA']:g}" if out.get("lens")
-                  else "lensless sensor on top") + ", top view; PIC + gap + MLA (assumed)"),
+                  else "lensless sensor on top") + ", top view; PIC + gap + " + ("MLA" if geometry.mla_on(p) else "FAU") + " (assumed)"),
     }, do_compression=True)
 
 
@@ -804,7 +804,7 @@ def readback(path, x_col_um=-100.0, thr_rad=0.22):
     }
 
 
-def save_figure(path, arr, title, unit, extent_um, mask=None, fmt="PNG"):
+def save_figure(path, arr, title, unit, extent_um, mask=None, fmt="PNG", other="MLA"):
     """PNG with title, colour bar (min/max), a 100 um scale bar and the global axes.
     Top view: image right = model +x (PIC to MLA), image up = model +y."""
     from PIL import Image, ImageDraw, ImageFont
@@ -851,7 +851,7 @@ def save_figure(path, arr, title, unit, extent_um, mask=None, fmt="PNG"):
         ux, uy = np.sign(ex), np.sign(ey)
         d.polygon([(ox + ex + ux * 5, oy + ey + uy * 5), (ox + ex + uy * 4, oy + ey + ux * 4), (ox + ex - uy * 4, oy + ey - ux * 4)], fill="black")
         d.text((ox + tx, oy + ty), name, fill="black", font=font)
-    d.text((pad + 90, yb + 6), f"Top view, global axes. Z = along the light, {'PIC to MLA' if zr > 0 else 'MLA to PIC'}. X points at you.", fill="black", font=font)
+    d.text((pad + 90, yb + 6), f"Top view, global axes. Z = along the light, {'PIC to ' + other if zr > 0 else other + ' to PIC'}. X points at you.", fill="black", font=font)
     if mask is not None and np.any(mask):
         d.text((pad, 26), "grey = unresolved at this sampling (phase jump > pi per sample): not trustworthy", fill="black", font=font)
     canvas.save(path, format=fmt)
@@ -970,7 +970,8 @@ def dhm_bundle(p, pose=None):
         ("phase_rel", rec["phase_rel"], f"Phase, {rec['reference']} = 0", "rad", rec["alias"]),
     ]:
         buf = io.BytesIO()
-        save_figure(buf, arr, title + how, unit, ext, mask=mask, fmt="PNG")
+        save_figure(buf, arr, title + how, unit, ext, mask=mask, fmt="PNG",
+                    other="MLA" if geometry.mla_on(p) else "FAU")
         figs[key] = base64.b64encode(buf.getvalue()).decode("ascii")
     s = summary(p, out)
     s["wg_step_rad"] = rec["wg_step_rad"]

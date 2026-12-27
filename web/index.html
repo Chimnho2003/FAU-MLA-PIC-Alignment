@@ -276,7 +276,7 @@ const labelFor = (k, v) => LAB[k] || (s => s.charAt(0).toUpperCase() + s.slice(1
 function buildForm(node, box) {
   for (const [k, v] of Object.entries(node)) {
     if (k.startsWith('_') || SKIP.has(k) || !v || typeof v !== 'object') continue;
-    if (!mlaOn() && (k === 'gap_to_mla_um' || k === 'lid_height_um')) continue;
+    if (!mlaOn() && (k === 'gap_to_mla_um' || k === 'lid_height_um' || k === 'lens_share')) continue;
     if (isLeaf(v)) {
       if (typeof v.value === 'string') continue;
       const row = document.createElement('label'); row.className = 'row'; row.title = v.source || '';
