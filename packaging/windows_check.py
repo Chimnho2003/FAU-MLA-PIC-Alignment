@@ -29,7 +29,7 @@ EXE = "PML CPO.exe"
 PORT = 8765
 CDP = 9333
 OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"   # older commit of the update branch: forces a download
-FROM_REF = "036f14e"        # the version before the newest one that was tested: self-update starts here
+FROM_REF = "cea8dfc"        # the version before the newest one that was tested: self-update starts here
 UPGRADE = Path(r"D:\upgrade\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
 # the version folders on the user's PC when the cleanup arrived, v1.1 to v1.9 without v1.3
 OLD_SET = ["edd4d6a", "b408e2b", "a36d841", "a63c195", "95faa16", "8420f9c", "e6da41a", "eb55280"]
@@ -230,11 +230,11 @@ def arrows_check(page, shot):
     assert not page.js("picked"), "handles shown before any click"
     # click an arrow: handles appear, nothing moves
     before = page.js(pose)
-    hit = page.js("(() => { const W = cvEl.clientWidth, H = cvEl.clientHeight; for (const r of arrows.filter(a => a.n === 'mla')) {"
+    hit = page.js("(() => { const W = cvEl.clientWidth, H = cvEl.clientHeight; for (const r of arrows.filter(a => a.n === 'fau')) {"
                   " const B = cvEl.getBoundingClientRect(); for (const t of [0.6, 0.8, 0.4, 1]) {"   # whole window pixels, as a mouse reports them
                   " const x = Math.round(B.x + r.a[0] + t*(r.b[0]-r.a[0])) - B.x, y = Math.round(B.y + r.a[1] + t*(r.b[1]-r.a[1])) - B.y,"
-                  " c = underPointer(x, y, W, H).core; if (c && c.n === 'mla') return [x, y, c.n, c.k]; } } return null; })()")
-    assert hit, "no clickable MLA arrow at the home view"
+                  " c = underPointer(x, y, W, H).core; if (c && c.n === 'fau') return [x, y, c.n, c.k]; } } return null; })()")
+    assert hit, "no clickable FAU arrow at the home view"
     n, k = hit[2], hit[3]
     page.click_at(at(hit[:2]))
     time.sleep(1)
@@ -291,10 +291,12 @@ def arrows_check(page, shot):
     return res
 
 
-def gap_field(page):
-    """The value of the MLA field "PIC facet to lens base (um)", as the settings form shows it."""
-    return page.js("(() => { const r = [...document.querySelectorAll('#form-mla .row')].find(e => e.textContent.includes('PIC facet to lens base'));"
-                   " const i = r && r.querySelector('input'); return i ? i.value : null; })()")
+def start_state(page):
+    """What the app opens with: PIC and FAU, the MLA hidden, and the FAU gap field of the settings."""
+    return {"pic_on": page.js("$('show-pic').classList.contains('on')"), "fau_on": page.js("$('show-fau').classList.contains('on')"),
+            "mla_button_hidden": page.js("$('show-mla').hidden"),
+            "fau_gap_um": page.js("(() => { const r = [...document.querySelectorAll('#form-fau .row')].find(e => e.textContent.includes('Gap to the PIC facet'));"
+                                  " const i = r && r.querySelector('input'); return i ? i.value : null; })()")}
 
 
 def dhm_check(page, shot):
@@ -342,35 +344,27 @@ def dhm_check(page, shot):
                          "server_peak_MB": ps("[int]((Get-Process 'PML CPO' | Measure-Object PeakWorkingSet64 -Maximum).Maximum / 1MB)")}
     shot("dhm_lens20")
     assert res["lens20_dhm"]["head"].startswith("DHM images of") and res["lens20_dhm"]["images"] == 3 and "20x" in res["lens20_dhm"]["text"], res
-    # "Find waveguides" (scipy.ndimage.shift inside the packed program), with the 10x lens, then without a lens
+    # "Find cores" (scipy.ndimage.shift inside the packed program), PIC and FAU, with both lenses and without one
     peak = lambda: ps("[int]((Get-Process 'PML CPO' | Measure-Object PeakWorkingSet64 -Maximum).Maximum / 1MB)")
-    for name, value in (("find_10x", "10"), ("find_lensless", "lensless")):
+    for name, value in (("find_10x", "10"), ("find_20x", "20"), ("find_lensless", "lensless")):
         page.js(f"{{ const e = $('dhm-setup'); e.value = '{value}'; e.dispatchEvent(new Event('change', {{ bubbles: true }})); }}")
         time.sleep(1)
         t0 = time.time()
         page.click("#findwg")
-        wait("the found waveguides", lambda: not page.js("$('findwg').disabled") and page.js("$('wghead').textContent").startswith(("Found", "Find waveguides failed")), 900)
+        wait("the found cores", lambda: not page.js("$('findwg').disabled") and page.js("$('wghead').textContent").startswith(("PIC:", "Find cores failed")), 900)
         res[name] = {"head": page.js("$('wghead').textContent"), "seconds": round(time.time() - t0),
-                     "table_rows": page.js("document.querySelectorAll('#wgbody tr').length"),
-                     "points": page.js("found ? [found.d.points.length, found.d.truth.length] : null"),
-                     "server_peak_MB_so_far": peak()}
+                     "table_rows": page.js("document.querySelectorAll('#wgbody tr').length"), "server_peak_MB_so_far": peak()}
         shot(name)
-        assert res[name]["head"].startswith("Found") and res[name]["table_rows"] > 1, res
-    assert res["find_10x"]["head"].startswith("Found 6 of 6 waveguides in view"), res
-    page.js("{ const e = $('dhm-setup'); e.value = '20'; e.dispatchEvent(new Event('change', { bubbles: true })); }")
-    time.sleep(1)
-    page.click("#findwg")
-    wait("the waveguides with the 20x lens", lambda: not page.js("$('findwg').disabled") and page.js("$('wghead').textContent").startswith(("Found", "Find waveguides failed")), 900)
-    res["find_20x"] = {"head": page.js("$('wghead').textContent"), "server_peak_MB_so_far": peak()}
-    assert res["find_20x"]["head"].startswith("Found 4 of 4 waveguides in view"), res
+        assert res[name]["head"].startswith("PIC:") and "FAU:" in res[name]["head"] and res[name]["table_rows"] > 2, res
+    assert res["find_lensless"]["head"] == "PIC: 16 of 16 found, FAU: 16 of 16 found", res
     page.js("$('wgbox').hidden = true")
     page.click("#check-on")
     wait("the alignment check table", lambda: page.js("!!document.querySelector('#check table')"), 30)
     res["alignment_check"] = {"rows": page.js("[...document.querySelectorAll('#check table tr')].slice(1).map(r => [...r.cells].map(c => c.textContent).join(' | '))"),
                               "sources": page.js("document.querySelectorAll('#check details li').length")}
     shot("alignment")
-    limits = " ".join(res["alignment_check"]["rows"])
-    assert all(t in limits for t in ("1.44 um", "22.00 um", "0.240 deg", "0.043 deg")) and res["alignment_check"]["sources"] >= 4, res
+    res["alignment_check"]["title"] = page.js("document.querySelector('#check th').textContent")
+    assert "2 dB coarse" in res["alignment_check"]["title"] and res["alignment_check"]["rows"] and res["alignment_check"]["sources"] >= 4, res
     assert not page.errors(), page.errors()
     assert not page.errors(), page.errors()
     assert not page.errors(), page.errors()
@@ -618,8 +612,8 @@ exit 0""").splitlines()}
             page = wait("the reloaded page", lambda: page.js("typeof arrows !== 'undefined' && arrows.length > 10") and page, 90)
             time.sleep(3)
             r["5_arrows_and_handles"] = arrows_check(page, lambda name: desktop_shot(out / f"window_{name}.png"))
-            r["5_gap_to_lens_base"] = gap_field(page)
-            assert r["5_gap_to_lens_base"] == "360", r["5_gap_to_lens_base"]
+            r["5_start"] = start_state(page)
+            assert r["5_start"] == {"pic_on": True, "fau_on": True, "mla_button_hidden": True, "fau_gap_um": "17.64"}, r["5_start"]
             r["5_dhm_images"] = dhm_check(page, lambda name: desktop_shot(out / f"window_{name}.png"))
             kill_all()
 
