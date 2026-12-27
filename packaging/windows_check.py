@@ -553,8 +553,10 @@ $ch.ChainElements | ForEach-Object { $_.Certificate.Subject }
 # the runner switches Windows' automatic root certificates off; a normal PC has them on
 Set-ItemProperty HKLM:\\SOFTWARE\\Policies\\Microsoft\\SystemCertificates\\AuthRoot DisableRootAutoUpdate 0 -Type DWord
 Remove-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\SystemCertificates\\AuthRoot\\AutoUpdate SyncDeltaTime, LastSyncTime -ErrorAction SilentlyContinue
-Get-ChildItem Cert:\\LocalMachine\\Root, Cert:\\LocalMachine\\AuthRoot |
-  Where-Object Subject -Match 'Sectigo|USERTrust|COMODO|AAA Certificate' |
+# whatever chain GitHub uses today (it has changed issuer before): take its issuers out of the root stores
+$issuers = $ch.ChainElements | Select-Object -Skip 1 | ForEach-Object { $_.Certificate.Subject }
+Get-ChildItem Cert:\\LocalMachine\\Root, Cert:\\LocalMachine\\AuthRoot, Cert:\\CurrentUser\\Root |
+  Where-Object { $issuers -contains $_.Subject } |
   Remove-Item -ErrorAction SilentlyContinue
 exit 0""").splitlines()}
         plain = subprocess.run([sys.executable, "-c", "import urllib.request as u; u.urlopen('https://api.github.com/', timeout=20)"],
