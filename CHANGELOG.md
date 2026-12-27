@@ -2,6 +2,12 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.24 (2026-12-27 14:55 Taipei)
+
+- The six move handles no longer become tiny when you zoom out: they keep a minimum size on screen.
+- Removed MLA wording and files you could still see while the MLA is hidden (DHM image caption, saved data text,
+  command line files, one setting).
+
 ## v1.23 (2026-12-27 14:37 Taipei)
 
 - The GitHub page, its pictures, the moving picture and the docs pages now show the FAU facing the PIC, without the MLA.

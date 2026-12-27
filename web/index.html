@@ -213,7 +213,7 @@
     </div>
     <div class="card">
       <h2>Mouse</h2>
-      <p class="hint" style="margin:0">Wheel: zoom at the pointer. Middle button or left drag: pan. Shift + middle button: orbit around the point you press on, or around the middle of the parts when you press on empty space. Right-click a part: set the orbit centre (green dot). Double-click: fit all. Cube: click a side, edge, corner or arrow, or drag it. Click the small blue +Z arrow of a waveguide or fibre: six handles appear there. Drag an arrow or ring to move or turn the whole part around that core, then Confirm. The handles have a real size like the parts: zoom out to see the whole rings. A click on empty space hides the handles.</p>
+      <p class="hint" style="margin:0">Wheel: zoom at the pointer. Middle button or left drag: pan. Shift + middle button: orbit around the point you press on, or around the middle of the parts when you press on empty space. Right-click a part: set the orbit centre (green dot). Double-click: fit all. Cube: click a side, edge, corner or arrow, or drag it. Click the small blue +Z arrow of a waveguide or fibre: six handles appear there. Drag an arrow or ring to move or turn the whole part around that core, then Confirm. The handles grow with the parts when you zoom in (zoom out to see the whole rings) and never get smaller than a set size on screen. A click on empty space hides the handles.</p>
     </div>
   </aside>
 </div>
@@ -753,11 +753,12 @@ const RINGK = { p: ['z', 'x'], yw: ['y', 'z'], r: ['x', 'y'] };             // s
 const GCOL = { x: '#dc2626', y: '#15803d', z: '#2563eb', p: '#15803d', yw: '#dc2626', r: '#2563eb' };
 const vadd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], vmul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 const ringPt = (c, k, th, R) => vadd(c, vadd(vmul(axDir(RINGK[k][0]), Math.cos(th) * R), vmul(axDir(RINGK[k][1]), Math.sin(th) * R)));
-const GIZMO = { L: 1000, R: 650 };                        // um: axis length and ring radius, real sizes like the parts
+const GIZMO = { L: 1000, R: 650, minPx: 70 };             // um: real sizes like the parts; on screen an axis is never shorter than minPx (CD)
 function gizmoGeom(G) {                                        // at the selected core
   if (!params || !on['show-' + part]) return null;
   const locked = part === 'pic' && picLocked, o = coreAt(part, Math.min(sel[part], coreCount(part) - 1), G), q = modelPose(part, locked ? zeroPose() : seen(part));
-  return { o, c: [o[0] + q.x, o[1] + q.y, o[2] + q.z], L: GIZMO.L, R: GIZMO.R, locked };
+  const c = [o[0] + q.x, o[1] + q.y, o[2] + q.z], L = Math.max(GIZMO.L, GIZMO.minPx / (view.scale * nearness(c)));
+  return { o, c, L, R: L * GIZMO.R / GIZMO.L, locked };
 }
 // A +Z arrow at every core of the shown parts, with a real size in the scene: it grows and shrinks with the parts.
 // All arrows of one part are parallel. Length in um: short enough that PIC and MLA arrows facing each other do not
