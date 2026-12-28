@@ -141,15 +141,6 @@ Each input in [`params/default.json`](params/default.json) has a unit, a source 
 
 Where no source gives a value, we made an assumption, and the app marks it.
 
-## Tools used
-
-| Area | Tools |
-|---|---|
-| Simulation and analysis | Python, NumPy, SciPy |
-| Images | Pillow |
-| 3D view | HTML, JavaScript and Canvas, without a 3D library |
-| Point cloud files | PLY and CSV |
-
 ## Repository structure
 
 ```text
