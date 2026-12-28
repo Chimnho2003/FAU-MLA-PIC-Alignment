@@ -892,11 +892,11 @@ def pose_notes(pose, p):
     return notes
 
 
-# Acceptance limits from the SWIR DHM handoff v5 (2026-12-15 report, Sections 4-5, Case 1 tolerance and
+# Acceptance limits from the project report of 2026-12-15 (Sections 4-5, Case 1 tolerance and
 # Case 2 DHM limit). Used as acceptance checks only, never as model inputs. Z in um, angles in deg.
-# The letters here are the HANDOFF's own: its Z = light, X = along the row, Y = chip normal. App: Z, Y, X.
+# The letters here are that report's own: its Z = light, X = along the row, Y = chip normal. App: Z, Y, X.
 ACCEPTANCE_V5 = {
-    "source": "SWIR_DHM_Coarse_to_Fine_Handoff_v5.md, Sec. 5 table (Case 1 tolerance, Case 2 DHM limit)",
+    "source": "project report of 2026-12-15, Sec. 5 table (Case 1 tolerance, Case 2 DHM limit)",
     "Z": {"case1": 2.37, "case2": "1.42 to 1.61", "unit": "um"},
     "pitch": {"case1": 0.270, "case2": 0.250, "unit": "deg"},
     "yaw": {"case1": 0.139, "case2": "0.119 to 0.121", "unit": "deg"},
@@ -919,7 +919,7 @@ ALIGNMENT_CHECK_FAU = {
     "title": "2 dB coarse",
     "rows": [
         {"key": "z", "keys": ["z"], "name": "Z (gap)", "limit": 2.36, "unit": "um",
-         "from": "Coupling Loss and Handoff deck, slide 14: gap 17.6 +/- 2.36 um"},
+         "from": "project coupling loss calculation: gap 17.6 +/- 2.36 um"},
         {"key": "xy", "keys": ["x", "y"], "name": "X and Y (side)", "limit": 9.2, "unit": "um",
          "from": "slide 14: first light only. This is not a 2 dB limit; 9.2 um sideways alone loses about 17 dB"},
         {"key": "p", "keys": ["p"], "name": "Pitch", "limit": 0.271, "unit": "deg", "from": "slide 14"},
@@ -934,7 +934,7 @@ ALIGNMENT_CHECK_FAU = {
 
 # The app's alignment check (CD, round 32): limits for 1 dB loss in the relay PIC core -> lens -> lens -> fibre,
 # calculated in CPO\\Software\\Plan\\2026-12-24-Alignment_Plan_After_DHM.md, section 8, in the APP axes
-# (Z = light, Y = along the row, X = up). They replace the handoff v5 limits, which were for a fibre array facing the PIC.
+# (Z = light, Y = along the row, X = up). They replace the limits of the 2026-12-15 report, which were for a fibre array facing the PIC.
 ALIGNMENT_CHECK = {
     "rows": [
         {"key": "z", "keys": ["z"], "name": "Z (light)", "limit": 22.0, "unit": "um",

@@ -1,7 +1,7 @@
 """Load editable parameters. Each entry carries value, unit, source and tag.
 
 Tags:
-  sourced - taken from the CPO vault or a cited document
+  sourced - taken from the project notes or a cited document
   verify  - literature value, not yet checked against a primary source
   guess   - my assumption; change it when real data arrives
 """
