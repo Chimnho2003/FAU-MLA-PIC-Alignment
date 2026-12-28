@@ -2,6 +2,10 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.27 (2026-12-28 17:53 Taipei)
+
+- Two pictures on the GitHub page (3D view and side view) no longer show the gap value. The app works as in v1.26.
+
 ## v1.26 (2026-12-27 21:01 Taipei)
 
 - The GitHub page now shows the plan: one DHM image at the start, then position sensors, then the measured light.
