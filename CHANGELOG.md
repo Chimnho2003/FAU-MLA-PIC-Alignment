@@ -2,6 +2,12 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.32 (2026-12-28 20:45 Taipei)
+
+- The plan picture on the GitHub page has no purple box any more. "on simulation and real system" now stands
+  below "Coarse alignment" and "Fine alignment".
+- The source notes of the values are worded more clearly. All values and results stay the same.
+
 ## v1.31 (2026-12-28 20:34 Taipei)
 
 - The plan on the GitHub page now has four steps in one line: model and reconstruct simulated images,

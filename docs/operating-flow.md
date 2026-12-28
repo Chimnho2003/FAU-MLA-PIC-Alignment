@@ -1,6 +1,6 @@
 # Operating flow
 
-This page follows the code of version 1.31 from the settings to the result. File names refer to `src/fau_pic_sim/`.
+This page follows the code of version 1.32 from the settings to the result. File names refer to `src/fau_pic_sim/`.
 
 ## The app
 
@@ -78,10 +78,8 @@ The sections above describe step 1, which works today. The other steps follow in
 ```mermaid
 flowchart TD
     A["1. Model the parts and reconstruct simulated DHM images"] --> B["2. Reconstruct real SWIR DHM images"]
-    B --> C
-    subgraph T["In simulation and on the real system at the same time"]
-        C["3. Coarse alignment: plan the move, simulate it, design the real system"] --> D["4. Fine alignment"]
-    end
+    B --> C["3. Coarse alignment, on simulation and real system: plan the move, simulate it, design the real system"]
+    C --> D["4. Fine alignment, on simulation and real system"]
 ```
 
 ## Step 2, not in the app yet: real SWIR DHM images
