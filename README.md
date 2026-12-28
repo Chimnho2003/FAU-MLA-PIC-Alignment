@@ -62,7 +62,7 @@ SWIR DHM stands for short-wave infrared digital holographic microscopy, explaine
 
 A digital holographic microscope (DHM) looks at the gap between the parts from above, and its light passes through them from below (transmission). It uses short-wave infrared (SWIR) light with a wavelength of 1310 nm. It records phase as well as brightness. Phase shows how much the glass delays the light, so it reveals waveguides that are almost invisible in a normal image.
 
-The plan uses the microscope only once:
+The alignment will use the microscope only once:
 
 1. **One image at the start.** It gives the 3D positions of the waveguides and the fibres, and from them the first correction.
 2. **Move the fibre block.** The chip stays fixed. The block moves in X, Y, Z, pitch, yaw and roll, and position sensors track the move. The microscope takes no second image.
@@ -72,7 +72,7 @@ The hardware is not final, and this layout is our current assumption.
 
 ## Next step: real images
 
-Simulation shows whether the method can work. Only real SWIR DHM images can show whether it does. Step 2 of the plan therefore has four parts:
+Simulation shows whether the method can work. Only real SWIR DHM images can show whether it does. Step 2 of the project plan therefore has four parts:
 
 1. **Read** the recorded amplitude and phase.
 2. **Analyse** the image: remove the background, measure the noise and find the height at which the waveguides and fibres are in focus.
