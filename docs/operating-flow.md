@@ -1,6 +1,6 @@
 # Operating flow
 
-This page follows the code of version 1.28 from the settings to the result. File names refer to `src/fau_pic_sim/`.
+This page follows the code of version 1.29 from the settings to the result. File names refer to `src/fau_pic_sim/`.
 
 ## The app
 
@@ -71,9 +71,20 @@ The check compares one axis at a time. Errors on several axes add up, so a posit
 
 The limits for gap, pitch, yaw and roll each stand for 2 dB of loss. The sideways limit of 9.2 µm does not: at that distance the fibres only just receive light, about 17 dB below the best position.
 
-## Planned: real SWIR DHM images, not built yet
+## Project plan
 
-Today every image in the app is simulated. The plan is to send real short-wave infrared (SWIR) images from the lab through the same reconstruction.
+The sections above describe step 1, which works today. The other steps follow in this order:
+
+```mermaid
+flowchart TD
+    A["1. Simulate the parts and the DHM images, and test the method"] --> B["2. Reconstruct from real SWIR DHM images"]
+    B --> C["3. Design the mechanical and optical parts and the control"]
+    C --> D["4. Align on the real motion system"]
+```
+
+## Step 2, not built yet: real SWIR DHM images
+
+Today every image in the app is simulated. After the tests on simulated 3D points, real short-wave infrared (SWIR) images from the lab go through the reconstruction.
 
 ```mermaid
 flowchart TD
@@ -96,7 +107,17 @@ What we still need from the lab:
 
 Two things make real images harder than simulated ones. The refractive index of the glue is not known, and it changes the fibre image strongly. The light path through the thick fibre block is also not in the simulation.
 
-## Planned alignment, not built yet
+## Step 3, planned: design of the real system
+
+This step covers what the real machine needs before anything can move:
+
+- **Mechanical parts:** a holder that fixes the PIC, and a six-axis motion system that carries the FAU.
+- **Optical parts:** the infrared light source, the microscope lens and the camera, and the light source and detector for the fine alignment.
+- **Control:** software that reads the position sensors and the detector, and drives the motors.
+
+The hardware is not final.
+
+## Step 4, planned: alignment on the real motion system
 
 The microscope takes one image, at the start. After that, position sensors track the moves and the measured light guides the fine step.
 

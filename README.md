@@ -1,6 +1,6 @@
 # Fibre-to-chip alignment simulator (FAU to PIC)
 
-This project develops software to align optical fibres with a photonic chip automatically. The software will take one image with an infrared holographic microscope, work out where the parts are, and then move them into place on six axes. Today it does this in simulation: it models the parts, simulates the microscope images, and finds the chip's waveguides and the fibres in 3D from the simulated images. The next part of the plan is to do the same with real microscope images.
+This project develops software to align optical fibres with a photonic chip automatically. The software will take one image with an infrared holographic microscope, work out where the parts are, and then move them into place on six axes. Today it does this in simulation: it models the parts, simulates the microscope images, and finds the chip's waveguides and the fibres in 3D from the simulated images. The next step is to do the same with real microscope images. After that come the design of the real system and the alignment on it.
 
 ![The fibre block moves up to the chip edge while the alignment check changes from too far to OK](docs/images/demo.gif)
 
@@ -39,16 +39,22 @@ The sideways direction is the hardest. By our calculation, two equal 9.2 µm lig
 
 These limits assume a standard single-mode fibre with a 9.2 µm light spot, glued to the chip edge. Each one applies to a single axis with all others perfect. The model chip has an assumed 6 µm spot, so its real loss would be larger. We have not measured the limits yet.
 
-## Project stages
+## Project plan
 
-| Stage | Parts | Status |
+The project moves in one line, from simulation to the real machine. Each step builds on the one before.
+
+![Four steps in a line: simulate and test the method, reconstruct from real SWIR DHM images, design the mechanical and optical parts and the control, align on the real motion system](docs/images/workflow.svg)
+
+| Step | What we do | Status |
 |---|---|---|
-| **A** | Fibre block faces the chip directly, 17.6 µm apart | Now. The app shows this stage. |
-| **B** | Microlens arrays added between the chip and the fibres | Later |
+| **1. Simulate** | Build 3D point clouds of the parts, simulate the microscope images, and test whether the waveguides and fibres can be found in them. | Works today for one image per part |
+| **2. Reconstruct from real images** | Analyse real SWIR DHM images and reconstruct the waveguides and fibres in 3D. | Next, waiting for images from the lab |
+| **3. Design the real system** | Design the mechanical and optical parts that the alignment needs, and the control of the motion system. | Planned |
+| **4. Align on the real system** | Align the fibre block to the chip on the real motion system. | Planned |
 
-The rest of this page describes stage A. It starts with simulated images and then moves to real ones.
+SWIR DHM stands for short-wave infrared digital holographic microscopy, explained below. The work starts with the fibre block facing the chip directly. Microlens arrays (MLA) between the two come later.
 
-## How it will work
+## How the alignment will work
 
 ![Side view: infrared light passes up through the chip edge, the gap and the fibre block into a camera, while the fibre block moves on six axes](docs/images/concept.svg)
 
@@ -62,11 +68,9 @@ The plan uses the microscope only once:
 
 The hardware is not final, and this layout is our current assumption.
 
-![Workflow: simulated images and real SWIR DHM images lead into the same 3D reconstruction, then plan the move, move the stage and fine alignment. Only the simulated path up to the reconstruction works today](docs/images/workflow.svg)
+## Next step: real images
 
-### From simulated to real images
-
-Simulation shows whether the method can work. Only real SWIR DHM images can show whether it does. The plan therefore includes four steps on real images:
+Simulation shows whether the method can work. Only real SWIR DHM images can show whether it does. Step 2 of the plan therefore has four parts:
 
 1. **Read** the recorded amplitude and phase.
 2. **Analyse** the image: remove the background, measure the noise and find the height at which the waveguides and fibres are in focus.
@@ -117,13 +121,10 @@ The viewer opens in your browser. To repeat the result above, open **DHM and foc
 
 ## What comes next
 
-- Read and analyse real SWIR DHM images from the lab.
-- Reconstruct the waveguides and fibres in 3D from those images, and compare them with the simulation.
-- Find the waveguides and the fibres in one single image.
-- Calculate the six-axis correction from the 3D points.
-- Connect the motor drives and the position sensors.
-- Fine-tune the position with the light power measured through the waveguides.
-- Stage B: add the microlens arrays.
+1. **Finish the simulation:** find the waveguides and the fibres in one single image, and calculate the six-axis correction from the 3D points.
+2. **Use real images:** read and analyse real SWIR DHM images, reconstruct the parts in 3D, and compare them with the simulation.
+3. **Design the real system:** the mechanical and optical parts, the position sensors and the motor control.
+4. **Align on it:** move the fibre block to the chip, then fine-tune with the light measured through the waveguides. Microlens arrays follow later.
 
 ## Where the values come from
 

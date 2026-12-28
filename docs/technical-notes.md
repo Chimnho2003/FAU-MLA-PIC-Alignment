@@ -4,7 +4,7 @@ Details for people who work on the code. Start with the [README](../README.md) f
 
 Since v1.22 the app shows the FAU facing the PIC. The microlens array (MLA) is off by default (`mla.enabled` in `params/default.json`), and its code is kept. Lines below about the MLA apply only when it is switched on.
 
-## Stage 1
+## Inputs and 3D points
 
 - `params/default.json`: every input with value, unit, source and tag.
   - `sourced`: CPO vault, or a cited primary/manufacturer source.
@@ -29,7 +29,7 @@ python -m pytest tests                             # the older tests switch the 
 
 Roughness: Gaussian height noise. PIC uses Sq directly. FAU uses Ra, converted with Rq = sqrt(pi/2) * Ra.
 
-## Stage 2 (in progress): surface analysis
+## Surface analysis (in progress)
 
 - `src/fau_pic_sim/analysis.py`: normals (PCA on k-NN, oriented toward a viewpoint), roughness (global plane, local patch with unbiased RMS, sphere fit for lenses), edges (surface variation or normal jump). Each method is a name you can swap in `AnalysisConfig`.
 - Validation against simulated truth: normal angle error, edge precision/recall (truth = part-label boundary), roughness vs input.
