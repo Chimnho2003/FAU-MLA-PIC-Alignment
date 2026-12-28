@@ -2,6 +2,12 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.31 (2026-12-28 20:31 Taipei)
+
+- The plan on the GitHub page now has four steps in one line: model and reconstruct simulated images,
+  reconstruct real SWIR DHM images, coarse alignment, fine alignment.
+- Coarse alignment covers planning the move, simulating it and designing the real system. The app works as in v1.30.
+
 ## v1.30 (2026-12-28 20:26 Taipei)
 
 - The plan on the GitHub page now has seven steps in one line. Plan the move, Move the stage and Fine alignment are back.
