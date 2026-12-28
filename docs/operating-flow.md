@@ -1,6 +1,6 @@
 # Operating flow
 
-This page follows the code of version 1.29 from the settings to the result. File names refer to `src/fau_pic_sim/`.
+This page follows the code of version 1.30 from the settings to the result. File names refer to `src/fau_pic_sim/`.
 
 ## The app
 
@@ -73,16 +73,21 @@ The limits for gap, pitch, yaw and roll each stand for 2 dB of loss. The sideway
 
 ## Project plan
 
-The sections above describe step 1, which works today. The other steps follow in this order:
+The sections above describe steps 1 and 2, which work today. The other steps follow in this order:
 
 ```mermaid
 flowchart TD
-    A["1. Simulate the parts and the DHM images, and test the method"] --> B["2. Reconstruct from real SWIR DHM images"]
-    B --> C["3. Design the mechanical and optical parts and the control"]
-    C --> D["4. Align on the real motion system"]
+    A["1. Model the parts and simulate the DHM images"] --> B["2. Reconstruct in 3D from simulated images"]
+    B --> C["3. Reconstruct in 3D from real SWIR DHM images"]
+    C --> D["4. Design the mechanical and optical parts and the control"]
+    D --> E
+    subgraph T["In simulation and on the real system at the same time"]
+        E["5. Plan the move"] --> F["6. Move the stage"]
+        F --> G["7. Fine alignment"]
+    end
 ```
 
-## Step 2, not built yet: real SWIR DHM images
+## Step 3, not built yet: real SWIR DHM images
 
 Today every image in the app is simulated. After the tests on simulated 3D points, real short-wave infrared (SWIR) images from the lab go through the reconstruction.
 
@@ -107,7 +112,7 @@ What we still need from the lab:
 
 Two things make real images harder than simulated ones. The refractive index of the glue is not known, and it changes the fibre image strongly. The light path through the thick fibre block is also not in the simulation.
 
-## Step 3, planned: design of the real system
+## Step 4, planned: design of the real system
 
 This step covers what the real machine needs before anything can move:
 
@@ -117,7 +122,9 @@ This step covers what the real machine needs before anything can move:
 
 The hardware is not final.
 
-## Step 4, planned: alignment on the real motion system
+## Steps 5 to 7, planned: alignment in simulation and on the real system
+
+Both run the same steps at the same time. In simulation, the app moves the model parts and calculates the light. On the real system, the motors move the FAU and the detector measures the light. Comparing the two after each step shows what to correct.
 
 The microscope takes one image, at the start. After that, position sensors track the moves and the measured light guides the fine step.
 
@@ -125,11 +132,11 @@ The microscope takes one image, at the start. After that, position sensors track
 flowchart TD
     A["Take one DHM image of the PIC end and the FAU end"] --> B["Find the waveguides and fibres in 3D"]
     B --> C["Calculate the correction on six axes"]
-    C --> D["Move the FAU"]
-    D --> E["Position sensors track the move"]
+    C --> D["Move the FAU, in the model and on the real stage"]
+    D --> E["Position sensors track the real move"]
     E --> F{"At the calculated position?"}
     F -- no --> D
-    F -- yes --> G["Measure the light through fibres and waveguides"]
+    F -- yes --> G["Measure the light, and calculate it in the model"]
     G --> H{"More light after a small step?"}
     H -- yes --> I["Keep the step and try the next one"]
     I --> G
