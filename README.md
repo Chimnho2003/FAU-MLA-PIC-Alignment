@@ -8,7 +8,7 @@ This project develops software to align optical fibres with a photonic chip auto
 
 | How it works | Code | Values and sources | Windows app |
 |---|---|---|---|
-| [Operating flow](docs/operating-flow.md) · [Technical notes](docs/technical-notes.md) | [src/fau_pic_sim](src/fau_pic_sim) | [default.json](params/default.json) | [PML-CPO-Setup.exe](https://github.com/Chimnho2003/FAU-MLA-PIC-Alignment/releases/download/desktop-latest/PML-CPO-Setup.exe) |
+| [Operating flow](docs/operating-flow.md) · [Technical notes](docs/technical-notes.md) | [src/fau_pic_sim](src/fau_pic_sim) | [default.json](params/default.json) | [PML-CPO-Setup.exe](https://github.com/Chimnho2003/FAU-MLA-PIC-Alignment-in-CPO/releases/download/desktop-latest/PML-CPO-Setup.exe) |
 
 ## Why alignment is hard
 
@@ -106,13 +106,13 @@ The fibre result also rests on three assumptions:
 
 ## Try it
 
-**On Windows:** download [PML-CPO-Setup.exe](https://github.com/Chimnho2003/FAU-MLA-PIC-Alignment/releases/download/desktop-latest/PML-CPO-Setup.exe) and run it. The app then updates itself from this repository.
+**On Windows:** download [PML-CPO-Setup.exe](https://github.com/Chimnho2003/FAU-MLA-PIC-Alignment-in-CPO/releases/download/desktop-latest/PML-CPO-Setup.exe) and run it. The app then updates itself from this repository.
 
 **From source**, with Python 3:
 
 ```bash
-git clone https://github.com/Chimnho2003/FAU-MLA-PIC-Alignment.git
-cd FAU-MLA-PIC-Alignment
+git clone https://github.com/Chimnho2003/FAU-MLA-PIC-Alignment-in-CPO.git
+cd FAU-MLA-PIC-Alignment-in-CPO
 pip install -r requirements.txt
 python launcher.py
 ```

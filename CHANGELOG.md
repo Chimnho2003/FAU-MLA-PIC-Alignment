@@ -7,6 +7,7 @@ Newest on top. Times are Taipei time (when the version was saved to GitHub).
 - The plan on the GitHub page is now one straight line of four steps: simulate, reconstruct from real SWIR DHM images,
   design the mechanical and optical parts and the control, align on the real motion system.
 - The workflow picture shows this line instead of two parallel paths. The app works as in v1.28.
+- The links on the page use the new repository name, FAU-MLA-PIC-Alignment-in-CPO.
 
 ## v1.28 (2026-12-28 18:29 Taipei)
 
