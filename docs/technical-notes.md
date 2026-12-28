@@ -7,7 +7,7 @@ Since v1.22 the app shows the FAU facing the PIC. The microlens array (MLA) is o
 ## Inputs and 3D points
 
 - `params/default.json`: every input with value, unit, source and tag.
-  - `sourced`: CPO vault, or a cited primary/manufacturer source.
+  - `sourced`: project notes, or a cited primary/manufacturer source.
   - `verify`: value from a cited source, not re-checked against the original.
   - `guess`: my assumption. Replace with real data.
   - `unknown`: no value found (value null, not used).
