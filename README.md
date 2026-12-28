@@ -1,6 +1,6 @@
 # Fibre-to-chip alignment simulator (FAU to PIC)
 
-This project develops software to align optical fibres with a photonic chip automatically. The software will take one image with an infrared holographic microscope, work out where the parts are, and then move them into place on six axes. Today it does this in simulation: it models the parts, simulates the microscope images, and finds the chip's waveguides and the fibres in 3D from the simulated images.
+This project develops software to align optical fibres with a photonic chip automatically. The software will take one image with an infrared holographic microscope, work out where the parts are, and then move them into place on six axes. Today it does this in simulation: it models the parts, simulates the microscope images, and finds the chip's waveguides and the fibres in 3D from the simulated images. The next part of the plan is to do the same with real microscope images.
 
 ![The fibre block moves up to the chip edge while the alignment check changes from too far to OK](docs/images/demo.gif)
 
@@ -46,7 +46,7 @@ These limits assume a standard single-mode fibre with a 9.2 µm light spot, glue
 | **A** | Fibre block faces the chip directly, 17.6 µm apart | Now. The app shows this stage. |
 | **B** | Microlens arrays added between the chip and the fibres | Later |
 
-The rest of this page describes stage A.
+The rest of this page describes stage A. It starts with simulated images and then moves to real ones.
 
 ## How it will work
 
@@ -62,7 +62,18 @@ The plan uses the microscope only once:
 
 The hardware is not final, and this layout is our current assumption.
 
-![Six steps: model the parts, simulate DHM and find the cores work today; plan the move, move the stage and fine alignment are planned](docs/images/workflow.svg)
+![Workflow: simulated images and real SWIR DHM images lead into the same 3D reconstruction, then plan the move, move the stage and fine alignment. Only the simulated path up to the reconstruction works today](docs/images/workflow.svg)
+
+### From simulated to real images
+
+Simulation shows whether the method can work. Only real SWIR DHM images can show whether it does. The plan therefore includes four steps on real images:
+
+1. **Read** the recorded amplitude and phase.
+2. **Analyse** the image: remove the background, measure the noise and find the height at which the waveguides and fibres are in focus.
+3. **Reconstruct** the waveguides and fibres in 3D, starting from the method that the app uses on simulated images.
+4. **Check** the result against the design values and against a simulated image of the same parts. The differences show what the simulation must correct, for example the noise or the refractive index of the glue.
+
+None of this is in the app yet. We are waiting for the first SWIR images from the lab, and their file format is not confirmed. In a first trial outside the app, the waveguide method worked on real DHM images of a glass sample, with the larger scatter described below. We have not tried it on SWIR images.
 
 ## What works today
 
@@ -106,7 +117,8 @@ The viewer opens in your browser. To repeat the result above, open **DHM and foc
 
 ## What comes next
 
-- Read real SWIR DHM images from the lab.
+- Read and analyse real SWIR DHM images from the lab.
+- Reconstruct the waveguides and fibres in 3D from those images, and compare them with the simulation.
 - Find the waveguides and the fibres in one single image.
 - Calculate the six-axis correction from the 3D points.
 - Connect the motor drives and the position sensors.

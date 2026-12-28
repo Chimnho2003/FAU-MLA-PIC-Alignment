@@ -2,6 +2,12 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.28 (2026-12-28 18:29 Taipei)
+
+- The plan on the GitHub page now includes real SWIR DHM images: read them, analyse them, reconstruct the waveguides and
+  fibres in 3D, and compare with the simulation. This is planned, not built.
+- The workflow picture shows both paths, simulated and real images. The app works as in v1.27.
+
 ## v1.27 (2026-12-28 17:53 Taipei)
 
 - Two pictures on the GitHub page (3D view and side view) no longer show the gap value. The app works as in v1.26.

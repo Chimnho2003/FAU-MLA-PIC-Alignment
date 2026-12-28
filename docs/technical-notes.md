@@ -41,7 +41,8 @@ Roughness: Gaussian height noise. PIC uses Sq directly. FAU uses Ra, converted w
 
 ## Not yet
 
-- Lab SWIR DHM reader (waiting for data format).
+- Reader for real SWIR DHM images from the lab (waiting for the images and the data format).
+- Analysis of real images (background, noise, focus) and 3D reconstruction from them. See [operating-flow.md](operating-flow.md).
 - Elmo motion layer (waiting for PLC and drive models).
 - Normals from real point clouds, and the pose from the found waveguides (later steps).
 - The MLA geometry is an assumption: a 1D row of spherical lens caps.

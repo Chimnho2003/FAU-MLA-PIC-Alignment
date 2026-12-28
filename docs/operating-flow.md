@@ -1,6 +1,6 @@
 # Operating flow
 
-This page follows the code of version 1.25 from the settings to the result. File names refer to `src/fau_pic_sim/`.
+This page follows the code of version 1.28 from the settings to the result. File names refer to `src/fau_pic_sim/`.
 
 ## The app
 
@@ -70,6 +70,31 @@ flowchart TD
 The check compares one axis at a time. Errors on several axes add up, so a position close to several limits loses more than 2 dB.
 
 The limits for gap, pitch, yaw and roll each stand for 2 dB of loss. The sideways limit of 9.2 µm does not: at that distance the fibres only just receive light, about 17 dB below the best position.
+
+## Planned: real SWIR DHM images, not built yet
+
+Today every image in the app is simulated. The plan is to send real short-wave infrared (SWIR) images from the lab through the same reconstruction.
+
+```mermaid
+flowchart TD
+    A["Real SWIR DHM image: amplitude and phase"] --> B["Read the file and check wavelength, pixel size and lens"]
+    B --> C["Remove the background"]
+    C --> D["Measure the noise"]
+    D --> E["Find the focus and keep the parts that are in focus"]
+    E --> F["Reconstruct the waveguides and fibres in 3D"]
+    F --> G["Compare with the design values"]
+    F --> H["Compare with a simulated image of the same parts"]
+    G --> I["Accuracy on real images"]
+    H --> J["Correct the simulation: noise, refractive indices"]
+```
+
+What we still need from the lab:
+
+- the images and their file format,
+- the wavelength, the lens (magnification and numerical aperture) and the camera pixel size,
+- if possible, a background image without the part.
+
+Two things make real images harder than simulated ones. The refractive index of the glue is not known, and it changes the fibre image strongly. The light path through the thick fibre block is also not in the simulation.
 
 ## Planned alignment, not built yet
 
