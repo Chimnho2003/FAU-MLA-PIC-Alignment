@@ -48,7 +48,7 @@ The project moves in one line, from simulation to the real machine. Each step bu
 | Step | What we do | Status |
 |---|---|---|
 | **1. Model and reconstruct simulated images** | Build 3D point clouds of the parts, simulate the DHM images, and find the waveguides and fibres in 3D from them. | Works today, one image per part |
-| **2. Reconstruct real SWIR DHM images** | Analyse real images and find the waveguides and fibres in 3D. | Tested outside the app on real DHM images of a glass sample. SWIR images are next. |
+| **2. Reconstruct real SWIR DHM images** | Analyse real images and find the waveguides and fibres in 3D. | Tested on real DHM images of a glass sample, SWIR images next |
 | **3. Coarse alignment** | Plan the move, simulate it, and design the real system: mechanical parts, optical parts and motion control. | Planned |
 | **4. Fine alignment** | Move in small steps until the most light comes through. | Planned |
 

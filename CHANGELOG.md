@@ -2,7 +2,7 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
-## v1.31 (2026-12-28 20:31 Taipei)
+## v1.31 (2026-12-28 20:34 Taipei)
 
 - The plan on the GitHub page now has four steps in one line: model and reconstruct simulated images,
   reconstruct real SWIR DHM images, coarse alignment, fine alignment.
