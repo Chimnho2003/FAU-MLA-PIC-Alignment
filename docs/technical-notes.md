@@ -2,7 +2,7 @@
 
 Details for people who work on the code. Start with the [README](../README.md) for what the project does. File paths and commands start from the main folder of the repository.
 
-Since v1.22 the app shows the FAU facing the PIC. The microlens array (MLA) is off by default (`mla.enabled` in `params/default.json`), and its code is kept. Lines below about the MLA apply only when it is switched on.
+Since v1.34 the app shows the PIC, the MLA and the FAU, with a second MLA on the FAU side. Set `mla.enabled` to false in `params/default.json` to see the FAU facing the PIC directly, as in v1.22 to v1.33.
 
 ## Inputs and 3D points
 
@@ -66,5 +66,5 @@ Run: `PYTHONPATH=src python -m fau_pic_sim.app` (opens http://127.0.0.1:8765).
 - Ground grid: fixed level plane 5 mm below the lowest part at the original positions, not drawn from below, main lines every 1 mm, faint lines every 0.2 mm, fainter with distance, spacing fixed at every zoom.
 - Perspective / Flat switch under the view cube. Perspective: far parts look smaller, and the scale bar holds at the origin of the selected part. Flat: same size at any distance.
 - Focus layers: one layer = points in focus at one height. Thickness = depth of field, 2 lambda / NA^2.
-- Alignment check (off by default): FAU pose relative to the PIC against the 2 dB coarse case: gap 17.6 +/- 2.36 um, pitch 0.271 deg, yaw 0.139 deg, roll 0.082 deg. Sideways 9.2 um (X and Y together) is for first light only, not a 2 dB limit. Assumes a 9.2 um fibre spot at 1310 nm, glued, no lens array. With the MLA on, the check uses the 1 dB limits with lenses: 1.44 um sideways, 22 um along the light, 0.24 deg pitch and yaw, 0.043 deg roll.
+- Alignment check (off by default): MLA pose relative to the PIC against the 1 dB limits with lenses: 1.44 um sideways, 22 um along the light, 0.24 deg pitch and yaw, 0.043 deg roll. With the MLA off, it checks the FAU pose against the 2 dB coarse case: gap 17.6 +/- 2.36 um, pitch 0.271 deg, yaw 0.139 deg, roll 0.082 deg. Sideways 9.2 um (X and Y together) is for first light only, not a 2 dB limit. Assumes a 9.2 um fibre spot at 1310 nm, glued, no lens array.
 - DHM limits: parts are thin sheets in the model. At the assumed 2 mm MLA height real edges can shift by several um, and at exactly 2000 um the plate edge has almost no phase contrast.

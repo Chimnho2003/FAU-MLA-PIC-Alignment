@@ -2,9 +2,9 @@
 
 This project develops software to align optical fibres with a photonic chip automatically. The software will take one image with an infrared holographic microscope, work out where the parts are, and then move them into place on six axes. Today it does this in simulation: it models the parts, simulates the microscope images, and finds the chip's waveguides and the fibres in 3D from the simulated images. The next step is to do the same with real microscope images. The coarse and the fine alignment follow over the three years of the project.
 
-![The fibre block moves up to the chip edge while the alignment check changes from too far to OK](docs/images/demo.gif)
+![First the microlens array moves up to the chip while the alignment check changes from too far to OK, then the fibre block follows](docs/images/demo.gif)
 
-*The fibre block starts 1.5 mm away from the chip, 300 µm to the side and turned by 5°. As it moves in, the alignment check on the right changes to "All inside the limits". Here the position is typed in; moving the parts automatically is a later step.*
+*The microlens array (MLA) starts 1.5 mm away from its place, 300 µm to the side and turned by 5°. As it moves in, the alignment check on the right changes to "All inside the limits". Then the fibre block follows. Here the positions are typed in; moving the parts automatically is a later step.*
 
 | How it works | Code | Values and sources | Windows app |
 |---|---|---|---|
@@ -22,23 +22,20 @@ Three parts must line up:
 | **MLA** | Microlens array | A row of tiny lenses that guides the light between the chip and the fibres. |
 | **FAU** | Fibre array unit | A glass block that holds the optical fibres in a row. It is part of the connector. |
 
-![3D point model of a photonic chip with 16 waveguides facing a fibre block with 16 fibre cores](docs/images/parts-3d.png)
+![3D point model of a photonic chip with 16 waveguides, two microlens arrays and a fibre block with 16 fibre cores](docs/images/parts-3d.png)
 
-*The two parts as the app shows them, drawn as 3D points at true scale. The app builds both in the same way: top surface, bottom surface and light-carrying cores. The chip is 5 mm long and the fibre block 12 mm.*
+*The parts as the app shows them, drawn as 3D points at true scale. The first MLA belongs to the chip side. A second MLA sits in front of the fibres and moves with them. The chip is 5 mm long and the fibre block 12 mm.*
 
-Alignment happens in two steps. The coarse step must bring the fibres close enough to see light through the waveguides. The fine step then maximises that light. The app now checks the coarse step, with these calculated limits:
+Alignment happens in two steps. The coarse step brings the MLA to its place in front of the chip. The fine step then moves the connector until the most light comes through. The app now checks the position of the MLA, with these calculated limits:
 
-| Direction | Coarse limit | What the limit means |
-|---|---|---|
-| Gap between chip and fibres | 17.6 ± 2.36 µm | 2 dB loss (about 37 % of the light) |
-| Pitch | 0.271° | 2 dB loss |
-| Yaw | 0.139° | 2 dB loss |
-| Roll, over 16 channels | 0.082° | 2 dB loss |
-| Sideways and up or down | 9.2 µm | First light only: 9.2 µm alone loses about 17 dB |
+| Direction | Limit for 1 dB loss (about 20 % of the light) |
+|---|---|
+| Sideways and up or down | 1.44 µm |
+| Along the light | 22 µm |
+| Pitch and yaw | 0.24° |
+| Roll, over 16 channels | 0.043° |
 
-The sideways direction is the hardest. By our calculation, two equal 9.2 µm light spots already lose 1 dB when they are 2.2 µm apart, so the fine step has to correct what the coarse step leaves.
-
-These limits assume a standard single-mode fibre with a 9.2 µm light spot, glued to the chip edge. Each one applies to a single axis with all others perfect. The model chip has an assumed 6 µm spot, so its real loss would be larger. We have not measured the limits yet.
+These limits assume a 6 µm light spot at the chip and two equal, ideal lenses with a focal length of 350 µm. Each one applies to a single axis with all others perfect. We have not measured the limits yet, and we have not calculated limits for the connector.
 
 ## Project plan
 
@@ -92,13 +89,13 @@ None of this is in the app yet. We are waiting for the first SWIR images from th
 
 **1. Simulate the microscope images.** The app calculates the amplitude and phase images that the microscope would record. You can choose the lens, the noise and the position of each part.
 
-![Simulated amplitude and phase images of the chip edge, the gap and the fibre block](docs/images/dhm-simulated.png)
+![Simulated amplitude and phase images of the chip edge, the air gap and the lenses of the microlens array](docs/images/dhm-simulated.png)
 
-*Simulated view with a 10x lens. The waveguides hardly appear in the amplitude image but stand out in the phase image. The fibres show as stripes: phase repeats after each full wavelength of delay, and the round fibre and the glue around it differ by several wavelengths.*
+*Simulated view of the chip edge and the first MLA with a 10x lens. The waveguides hardly appear in the amplitude image but stand out in the phase image. Grey areas at the lenses are too steep to resolve. The second MLA and the fibre block are not in this image.*
 
-**2. Find the waveguides and fibres in 3D.** For this search the app simulates two images, one of the chip end and one of the fibre block end. Doing it from a single image that shows both, as planned, is not built yet. It fits a model to each waveguide and each fibre, and returns their positions and heights. The [operating flow](docs/operating-flow.md) shows each step.
+**2. Find the waveguides and fibres in 3D.** For this search the app simulates two images, one of the chip end and one of the fibre block end. Finding the lenses of the MLA, which the plan needs, is not built yet. It fits a model to each waveguide and each fibre, and returns their positions and heights. The [operating flow](docs/operating-flow.md) shows each step.
 
-![Found positions on top of the true positions for chip and fibre block, with a table of errors](docs/images/waveguides-found.png)
+![Found positions on top of the true positions for chip and fibre block, with the two microlens arrays between them and a table of errors](docs/images/waveguides-found.png)
 
 *The app found all 6 waveguides and all 6 fibres in the camera view. The typical error was 0.004 µm sideways and 0.25 µm in height for the waveguides, and 0.003 µm and 0.14 µm for the fibres.*
 
@@ -111,7 +108,7 @@ The fibre result also rests on three assumptions:
 - **Fibre core:** the app finds each fibre as a whole and takes the core to be at its centre.
 - **Fibre height:** the datasheet does not say how high the fibres sit in the block. The app assumes 1.0 mm below the top.
 
-**3. Move the parts and check the result.** You can move each part on six axes in the 3D view. Click the blue arrow of a waveguide or fibre, or choose its number from the list under **Move part**, and the part turns around that core. The alignment check compares its position with the coarse limits above.
+**3. Move the parts and check the result.** You can move each part on six axes in the 3D view. Click the blue arrow of a waveguide or fibre, or choose its number from the list under **Move part**, and the part turns around that core. The second MLA moves with the fibre block. The alignment check compares the position of the first MLA with the limits above.
 
 ## Try it
 
@@ -133,6 +130,7 @@ The viewer opens in your browser. To repeat the result above, open **DHM and foc
 Each input in [`params/default.json`](params/default.json) has a unit, a source and a tag that says how reliable it is, for example sourced, assumed or guess. The main sources are:
 
 - **Chip:** Huang et al. (2023), [Robust Edge Coupling Probe Applied in Wafer-Level Optical Testing](https://doi.org/10.1109/ECTC51909.2023.00300). Waveguide size, depth and pitch.
+- **Microlens array:** Sumita, [microlens array catalogue](https://www.sumita-opt.co.jp/download_files/en/product/202611_microlens_array.pdf). Lens pitch, diameter and focal length at 1550 nm. The distances between the parts are our assumptions.
 - **Fibre block:** Browave, [fibre array datasheet B1](https://www.browave.com/uploads/images/Datasheet%20B1_FA%20%20Rev%20B.pdf). Size of the 16-channel block.
 - **Fibre:** Corning, [SMF-28e+ product information](https://www.corning.com/media/worldwide/coc/documents/Fiber/product-information-sheets/PI-1463-AEN.pdf). Core, cladding and light spot size.
 - **Glue:** Epoxy Technology, [EPO-TEK 302-3M-R](https://meridianadhesives.com/products/epo-tek-302-3m-r/). Refractive index before curing.

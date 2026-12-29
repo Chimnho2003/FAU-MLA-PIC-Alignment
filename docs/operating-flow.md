@@ -1,6 +1,6 @@
 # Operating flow
 
-This page follows the code of version 1.33 from the settings to the result. File names refer to `src/fau_pic_sim/`.
+This page follows the code of version 1.35 from the settings to the result. File names refer to `src/fau_pic_sim/`.
 
 ## The app
 
@@ -8,18 +8,18 @@ The app runs a small web server on your own computer. The page in `web/index.htm
 
 | Button or action | Request | Code | Result |
 |---|---|---|---|
-| Open the app, change a setting | `/api/generate` | `geometry.py` | 3D points of the PIC and the FAU |
-| **DHM images** | `/api/dhm` | `dhm.py` | Simulated amplitude and phase images |
+| Open the app, change a setting | `/api/generate` | `geometry.py` | 3D points of the PIC, the two MLAs and the FAU |
+| **DHM images** | `/api/dhm` | `dhm.py` | Simulated amplitude and phase images of the PIC and the first MLA |
 | **Find cores** | `/api/waveguides`, once for each part | `waveguide_find.py`, `waveguide_fit.py` | 3D positions of waveguides and fibres, and their errors |
 | **Move part**: type a value, drag a handle, or choose a fibre or waveguide by its number | none, runs in the page | `web/index.html` | The part moves on six axes, around the chosen core |
 | **Analyse surface** | `/api/analyze` | `analysis.py` | Surface normals, roughness and edges |
-| **Alignment check** | `/api/alignment-check` | limits in `dhm.py` | Position compared with the coarse limits |
+| **Alignment check** | `/api/alignment-check` | limits in `dhm.py` | Position of the first MLA compared with its limits |
 
-PIC is the photonic chip. FAU is the fibre array unit, the glass block that holds the fibres.
+PIC is the photonic chip. MLA is a microlens array, a row of tiny lenses. The first MLA belongs to the PIC side. The second one moves with the FAU. FAU is the fibre array unit, the glass block that holds the fibres.
 
 ## Find cores
 
-The app makes one simulated image of the PIC end and one of the FAU end, and searches each with its own method. The real machine will take only one image that shows both ends; the app does not search such an image yet.
+The app makes one simulated image of the PIC end and one of the FAU end, and searches each with its own method. The real machine will take only one image, of the PIC end and the first MLA. The app does not find the lenses yet.
 
 ```mermaid
 flowchart TD
@@ -62,14 +62,14 @@ The search (the steps after the complex image) receives the image, the pixel siz
 
 ```mermaid
 flowchart TD
-    A["Position of the FAU relative to the PIC"] --> B{"Every axis inside its coarse limit?"}
+    A["Position of the first MLA relative to the PIC"] --> B{"Every axis inside its limit?"}
     B -- yes --> C["All inside the limits"]
     B -- no --> D["Shows which axis is too far"]
 ```
 
-The check compares one axis at a time. Errors on several axes add up, so a position close to several limits loses more than 2 dB.
+The check compares one axis at a time. Each limit stands for 1 dB of loss. Errors on several axes add up, so a position close to several limits loses more than 1 dB.
 
-The limits for gap, pitch, yaw and roll each stand for 2 dB of loss. The sideways limit of 9.2 µm does not: at that distance the fibres only just receive light, about 17 dB below the best position.
+The FAU has no limits of its own yet.
 
 ## Project plan
 

@@ -2,6 +2,11 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.35 (2026-12-29 20:38 Taipei)
+
+- The GitHub page shows the MLA again: new pictures, a new moving picture and new text for PIC, MLA and FAU.
+- The page describes the MLA first and the connector second, both fixed with UV glue. The app works as in v1.34.
+
 ## v1.34 (2026-12-29 20:30 Taipei)
 
 - The MLA is back. The app shows the PIC, the MLA and the FAU together, with a second MLA on the FAU side.
