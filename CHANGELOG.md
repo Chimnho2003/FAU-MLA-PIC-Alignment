@@ -2,6 +2,11 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.33 (2026-12-29 14:31 Taipei)
+
+- The project plan on the GitHub page now covers three years with seven items, 1a to 3b, and has a new picture.
+- The list "What comes next" is gone, because the plan replaces it. The app works as in v1.32.
+
 ## v1.32 (2026-12-28 20:45 Taipei)
 
 - The plan picture on the GitHub page has no purple box any more. "on simulation and real system" now stands
