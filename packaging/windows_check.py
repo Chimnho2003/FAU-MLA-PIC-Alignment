@@ -29,7 +29,7 @@ EXE = "PML CPO.exe"
 PORT = 8765
 CDP = 9333
 OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"   # older commit of the update branch: forces a download
-FROM_REF = "ba5a360"        # the version before the newest one that was tested: self-update starts here
+FROM_REF = "1e6cd40"        # the version before the newest one that was tested: self-update starts here
 UPGRADE = Path(r"D:\upgrade\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
 # the version folders on the user's PC when the cleanup arrived, v1.1 to v1.9 without v1.3
 OLD_SET = ["edd4d6a", "b408e2b", "a36d841", "a63c195", "95faa16", "8420f9c", "e6da41a", "eb55280"]
@@ -331,11 +331,51 @@ def arrows_check(page, shot):
 
 
 def start_state(page):
-    """What the app opens with: PIC and FAU, the MLA hidden, and the FAU gap field of the settings."""
-    return {"pic_on": page.js("$('show-pic').classList.contains('on')"), "fau_on": page.js("$('show-fau').classList.contains('on')"),
-            "mla_button_hidden": page.js("$('show-mla').hidden"),
-            "fau_gap_um": page.js("(() => { const r = [...document.querySelectorAll('#form-fau .row')].find(e => e.textContent.includes('Gap to the PIC facet'));"
-                                  " const i = r && r.querySelector('input'); return i ? i.value : null; })()")}
+    """What the app opens with: PIC, MLA, the second MLA and FAU, and the two gap fields of the settings."""
+    field = lambda form, label: page.js(f"(() => {{ const r = [...document.querySelectorAll('#{form} .row')].find(e => e.textContent.includes('{label}'));"
+                                        " const i = r && r.querySelector('input'); return i ? i.value : null; })()")
+    return {"pic_on": page.js("$('show-pic').classList.contains('on')"), "mla_on": page.js("$('show-mla').classList.contains('on')"),
+            "fau_on": page.js("$('show-fau').classList.contains('on')"), "mla_button_hidden": page.js("$('show-mla').hidden"),
+            "drawn": page.js("PARTS(geom()).filter(shownPart).join(' ')"),
+            "pair_gap_um": field("form-mla", "Gap between the two MLAs"), "gap_to_second_mla_um": field("form-fau", "Gap to the second MLA")}
+
+
+START = {"pic_on": True, "mla_on": True, "fau_on": True, "mla_button_hidden": False, "drawn": "pic mla mla2 fau",
+         "pair_gap_um": "1000", "gap_to_second_mla_um": "360"}
+
+
+def mla_check(page, shot):
+    """MLA and FAU move on their own (the second MLA with the FAU), and the two settings of the second MLA work."""
+    res = {}
+    # where one point of each part is drawn, relative to the original position (um)
+    shift = lambda: page.js("(() => { draw(); const G = geom(), o = [G.X2, 0, G.zAxis]; return Object.fromEntries(['pic', 'mla', 'mla2', 'fau'].map(n =>"
+                            " [n, Math.round(Math.hypot(...(poseFns[n] ? poseFns[n](o) : o).map((v, i) => v - o[i])))])); })()")
+    assert shift() == {"pic": 0, "mla": 0, "mla2": 0, "fau": 0}, shift()
+    for part, moved in (("mla", ("mla",)), ("fau", ("mla2", "fau"))):
+        page.js(f"document.querySelector('[data-part={part}]').click(); (() => {{ const e = $('pose-y'); e.focus(); e.value = '50';"
+                " e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); e.blur(); })()")
+        time.sleep(1)
+        res[f"move_{part}"] = shift()
+        assert res[f"move_{part}"] == {n: 50 if n in moved else 0 for n in ("pic", "mla", "mla2", "fau")}, res
+        shot(f"moved_{part}")
+        page.js("$('pose-reset').click()")
+        assert shift() == {"pic": 0, "mla": 0, "mla2": 0, "fau": 0}, shift()
+    where = lambda: page.js("(() => { const G = geom(); return [Math.round(G.X2), Math.round(G.XF), G.D2]; })()")
+    change = lambda label, tag, value: page.js(
+        f"(() => {{ const r = [...document.querySelectorAll('#form-mla .row')].find(e => e.textContent.includes(\"{label}\"));"
+        f" const i = r.querySelector('{tag}'); i.value = '{value}'; i.dispatchEvent(new Event(i.tagName === 'INPUT' ? 'input' : 'change', {{ bubbles: true }})); }})()")
+    a = where()
+    change("Gap between the two MLAs", "input", 1500)
+    time.sleep(3)
+    b = where()
+    change("lenses face", "select", 0)
+    time.sleep(3)
+    c = where()
+    res["second_mla_settings"] = {"X2_XF_facing": a, "pair_gap_1500": b, "faces_first_mla": c}
+    assert b[0] - a[0] == 500 and b[1] - a[1] == 500 and a[2] == 1 and c[2] == -1 and c[0] != b[0], res
+    shot("second_mla_turned")
+    assert not page.errors(), page.errors()
+    return res
 
 
 def dhm_check(page, shot):
@@ -403,7 +443,7 @@ def dhm_check(page, shot):
                               "sources": page.js("document.querySelectorAll('#check details li').length")}
     shot("alignment")
     res["alignment_check"]["title"] = page.js("document.querySelector('#check th').textContent")
-    assert "2 dB coarse" in res["alignment_check"]["title"] and res["alignment_check"]["rows"] and res["alignment_check"]["sources"] >= 4, res
+    assert res["alignment_check"]["title"] == "MLA to PIC" and res["alignment_check"]["rows"] and res["alignment_check"]["sources"] >= 4, res
     assert not page.errors(), page.errors()
     assert not page.errors(), page.errors()
     assert not page.errors(), page.errors()
@@ -654,7 +694,21 @@ exit 0""").splitlines()}
             time.sleep(3)
             r["5_arrows_and_handles"] = arrows_check(page, lambda name: desktop_shot(out / f"window_{name}.png"))
             r["5_start"] = start_state(page)
-            assert r["5_start"] == {"pic_on": True, "fau_on": True, "mla_button_hidden": True, "fau_gap_um": "17.64"}, r["5_start"]
+            assert r["5_start"] == START, r["5_start"]
+            r["5_mla"] = mla_check(page, lambda name: desktop_shot(out / f"window_{name}.png"))
+            # a settings file saved while the MLA was hidden says mla.enabled = false: the MLA still shows
+            old = api("/api/params")
+            old.pop("_source", None)
+            old["mla"]["enabled"]["value"] = False
+            api("/api/save", old)
+            saved = json.loads((data5 / "PML CPO" / "user.json").read_text())["mla"]["enabled"]["value"]
+            page.js("location.reload()")
+            time.sleep(3)
+            page = wait("the reloaded page", lambda: page.js("typeof arrows !== 'undefined' && arrows.length > 10") and page, 90)
+            time.sleep(3)
+            r["5_old_saved_mla_off"] = dict(start_state(page), in_file=saved)
+            assert r["5_old_saved_mla_off"] == dict(START, in_file=False), r["5_old_saved_mla_off"]
+            (data5 / "PML CPO" / "user.json").unlink()
             r["5_dhm_images"] = dhm_check(page, lambda name: desktop_shot(out / f"window_{name}.png"))
             kill_all()
 
