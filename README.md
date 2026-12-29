@@ -1,6 +1,6 @@
 # Fibre-to-chip alignment simulator (FAU to PIC)
 
-This project develops software to align optical fibres with a photonic chip automatically. The software will take one image with an infrared holographic microscope, work out where the parts are, and then move them into place on six axes. Today it does this in simulation: it models the parts, simulates the microscope images, and finds the chip's waveguides and the fibres in 3D from the simulated images. The next step is to do the same with real microscope images. After that come the coarse and the fine alignment, in simulation and on the real system at the same time.
+This project develops software to align optical fibres with a photonic chip automatically. The software will take one image with an infrared holographic microscope, work out where the parts are, and then move them into place on six axes. Today it does this in simulation: it models the parts, simulates the microscope images, and finds the chip's waveguides and the fibres in 3D from the simulated images. The next step is to do the same with real microscope images. The coarse and the fine alignment follow over the three years of the project.
 
 ![The fibre block moves up to the chip edge while the alignment check changes from too far to OK](docs/images/demo.gif)
 
@@ -41,20 +41,29 @@ These limits assume a standard single-mode fibre with a 9.2 µm light spot, glue
 
 ## Project plan
 
-The project moves in one line, from simulation to the real machine. Each step builds on the one before.
+The project runs for three years.
 
-![Four steps in one line: model and reconstruct simulated images, reconstruct real SWIR DHM images, coarse alignment, fine alignment](docs/images/workflow.svg)
+![Three-year plan. Year 1: preliminary data and simulated 3D reconstruction, waveguide directions and motion planning, first moves of the microlens array. Year 2: coarse alignment and gluing of the microlens array, fine alignment and gluing of the connector. Year 3: heat test and faster coarse alignment, faster fine alignment and curing](docs/images/workflow.svg)
 
-| Step | What we do | Status |
-|---|---|---|
-| **1. Model and reconstruct simulated images** | Build 3D point clouds of the parts, simulate the DHM images, and find the waveguides and fibres in 3D from them. | Works today, one image per part |
-| **2. Reconstruct real SWIR DHM images** | Analyse real images and find the waveguides and fibres in 3D. | Tested on real DHM images of a glass sample, SWIR images next |
-| **3. Coarse alignment** | Plan the move, simulate it, and design the real system: mechanical parts, optical parts and motion control. | Planned |
-| **4. Fine alignment** | Move in small steps until the most light comes through. | Planned |
+**Year 1: prepare**
 
-We will do steps 3 and 4 in simulation and on the real system at the same time. The simulation shows what each move should do, and the real system shows what it did. The difference tells us what to correct.
+- **1a.** Collect preliminary data and simulate the 3D reconstruction.
+- **1b.** Estimate the directions of the waveguides and plan the motion.
+- **1c.** Test the first moves of the microlens array (MLA) on the stage and measure its angle.
 
-SWIR DHM stands for short-wave infrared digital holographic microscopy, explained below. The work starts with the fibre block facing the chip directly. Microlens arrays (MLA) between the two come later.
+**Year 2: align and glue**
+
+- **2a.** Validate the coarse alignment of the MLA and fix it with UV glue.
+- **2b.** Develop the fine alignment of the connector, glue it, and show the full alignment.
+
+**Year 3: make it stable and fast**
+
+- **3a.** Test the glued device under heat and speed up the coarse alignment.
+- **3b.** Speed up the fine alignment and the UV curing.
+
+Today the app covers the simulated 3D reconstruction in 1a. The other items are planned.
+
+An MLA is a row of tiny lenses between the chip and the fibres. The app currently shows the simpler case without it, where the fibre block faces the chip directly. The next sections describe that case.
 
 ## How the alignment will work
 
@@ -72,7 +81,7 @@ The hardware is not final, and this layout is our current assumption.
 
 ## Next step: real images
 
-Simulation shows whether the method can work. Only real SWIR DHM images can show whether it does. Step 2 of the project plan therefore has four parts:
+Simulation shows whether the method can work. Only real SWIR DHM images can show whether it does. The work on real images has four parts:
 
 1. **Read** the recorded amplitude and phase.
 2. **Analyse** the image: remove the background, measure the noise and find the height at which the waveguides and fibres are in focus.
@@ -120,13 +129,6 @@ python launcher.py
 ```
 
 The viewer opens in your browser. To repeat the result above, open **DHM and focus layers**, set **DHM setup** to "with lens 10x, NA 0.28", and click **Find cores**.
-
-## What comes next
-
-1. **Finish the simulated reconstruction:** find the waveguides and the fibres in one single image.
-2. **Use real SWIR DHM images:** read and analyse them, reconstruct the parts in 3D, and compare them with the simulation.
-3. **Coarse alignment:** plan the six-axis move, simulate it, and design the mechanical and optical parts, the position sensors and the motor control.
-4. **Fine alignment:** adjust the position with the light measured through the waveguides. Microlens arrays follow later.
 
 ## Where the values come from
 
