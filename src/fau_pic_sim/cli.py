@@ -38,6 +38,7 @@ def main(argv=None):
     }
     if geometry.mla_on(p):
         parts["mla"] = geometry.mla_cloud(p, rng, density, noise=noise)
+        parts["mla2"] = geometry.mla_cloud(p, rng, density, noise=noise)     # the second MLA, on the FAU side
 
     for name, (pts, nrm, lab) in parts.items():
         pts, nrm = axes.export_cloud(name, pts, nrm, p)          # all parts placed in the assembly, user axes

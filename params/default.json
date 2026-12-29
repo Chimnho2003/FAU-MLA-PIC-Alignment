@@ -164,7 +164,9 @@
     }
   },
   "mla": {
-    "enabled": {"value": false, "unit": "", "source": "CD 2026-12-27: MLA hidden, FAU faces the PIC directly", "tag": "our choice"},
+    "enabled": {"value": true, "unit": "", "source": "CD 2026-12-29: MLA back in the app (false = FAU facing the PIC directly)", "tag": "our choice"},
+    "pair_gap_um": {"value": 1000, "unit": "um", "source": "assumed: distance between the facing sides of the two MLAs; asked CD, not answered", "tag": "assumed"},
+    "second_curved_to_fibres": {"value": 1, "unit": "", "source": "assumed: the second MLA's lenses face the fibres (1). 0 = they face the first MLA. With this 760 um thick lens (f 350 um) the fibres cannot be at the focus through the glass; paper 63 uses a thinner optical path and turns it the other way", "tag": "assumed"},
     "core_error_um": {
       "value": 0.5,
       "unit": "um",
@@ -341,10 +343,10 @@
       "tag": "guess"
     },
     "gap_to_mla_um": {
-      "value": 100,
+      "value": 360,
       "unit": "um",
-      "source": "guess; MLA back face to FAU end face, assembly gap not received",
-      "tag": "guess"
+      "source": "assumed: fibres 350 um from the lens tips of the second MLA (10 um sag), same as on the PIC side (round 32: 350 um gap)",
+      "tag": "assumed"
     }
   },
   "sampling": {

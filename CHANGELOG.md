@@ -2,6 +2,15 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.34 (2026-12-29 20:30 Taipei)
+
+- The MLA is back. The app shows the PIC, the MLA and the FAU together, with a second MLA on the FAU side.
+- You can move the MLA on its own, then the FAU. The second MLA moves with the FAU.
+- The MLA values can be changed in the app, including the gap between the two MLAs and which way the second MLA's
+  lenses face. Both are assumed.
+- "Alignment check" compares the MLA with the PIC (1 dB). The FAU has no limits of its own yet.
+- "DHM images" shows the PIC and the first MLA. "Find cores" finds the PIC waveguides and the FAU fibres.
+
 ## v1.33 (2026-12-29 14:31 Taipei)
 
 - The project plan on the GitHub page now covers three years with seven items, 1a to 3b, and has a new picture.
