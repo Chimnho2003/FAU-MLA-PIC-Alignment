@@ -73,7 +73,7 @@ The limits for gap, pitch, yaw and roll each stand for 2 dB of loss. The sideway
 
 ## Project plan
 
-The sections above describe what works today. The [project plan](../README.md#project-plan) lists the work of the three years. The next sections describe the parts that are not built yet, for the case without a microlens array.
+The sections above describe what works today. The [project plan](../README.md#project-plan) lists the work of the three years. The next sections describe the parts that are not built yet.
 
 ## Not in the app yet: real SWIR DHM images
 
@@ -104,31 +104,30 @@ Two things make real images harder than simulated ones. The refractive index of 
 
 This step covers what the real machine needs before anything can move:
 
-- **Mechanical parts:** a holder that fixes the PIC, and a six-axis motion system that carries the FAU.
-- **Optical parts:** the infrared light source, the microscope lens and the camera, and the light source and detector for the fine alignment.
-- **Control:** software that reads the position sensors and the detector, and drives the motors.
+- **Mechanical parts:** a holder that fixes the PIC, and a six-axis motion system that carries the MLA and then the connector.
+- **Optical parts:** the infrared light source, the microscope lens and the camera, the auto collimator for the angle of the MLA, and the light source and detector for the fine alignment.
+- **Control:** software that reads the auto collimator, the microscope camera and the detector, and drives the motors.
 
 The hardware is not final.
 
 ## Planned: coarse and fine alignment, in simulation and on the real system
 
-Both run the same steps at the same time. In simulation, the app moves the model parts and calculates the light. On the real system, the motors move the FAU and the detector measures the light. Comparing the two after each step shows what to correct.
+Both run the same steps at the same time. In simulation, the app moves the model parts and calculates the light. On the real system, the motors move the parts and the detector measures the light. Comparing the two after each step shows what to correct.
 
-The microscope takes one image, at the start. After that, position sensors track the moves and the measured light guides the fine step.
+The microscope takes one image, at the start.
 
 ```mermaid
 flowchart TD
-    A["Take one DHM image of the PIC end and the FAU end"] --> B["Find the waveguides and fibres in 3D"]
+    A["Take one DHM image of the PIC end and the MLA"] --> B["Find the waveguides and lenses in 3D"]
     B --> C["Calculate the correction on six axes"]
-    C --> D["Move the FAU, in the model and on the real stage"]
-    D --> E["Position sensors track the real move"]
-    E --> F{"At the calculated position?"}
-    F -- no --> D
-    F -- yes --> G["Measure the light, and calculate it in the model"]
+    C --> D["Move the MLA and check its angle with the auto collimator"]
+    D --> E["Fix the MLA with UV glue"]
+    E --> F["Move the connector close to the MLA"]
+    F --> G["Measure the light through fibres, lenses and waveguides"]
     G --> H{"More light after a small step?"}
     H -- yes --> I["Keep the step and try the next one"]
     I --> G
-    H -- no --> J["Best position found"]
+    H -- no --> J["Fix the connector with UV glue"]
 ```
 
-The single image has to serve the whole alignment, so an error in it stays until the fine step corrects it. Height is the weaker direction: in simulation, one image with the 10x lens gives it to about 1 to 3 µm, after allowing for the larger scatter seen on real images. How far the fine step can search is not calculated yet.
+The single image has to serve the whole coarse alignment, so an error in it stays in the position of the MLA. Height is the weaker direction: in simulation, one image with the 10x lens gives it to about 1 to 3 µm, after allowing for the larger scatter seen on real images. How far the fine step can search is not calculated yet.

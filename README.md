@@ -1,4 +1,4 @@
-# Fibre-to-chip alignment simulator (FAU to PIC)
+# Fibre-to-chip alignment simulator (FAU and MLA to PIC)
 
 This project develops software to align optical fibres with a photonic chip automatically. The software will take one image with an infrared holographic microscope, work out where the parts are, and then move them into place on six axes. Today it does this in simulation: it models the parts, simulates the microscope images, and finds the chip's waveguides and the fibres in 3D from the simulated images. The next step is to do the same with real microscope images. The coarse and the fine alignment follow over the three years of the project.
 
@@ -14,12 +14,13 @@ This project develops software to align optical fibres with a photonic chip auto
 
 Co-packaged optics (CPO) places optical connections next to the processor or switch chip, so data travels as light over most of its path. That light must pass between waveguides about 6 µm wide and optical fibres. A small error in position or angle loses much of it.
 
-Two parts must line up, edge to edge:
+Three parts must line up:
 
 | Part | Full name | Role |
 |---|---|---|
 | **PIC** | Photonic integrated circuit | The chip. Its waveguides carry the light to the chip edge. |
-| **FAU** | Fibre array unit | A glass block that holds the optical fibres in a row. |
+| **MLA** | Microlens array | A row of tiny lenses that guides the light between the chip and the fibres. |
+| **FAU** | Fibre array unit | A glass block that holds the optical fibres in a row. It is part of the connector. |
 
 ![3D point model of a photonic chip with 16 waveguides facing a fibre block with 16 fibre cores](docs/images/parts-3d.png)
 
@@ -63,19 +64,16 @@ The project runs for three years.
 
 Today the app covers the simulated 3D reconstruction in 1a. The other items are planned.
 
-An MLA is a row of tiny lenses between the chip and the fibres. The app currently shows the simpler case without it, where the fibre block faces the chip directly. The next sections describe that case.
-
 ## How the alignment will work
 
-![Side view: infrared light passes up through the chip edge, the gap and the fibre block into a camera, while the fibre block moves on six axes](docs/images/concept.svg)
+![Side view: infrared light passes up through the chip edge and the microlens array into a camera. The microlens array and then the connector move on six axes](docs/images/concept.svg)
 
-A digital holographic microscope (DHM) looks at the gap between the parts from above, and its light passes through them from below (transmission). It uses short-wave infrared (SWIR) light with a wavelength of 1310 nm. It records phase as well as brightness. Phase shows how much the glass delays the light, so it reveals waveguides that are almost invisible in a normal image.
+A digital holographic microscope (DHM) looks at the chip edge and the MLA from above, and its light passes through them from below (transmission). It uses short-wave infrared (SWIR) light with a wavelength of 1310 nm. It records phase as well as brightness. Phase shows how much the glass delays the light, so it reveals waveguides that are almost invisible in a normal image.
 
-The alignment will use the microscope only once:
+The chip stays fixed. The other two parts follow one after the other:
 
-1. **One image at the start.** It gives the 3D positions of the waveguides and the fibres, and from them the first correction.
-2. **Move the fibre block.** The chip stays fixed. The block moves in X, Y, Z, pitch, yaw and roll, and position sensors track the move. The microscope takes no second image.
-3. **Fine alignment.** Light runs through the fibres and the chip to a detector. The block moves in small steps until the detector reads the most light.
+1. **Coarse alignment of the MLA.** The microscope takes one image. It gives the 3D positions of the waveguides and the lenses, and from them the correction on six axes. An auto collimator measures the angle of the MLA. UV glue then fixes it.
+2. **Fine alignment of the connector.** Light runs through the fibres, the lenses and the chip to a detector. The connector moves in small steps until the detector reads the most light. UV glue then fixes it.
 
 The hardware is not final, and this layout is our current assumption.
 
