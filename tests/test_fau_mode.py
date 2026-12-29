@@ -4,14 +4,17 @@ from pathlib import Path
 
 import numpy as np
 
-from fau_pic_sim import app, dhm, geometry, waveguide_find
+from fau_pic_sim import app, axes, dhm, geometry, waveguide_find
 from fau_pic_sim.params import Params
 
 REAL = Path(__file__).resolve().parents[1] / "params" / "default.json"
 
 
 def data():
-    return json.loads(REAL.read_text(encoding="utf-8"))
+    """The real default values with the MLA switched off (FAU facing the PIC)."""
+    d = json.loads(REAL.read_text(encoding="utf-8"))
+    d["mla"]["enabled"]["value"] = False
+    return d
 
 
 class FauMode(unittest.TestCase):
@@ -45,6 +48,28 @@ class FauMode(unittest.TestCase):
         self.assertGreaterEqual(r["found"], 3)
         self.assertLess(r["rms_sideways_um"], 0.2)
         self.assertLess(r["rms_height_um"], 1.0)
+
+
+class MlaBack(unittest.TestCase):
+    """CD, 2026-12-29: PIC, MLA and FAU together, with a second MLA on the FAU side."""
+
+    def real(self):
+        return json.loads(REAL.read_text(encoding="utf-8"))
+
+    def test_default_shows_all_parts_with_the_second_mla_between(self):
+        p = Params(self.real())
+        self.assertTrue(geometry.mla_on(p))
+        self.assertAlmostEqual(geometry.fau_face_x(p), 3240.0)
+        self.assertEqual(sorted(app.generate(self.real(), False, 5000)[1]), ["fau", "mla", "pic"])
+        pts, nrm, _ = geometry.mla_cloud(p, np.random.default_rng(1), 0.001, noise=False)
+        x = axes.place("mla2", pts, nrm, p)[0][:, 0]
+        self.assertGreater(x.min(), 360 + 760 + 999)            # behind the first MLA
+        self.assertLess(x.max(), geometry.fau_face_x(p) - 300)  # in front of the fibres
+
+    def test_an_old_saved_setting_does_not_hide_the_mla(self):
+        saved = {"mla": {"enabled": {"value": False}}, "fau": {"gap_to_mla_um": {"value": 100}}}
+        d = app.merge_saved(self.real(), saved)
+        self.assertEqual((d["mla"]["enabled"]["value"], d["fau"]["gap_to_mla_um"]["value"]), (True, 360))
 
 
 if __name__ == "__main__":

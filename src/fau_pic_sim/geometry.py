@@ -58,20 +58,29 @@ LABEL_NAMES = {
 
 
 def mla_on(p):
-    """False (CD, 2026-12-27): the MLA is hidden and the FAU faces the PIC directly. The MLA code is kept."""
+    """True: MLA on the PIC side and a second MLA on the FAU side. False: the FAU faces the PIC directly."""
     return bool(p.value("mla", "enabled"))
 
 
 def fau_face_x(p):
     """Model x of the FAU end face (the PIC facet is at 0)."""
     if mla_on(p):
-        return p.value("mla", "gap_to_pic_um") + p.value("mla", "substrate_thickness_um") + p.value("fau", "gap_to_mla_um")
+        return (p.value("mla", "gap_to_pic_um") + 2 * p.value("mla", "substrate_thickness_um") + p.value("mla", "pair_gap_um")
+                + p.value("fau", "gap_to_mla_um"))
     return p.value("fau", "gap_to_pic_um")
 
 
 def fau_axis_z(p):
-    """Model z of the fibre row: level with the waveguides when the FAU faces the PIC."""
-    return 0.0 if mla_on(p) else -p.value("pic", "core_height_um")
+    """Model z of the fibre row: level with the waveguides."""
+    return -p.value("pic", "core_height_um")
+
+
+def second_mla_base(p):
+    """(x, d): model x of the face that carries the second MLA's lenses, and the way they point (+1 to the fibres)."""
+    near = p.value("mla", "gap_to_pic_um") + p.value("mla", "substrate_thickness_um") + p.value("mla", "pair_gap_um")
+    if p.value("mla", "second_curved_to_fibres"):
+        return near + p.value("mla", "substrate_thickness_um"), 1.0
+    return near, -1.0
 
 
 def fau_half_y(p):

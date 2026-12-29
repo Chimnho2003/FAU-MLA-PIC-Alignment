@@ -1,4 +1,4 @@
-"""Local web app: edit PIC/FAU/material parameters (MLA kept, hidden) and view synthetic point clouds in 3D.
+"""Local web app: edit PIC/MLA/FAU/material parameters and view synthetic point clouds in 3D.
 
 Run:  PYTHONPATH=src python -m fau_pic_sim.app          (opens on http://127.0.0.1:8765)
 Binds to 127.0.0.1 only. Saves edits to params/user.json (defaults stay in params/default.json).
@@ -30,7 +30,7 @@ RUNTIME_DIR = Path(os.environ.get("FAU_PIC_RUNTIME_DIR") or ROOT / "runtime")
 # Old default values that a saved file may still carry. A saved value equal to one of these was not a
 # choice of the user, so the new default replaces it.
 SUPERSEDED = {("pic", "chip_thickness_um"): 300, ("pic", "chip_length_um"): 2000, ("mla", "plate_height_um"): 140,
-              ("fau", "block_margin_um"): 200}
+              ("fau", "block_margin_um"): 200, ("fau", "gap_to_mla_um"): 100}
 
 
 # A file saved before the DHM phase noise default became 0.05 rad carries the old 0.03 and the old source text. CD could
@@ -51,6 +51,8 @@ def merge_saved(defaults, saved, path=()):
                 continue
             if path + (k,) == ("mla", "gap_to_pic_um") and saved[k].get("value") == 100 \
                     and saved[k].get("source") == OLD_GAP_SOURCE:
+                continue
+            if path + (k,) == ("mla", "enabled"):        # no setting for it in the app: an old saved "off" is no choice
                 continue
             if "value" in saved[k] and SUPERSEDED.get(path + (k,), object()) != saved[k]["value"]:
                 node["value"] = saved[k]["value"]
@@ -77,11 +79,9 @@ def generate(data, noise, max_points):
     clouds = {
         "pic": geometry.pic_view_cloud(p, rng, noise=noise),
     }
+    clouds["fau"] = geometry.fau_view_cloud(p, rng, noise=noise)
     if geometry.mla_on(p):
-        clouds["fau"] = geometry.fau_cloud(p, rng, density, noise=noise)
-        clouds["mla"] = geometry.mla_view_cloud(p, rng, noise=noise)
-    else:
-        clouds["fau"] = geometry.fau_view_cloud(p, rng, noise=noise)
+        clouds["mla"] = geometry.mla_view_cloud(p, rng, noise=noise)       # the page draws it twice: MLA 2 on the FAU side
     out, counts = {}, {}
     sub_rng = np.random.default_rng(0)
     for name, (pts, _nrm, lab) in clouds.items():

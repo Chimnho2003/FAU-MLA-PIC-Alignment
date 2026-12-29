@@ -75,6 +75,10 @@ def place(name, points, normals, p):
         up = -p.value("pic", "core_height_um")
         return (np.column_stack([gap - pts[:, 2], pts[:, 1], pts[:, 0] + up]),
                 np.column_stack([-nrm[:, 2], nrm[:, 1], nrm[:, 0]]))
+    if name == "mla2":                # the same build frame, on the FAU side
+        x0, d = geometry.second_mla_base(p)
+        return (np.column_stack([x0 + d * pts[:, 2], pts[:, 1], pts[:, 0] - p.value("pic", "core_height_um")]),
+                np.column_stack([d * nrm[:, 2], nrm[:, 1], nrm[:, 0]]))
     return (np.column_stack([geometry.fau_face_x(p) - pts[:, 0], pts[:, 1], pts[:, 2] + geometry.fau_axis_z(p)]),
             np.column_stack([-nrm[:, 0], nrm[:, 1], nrm[:, 2]]))
 

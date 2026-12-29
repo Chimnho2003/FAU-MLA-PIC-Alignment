@@ -104,7 +104,7 @@
 <body>
 <header>
   <h1>PML CPO</h1>
-  <span class="sub">Simulated FAU and PIC alignment</span>
+  <span class="sub">Simulated PIC, MLA and FAU alignment</span>
   <span id="ver" title=""><span class="dot"></span><span id="vertxt">Connecting</span></span>
   <button id="newver" hidden>New version ready: reload</button>
 </header>
@@ -262,6 +262,7 @@ const LAB = {
   waveguide_width_um: 'Waveguide width (um)', waveguide_height_um: 'Waveguide height (um)',
   core_height_um: 'Core centre depth below top (um)', lower_cladding_um: 'Lower cladding (um)',
   chip_length_um: 'Chip length, Z (um)', chip_width_um: 'Chip width, Y (um)', chip_thickness_um: 'Chip thickness, X (um)',
+  pair_gap_um: 'Gap between the two MLAs (um)', gap_to_mla_um: 'Gap to the second MLA (um)',
   substrate_thickness_um: 'Thickness, Z (um)', plate_height_um: 'Height, X (um)', gap_to_pic_um: 'Gap to the PIC facet (um)',
   lens_magnification: 'Magnification (x)', lens_na: 'Lens NA', lens_camera_pixel_um: 'Camera pixel (um)',
   lens_camera_px_wide: 'Camera pixels along Y', lens_camera_px_high: 'Camera pixels along Z', dof_um: 'Depth of field (um)', na_eff: 'Effective NA', sensor_pixel_um: 'Sensor pixel (um)', focus_step_um: 'Focus step (um)',
@@ -271,13 +272,21 @@ const LAB = {
   lens_share: 'Share on lenses', side_share: 'Share on sides and edges', middle_share: 'Share in the middle',
   points_per_um2: 'Analysis density (1/um2)', seed: 'Random seed', core_error_um: 'Position error of each core (um)'
 };
-const SKIP = new Set(['min_visible_px']);
+const SKIP = new Set(['min_visible_px', 'enabled']);
 const labelFor = (k, v) => LAB[k] || (s => s.charAt(0).toUpperCase() + s.slice(1))(k.replace(/_(um|nm|deg|px|pct)$/, '').replace(/_/g, ' ')) + (v.unit ? ` (${v.unit})` : '');
 
 function buildForm(node, box) {
   for (const [k, v] of Object.entries(node)) {
     if (k.startsWith('_') || SKIP.has(k) || !v || typeof v !== 'object') continue;
     if (!mlaOn() && (k === 'gap_to_mla_um' || k === 'lid_height_um' || k === 'lens_share')) continue;
+    if (mlaOn() && (k === 'lid_height_um' || (box.id === 'form-fau' && k === 'gap_to_pic_um'))) continue;
+    if (k === 'second_curved_to_fibres') {
+      const row = document.createElement('label'); row.className = 'row'; row.title = v.source || '';
+      const lab = document.createElement('span'); lab.textContent = "Second MLA's lenses face";
+      const sl = document.createElement('select'); sl.style.width = 'auto'; sl.style.gridColumn = 'span 2'; sl.append(new Option('the fibres', 1), new Option('the first MLA', 0)); sl.value = v.value ? 1 : 0;
+      sl.addEventListener('change', () => { v.value = +sl.value; paramsChanged(); });
+      row.append(lab, sl); box.appendChild(row); continue;
+    }
     if (isLeaf(v)) {
       if (typeof v.value === 'string') continue;
       const row = document.createElement('label'); row.className = 'row'; row.title = v.source || '';
@@ -371,7 +380,7 @@ async function loadParams() {
   params = await api('/api/params');
   renderForms(); checkVersion();
   for (const e of document.querySelectorAll('.mla-only')) e.hidden = !mlaOn();
-  if (mlaOn()) { on['show-mla'] = true; $('show-mla').classList.add('on'); $('show-mla').setAttribute('aria-pressed', 'true'); }
+  if (mlaOn()) { part = 'mla'; on['show-mla'] = true; $('show-mla').classList.add('on'); $('show-mla').setAttribute('aria-pressed', 'true'); }
   showPose();
   await generate(true);
 }
@@ -402,15 +411,17 @@ function geom(ex = on['lay-exag']) {
     chipL: num(p.pic, 'chip_length_um', 5000), picHY: num(p.pic, 'chip_width_um', 5000) / 2,
     depth: Math.max(0.05, core - wgH / 2) + wgH + num(p.pic, 'lower_cladding_um', 0) + num(p.pic, 'chip_thickness_um', 500),
     mlaHY: num(p.mla, 'lens_count', 16) * num(p.mla, 'lens_pitch_um', 127) / 2, plateH: num(p.mla, 'plate_height_um', 2000),
-    mla, XF: mla ? Gp + thk + num(p.fau, 'gap_to_mla_um', 100) : num(p.fau, 'gap_to_pic_um', 10) + (ex ? SEP_EXAG : 0),
-    zF: mla ? 0 : -core, blockL: mla ? num(p.fau, 'block_margin_um', 200) : fauL, fauHY: mla ? num(p.mla, 'lens_count', 16) * num(p.mla, 'lens_pitch_um', 127) / 2 : fauHY,
-    fauH: mla ? num(p.fau, 'cladding_diameter_um', 125) / 2 + 20 : num(p.fau, 'axis_below_top_um', 1000),
-    fauB: mla ? num(p.fau, 'cladding_diameter_um', 125) / 2 + 20 : num(p.fau, 'block_height_um', 2500) - num(p.fau, 'axis_below_top_um', 1000) };
+    mla, XF: mla ? Gp + 2 * thk + num(p.mla, 'pair_gap_um', 1000) + num(p.fau, 'gap_to_mla_um', 360) : num(p.fau, 'gap_to_pic_um', 17.64) + (ex ? SEP_EXAG : 0),
+    X2: Gp + thk + num(p.mla, 'pair_gap_um', 1000) + (num(p.mla, 'second_curved_to_fibres', 1) ? thk : 0), D2: num(p.mla, 'second_curved_to_fibres', 1) ? 1 : -1,
+    zF: -core, blockL: fauL, fauHY: fauHY,
+    fauH: num(p.fau, 'axis_below_top_um', 1000),
+    fauB: num(p.fau, 'block_height_um', 2500) - num(p.fau, 'axis_below_top_um', 1000) };
 }
 function boxes(G) {        // [x0, x1, y0, y1, z0, z1]; used for fit only, never drawn
   return {
     pic: [-G.chipL, 0, -G.picHY, G.picHY, -G.depth, 0],
     mla: [G.Gp - G.sag, G.Gp + G.thk, -G.mlaHY, G.mlaHY, G.zAxis - G.plateH / 2, G.zAxis + G.plateH / 2],
+    mla2: [G.X2 - (G.D2 > 0 ? G.thk : G.sag), G.X2 + (G.D2 > 0 ? G.sag : G.thk), -G.mlaHY, G.mlaHY, G.zAxis - G.plateH / 2, G.zAxis + G.plateH / 2],
     fau: [G.XF, G.XF + G.blockL, -G.fauHY, G.fauHY, G.zF - G.fauB, G.zF + G.fauH]
   };
 }
@@ -465,7 +476,7 @@ function focusInfo(G) {
   const pitch = step ? num(params.optics, 'focus_step_um', 2) : dof + gap;
   let hi = 0, lo = -G.depth;
   if (on['show-mla']) { hi = Math.max(hi, G.zAxis + G.plateH / 2); lo = Math.min(lo, G.zAxis - G.plateH / 2); }
-  if (!G.mla && on['show-fau']) { hi = Math.max(hi, G.zF + G.fauH); lo = Math.min(lo, G.zF - G.fauB); }
+  if (on['show-fau']) { hi = Math.max(hi, G.zF + G.fauH); lo = Math.min(lo, G.zF - G.fauB); }
   const K = Math.max(1, Math.ceil((hi - lo) / pitch) + 1), sl = $('lay-k');
   if (+sl.max !== K - 1) { const z = +sl.dataset.z || 0; sl.max = K - 1; sl.value = Math.round((hi - z) / pitch); }
   const sel = +sl.value, zc = hi - sel * pitch;
@@ -502,7 +513,7 @@ function projMove(P, v) {
 const STD = [HOME, { yaw: 0, elev: 90, roll: 0 }, { yaw: 90, elev: 90, roll: 0 }, { yaw: 0, elev: 0, roll: 0 }, { yaw: 90, elev: 0, roll: 0 }];
 function visibleCorners(G, F) {
   const B = boxes(G), pts = [];
-  for (const n of ['pic', 'mla', 'fau']) if (on['show-' + n]) for (let P of corners(B[n])) { if (poseFns[n]) P = poseFns[n](P); if (F) P[2] = F.show(P[2]); pts.push(P); }
+  for (const n of PARTS(G)) if (shownPart(n)) for (let P of corners(B[n])) { if (poseFns[n]) P = poseFns[n](P); if (F) P[2] = F.show(P[2]); pts.push(P); }
   return pts;
 }
 const ranges = pts => [0, 1, 2].map(i => { const v = pts.map(p => p[i]); return [Math.min(...v), Math.max(...v)]; });
@@ -556,7 +567,7 @@ function cubeCentre() {                                  // zoomed in so far tha
 // A level plane 5 mm below the lowest part at the original positions. Zoom and moves never change it. Not drawn when seen from below.
 // Global origin: on the ground, 5 mm from the nearest part along X, Y and Z (hidden parts count too), at the original positions.
 // So every part lies at positive X, Y, Z. Main grid lines cross at the origin.
-const shownBoxes = G => Object.entries(boxes(G)).filter(([n]) => n !== 'mla' || G.mla).map(e => e[1]);
+const shownBoxes = G => Object.entries(boxes(G)).filter(([n]) => (n !== 'mla' && n !== 'mla2') || G.mla).map(e => e[1]);
 const GLOBAL_FREE = 5000, groundZ = G => Math.min(...shownBoxes(G).map(b => b[4])) - GLOBAL_FREE;     // from the original positions: moving a part never moves the ground
 function globalOrigin(G, z = groundZ(G)) {
   const o = pivot('pic', G), all = shownBoxes(geom(false)).flatMap(corners), O = [0, 0, z];
@@ -641,20 +652,25 @@ function drawGlobal(ctx, W, H, O) {
 
 // ---------- points ----------
 const WG = '#EA6A0A', LENS = '#C026D3', FOCUS = '#0369A1', EDGE = '#DB2777';
-const PCOL = { pic: '#475569', mla: '#0D9488', fau: '#8B5CF6' };
+const PCOL = { pic: '#475569', mla: '#0D9488', mla2: '#0D9488', fau: '#8B5CF6' };
 const MIDDLE = new Set([9, 12]);
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+// mla2: the second MLA, on the FAU side. Same points as the first one; it moves and hides with the FAU and MLA.
+const PARTS = G => G.mla ? ['pic', 'mla', 'mla2', 'fau'] : ['pic', 'fau'];
+const shownPart = n => on['show-' + (n === 'mla2' ? 'mla' : n)];
+const cloudOf = n => clouds[n === 'mla2' ? 'mla' : n];
 function localToWorld(name, c, i, G) {
   if (name === 'pic') return [c.x[i], c.y[i], c.z[i]];
   if (name === 'fau') return [G.XF - c.x[i], c.y[i], c.z[i] + G.zF];
-  return [G.Gp - c.z[i] * (c.label[i] === 6 ? G.lensK : 1), c.y[i], c.x[i] + G.zAxis];     // MLA: local z = light axis, local x = up
+  const z = c.z[i] * (c.label[i] === 6 ? G.lensK : 1);
+  return [name === 'mla2' ? G.X2 + G.D2 * z : G.Gp - z, c.y[i], c.x[i] + G.zAxis];     // MLA: local z = light axis, local x = up
 }
 // Points go straight into the pixel buffer: fast enough for a smooth drag. Farther points are paler.
 function drawPoints(ctx, W, H, dpr, G, F) {
   if (!clouds) return;
   const pw = ctx.canvas.width, ph = ctx.canvas.height, img = ctx.createImageData(pw, ph), buf = new Uint32Array(img.data.buffer);
   const s = Math.max(1, Math.round(1.7 * dpr)), mode = analysed ? $('mode').value : '', only = F && $('lay-focus').checked;
-  const names = ['pic', 'mla', 'fau'].filter(n => on['show-' + n] && clouds[n]);
+  const names = PARTS(G).filter(n => shownPart(n) && cloudOf(n));
   let near = Infinity, far = -Infinity;
   const B = boxes(G);
   for (const n of names) for (const P of corners(B[n])) { const d = dot(cam.in, P); near = Math.min(near, d); far = Math.max(far, d); }
@@ -665,15 +681,15 @@ function drawPoints(ctx, W, H, dpr, G, F) {
     if (X < 0 || Y < 0 || X + size > pw || Y + size > ph) return;
     for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) buf[(Y + j) * pw + X + i] = col;
   };
-  if ($('ghost').checked) for (const n of names) if (poseFns[n] && pending(n)) {            // faint copy at the original position
-    const c = clouds[n], g = pack([148, 163, 184], 0.45), st = Math.ceil(c.x.length / 5000);
+  if ($('ghost').checked) for (const n of names) if (poseFns[n] && pending(n === 'mla2' ? 'fau' : n)) {            // faint copy at the original position
+    const c = cloudOf(n), g = pack([148, 163, 184], 0.45), st = Math.ceil(c.x.length / 5000);
     for (let i = 0; i < c.x.length; i += st) { const P = localToWorld(n, c, i, G); if (F) P[2] = F.show(P[2]); plot(P, g, s); }
   }
   for (const n of names) {
-    const c = clouds[n], base = rgb(PCOL[n]), wg = rgb(WG), lens = rgb(LENS), foc = rgb(FOCUS), edge = rgb(EDGE), fn = poseFns[n];
+    const c = cloudOf(n), base = rgb(PCOL[n]), wg = rgb(WG), lens = rgb(LENS), foc = rgb(FOCUS), edge = rgb(EDGE), fn = poseFns[n];
     for (let i = 0; i < c.x.length; i++) {
       let P = localToWorld(n, c, i, G); if (fn) P = fn(P);
-      const l = c.label[i], isCore = l === 2 || (l === 5 && !G.mla); let col = isCore ? wg : l === 6 ? lens : base, size = s;
+      const l = c.label[i], isCore = l === 2 || l === 5; let col = isCore ? wg : l === 6 ? lens : base, size = s;
       let f = 0.5 * Math.max(0, Math.min(1, (dot(cam.in, P) - near) / (far - near || 1)));
       if (MIDDLE.has(l)) f = Math.min(0.75, f + 0.3);
       if (mode === 'edge') { col = c.edge[i] ? edge : [148, 163, 184]; f = c.edge[i] ? 0 : 0.4; }
@@ -691,7 +707,7 @@ function drawPoints(ctx, W, H, dpr, G, F) {
 
 // ---------- waveguides found in the simulated DHM image ----------
 let found = null;                                          // { d: server answer, key: what it was computed from }
-const FOUNDPARTS = () => mlaOn() ? ['pic'] : ['pic', 'fau'];
+const FOUNDPARTS = () => ['pic', 'fau'];
 const foundKey = () => JSON.stringify([FOUNDPARTS().map(activePose), params.pic, params.fau, params.dhm, params.wavelength_nm, params.materials]);
 const FOUNDCOL = '#DC2626';
 function drawFound(ctx, W, H, F) {                          // true = black ring, found = red dot inside it
@@ -1136,6 +1152,7 @@ function draw() {
   setCam();
   const G = geom(), F = focusInfo(G);
   for (const n of ['pic', 'mla', 'fau']) poseFns[n] = makePose(n, G);
+  poseFns.mla2 = poseFns.fau;
   if (!fitDone) { fitView(W, H, G, F); fitDone = true; }
   drawGrid(W, H, dpr, G, F);
   drawPoints(ctx, W, H, dpr, G, F);
