@@ -2,6 +2,11 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.37 (2026-12-30 19:35 Taipei)
+
+- The GitHub page no longer names an auto collimator. The SWIR DHM image gives the position of the MLA on all six axes.
+- The app works as in v1.36.
+
 ## v1.36 (2026-12-30 17:35 Taipei)
 
 - New screen. Alignment steps on the left, the 3D view in the middle, all six axes on the right, events and warnings

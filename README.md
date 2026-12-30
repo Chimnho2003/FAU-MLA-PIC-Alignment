@@ -69,7 +69,7 @@ A digital holographic microscope (DHM) looks at the chip edge and the MLA from a
 
 The chip stays fixed. The other two parts follow one after the other:
 
-1. **Coarse alignment of the MLA.** The microscope takes one image. It gives the 3D positions of the waveguides and the lenses, and from them the correction on six axes. An auto collimator measures the angle of the MLA. UV glue then fixes it.
+1. **Coarse alignment of the MLA.** The microscope takes one image. It gives the 3D positions of the waveguides and the lenses, and from them the correction on six axes. UV glue then fixes it.
 2. **Fine alignment of the connector.** Light runs through the fibres, the lenses and the chip to a detector. The connector moves in small steps until the detector reads the most light. UV glue then fixes it.
 
 The hardware is not final, and this layout is our current assumption.

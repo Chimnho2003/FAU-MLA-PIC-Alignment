@@ -105,8 +105,8 @@ Two things make real images harder than simulated ones. The refractive index of 
 This step covers what the real machine needs before anything can move:
 
 - **Mechanical parts:** a holder that fixes the PIC, and a six-axis motion system that carries the MLA and then the connector.
-- **Optical parts:** the infrared light source, the microscope lens and the camera, the auto collimator for the angle of the MLA, and the light source and detector for the fine alignment.
-- **Control:** software that reads the auto collimator, the microscope camera and the detector, and drives the motors.
+- **Optical parts:** the infrared light source, the microscope lens and the camera, and the light source and detector for the fine alignment.
+- **Control:** software that reads the microscope camera and the detector, and drives the motors.
 
 The hardware is not final.
 
@@ -120,7 +120,7 @@ The microscope takes one image, at the start.
 flowchart TD
     A["Take one DHM image of the PIC end and the MLA"] --> B["Find the waveguides and lenses in 3D"]
     B --> C["Calculate the correction on six axes"]
-    C --> D["Move the MLA and check its angle with the auto collimator"]
+    C --> D["Move the MLA on six axes"]
     D --> E["Fix the MLA with UV glue"]
     E --> F["Move the connector close to the MLA"]
     F --> G["Measure the light through fibres, lenses and waveguides"]
