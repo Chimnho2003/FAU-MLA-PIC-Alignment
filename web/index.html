@@ -99,6 +99,46 @@
   table.check td:not(:first-child), table.check th { white-space: nowrap; }
   .ok { color: var(--ok); font-weight: 650; } .bad { color: var(--bad); font-weight: 650; }
   label.chk { display: flex; gap: 7px; align-items: center; margin: 5px 0; }
+  .main { position: relative; }
+  .hbtn { background: none; border: 1px solid #475569; border-radius: 6px; color: #fff; padding: 2px 10px; cursor: pointer; white-space: nowrap; }
+  .hbtn:hover { background: #1E293B; } .hbtn.on { background: #B91C1C; border-color: #F87171; }
+  header .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  header h1 { white-space: nowrap; }
+  .pop { position: fixed; z-index: 30; background: #fff; color: var(--ink); border: 1px solid var(--line2); border-radius: 8px; padding: 8px 12px; box-shadow: 0 6px 18px rgba(15,23,42,.22); max-width: 340px; max-height: 60vh; overflow: auto; }
+  .pop button.item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 5px 8px; border-radius: 4px; cursor: pointer; } .pop button.item:hover { background: var(--accent-soft); }
+  #side { position: absolute; left: 0; top: 0; bottom: 0; z-index: 20; width: 300px; box-shadow: 6px 0 18px rgba(15,23,42,.18); }
+  #steps { width: 240px; border-right: 1px solid var(--line); }
+  #tools { width: 356px; }
+  .asidehead, .loghead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .x { border: 0; background: none; color: var(--ink3); cursor: pointer; font-weight: 400; padding: 0 2px; white-space: nowrap; }
+  .drag { flex: 0 0 5px; cursor: col-resize; background: var(--line); } .drag:hover { background: var(--accent); }
+  .drag.h { cursor: row-resize; }
+  .step { display: flex; gap: 9px; padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .step .n { flex: 0 0 22px; height: 22px; border-radius: 50%; background: #E2E8F0; display: flex; align-items: center; justify-content: center; font-weight: 650; }
+  .step .t { flex: 1; min-width: 0; } .step b { display: block; } .step small { display: block; color: var(--ink3); font-size: 12px; }
+  .step .btn { margin-top: 5px; }
+  .step.done .n { background: var(--ok); color: #fff; }
+  .step.cur { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); } .step.cur .n { background: var(--accent); color: #fff; }
+  .step.later { color: #94A3B8; cursor: default; } .step.later small { color: #94A3B8; }
+  #log { display: flex; flex-direction: column; background: var(--panel); height: 130px; flex-shrink: 0; min-height: 0; }
+  .loghead { padding: 4px 12px; border-bottom: 1px solid var(--line); font-weight: 650; }
+  #loglist { overflow-y: auto; flex: 1; font-size: 12px; padding: 2px 0; }
+  .ev { display: flex; gap: 8px; padding: 1px 12px; } .ev time { color: var(--ink3); flex: 0 0 56px; font-variant-numeric: tabular-nums; }
+  .lv { flex: 0 0 44px; text-align: center; border-radius: 4px; color: #fff; font-size: 10.5px; font-weight: 700; background: #2563eb; align-self: center; }
+  .lv.OK { background: var(--ok); } .lv.NEAR, .pill.NEAR { background: #B45309; } .lv.OUT, .lv.ERR, .pill.OUT { background: var(--bad); }
+  .pill { border-radius: 10px; color: #fff; font-size: 11px; font-weight: 700; text-align: center; background: var(--ok); white-space: nowrap; }
+  .pill.none { background: none; color: var(--ink3); font-weight: 400; }
+  .pose { grid-template-columns: 38px 24px minmax(0,1fr) 24px 22px 62px 42px; }
+  .pose .th { font-size: 11px; color: var(--ink3); font-weight: 600; border-bottom: 1px solid var(--line2); white-space: nowrap; }
+  .pose .lim { font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #axisnote { margin-top: 8px; font-weight: 650; }
+  #tools .asidehead { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+  .float { z-index: 3; }
+  #menu { z-index: 5; }
+  #replaybar { display: flex; align-items: center; gap: 8px; padding: 5px 12px; background: var(--ink); color: #fff; font-size: 12px; }
+  #replaybar input { flex: 1; min-width: 80px; accent-color: #38BDF8; }
+  body.replaying #posearea, body.replaying #steps .scroll, body.replaying #movebox, body.replaying #lockrow, body.replaying #side { pointer-events: none; opacity: .6; }
+  @media (max-width: 1150px) { #steps { width: 200px; } #tools { width: 330px; } header .sub { display: none; } }
 </style>
 </head>
 <body>
@@ -107,10 +147,24 @@
   <span class="sub">Simulated PIC, MLA and FAU alignment</span>
   <span id="ver" title=""><span class="dot"></span><span id="vertxt">Connecting</span></span>
   <button id="newver" hidden>New version ready: reload</button>
+  <button class="hbtn" id="rec" title="Save every move and check of this run">&#9679; Record run</button>
+  <button class="hbtn" id="replay" title="Play a saved run again">&#9654; Replay</button>
+  <button class="hbtn" id="btn-settings" aria-expanded="false" title="Part values, DHM setup">&#9881; Settings</button>
+  <button class="hbtn" id="btn-panels" aria-expanded="false">&#9638; Panels &#9662;</button>
+  <button class="hbtn" id="btn-help" aria-expanded="false">? Help</button>
 </header>
+<div class="pop" id="pop-panels" hidden>
+  <label class="chk"><input type="checkbox" data-panel="steps" checked> Alignment steps</label>
+  <label class="chk"><input type="checkbox" data-panel="tools" checked> Axes</label>
+  <label class="chk"><input type="checkbox" data-panel="log" checked> Events and warnings</label>
+  <p class="hint">Drag the line between two panels to resize.</p>
+  <button class="btn" id="layout-reset">Reset layout</button>
+</div>
+<div class="pop" id="pop-replay" hidden></div>
+<div class="pop" id="pop-help" hidden><b>Mouse</b><p class="hint">Wheel: zoom at the pointer. Middle button or left drag: pan. Shift + middle button: orbit around the point you press on, or around the middle of the parts when you press on empty space. Right-click a part: set the orbit centre (green dot). Double-click: fit all. Cube: click a side, edge, corner or arrow, or drag it. Click a blue +Z arrow of a waveguide or fibre, or choose its number under Move part: six handles appear there. Drag an arrow or ring to move or turn the whole part around that core, then Confirm. The handles grow with the parts when you zoom in (zoom out to see the whole rings) and never get smaller than a set size on screen. A click on empty space hides the handles.</p></div>
 <div class="main">
-  <aside id="side">
-    <div class="asidehead">Settings</div>
+  <aside id="side" hidden>
+    <div class="asidehead">Settings<button class="x" id="side-close">&#10005; close</button></div>
     <div class="scroll">
       <details class="part" open><summary>PIC</summary><div class="body">
         <div class="row" style="grid-template-columns:auto 1fr"><span>Preset</span><select id="pic-preset">
@@ -139,6 +193,20 @@
     </div>
     <div class="sidefoot"><button class="btn" id="save">Save settings</button><button class="btn" id="reset">Reset to defaults</button></div>
   </aside>
+  <aside id="steps">
+    <div class="asidehead">Alignment steps<button class="x" data-hide="steps">&#10005; hide</button></div>
+    <div class="scroll">
+      <div class="step" data-step="values"><span class="n">1</span><span class="t"><b>Check part values</b><small>PIC, MLA, FAU. Opens Settings</small></span></div>
+      <div class="step" data-step="dhm"><span class="n">2</span><span class="t"><b>Take the DHM image</b><small>One image for the whole run</small><button class="btn" id="dhm">DHM images</button></span></div>
+      <div class="step" data-step="find"><span class="n">3</span><span class="t"><b>Find cores</b><small>Waveguides and fibres in 3D</small><button class="btn" id="findwg" title="Find the PIC waveguides and the FAU fibre cores in 3D from simulated DHM images">Find cores</button></span></div>
+      <div class="step mla-only" data-step="mla" hidden><span class="n">4</span><span class="t"><b>Coarse: move the MLA</b><small id="st-mla"></small><button class="btn" id="check-mla">Check MLA</button></span></div>
+      <div class="step" data-step="fau"><span class="n">5</span><span class="t"><b>Connector: move the FAU</b><small id="st-fau">Move it, then press Confirm</small></span></div>
+      <div class="step later"><span class="n">6</span><span class="t"><b>Fine search with light</b><small>Not built yet</small></span></div>
+      <div class="step later"><span class="n">7</span><span class="t"><b>UV glue</b><small>Not built yet</small></span></div>
+    </div>
+    <div class="sidefoot"><button class="btn" id="startover" title="Parts go back to the start and the steps reset. Part values stay">Start over</button></div>
+  </aside>
+  <div class="drag" data-drag="steps" title="Drag to resize"></div>
   <div class="right">
     <div class="toolbar">
       <button class="btn on" id="show-pic" aria-pressed="true"><span class="swatch" style="background:#475569"></span>PIC</button>
@@ -147,12 +215,12 @@
       <div class="sep"></div>
       <button class="btn on" id="lay-grid" aria-pressed="true" title="Main lines every 1 mm, faint lines every 0.2 mm" aria-label="Ground grid">Grid</button>
       <button class="btn on" id="lay-global" aria-pressed="true" title="Fixed X, Y, Z on the ground, 5 mm from the nearest part in X, Y and Z. Never moves with a part">Global</button>
-      <button class="btn" id="lay-dof" aria-pressed="false" title="Highlight the points that are in focus at one height">Focus layers</button>
-      <button class="btn" id="lay-exag" aria-pressed="false" title="Fixed factors, written below the view. Off = true scale">Enlarge small features</button>
-      <div class="sep"></div>
-      <button class="btn" id="dhm">DHM images</button>
-      <button class="btn" id="findwg" title="Find the PIC waveguides and the FAU fibre cores in 3D from simulated DHM images">Find cores</button>
-      <button class="btn" id="analyse">Analyse surface</button>
+      <button class="btn" id="btn-view" aria-expanded="false">View options &#9662;</button>
+      <div class="pop" id="pop-view" hidden>
+        <button class="btn" id="lay-dof" aria-pressed="false" title="Highlight the points that are in focus at one height">Focus layers</button>
+        <button class="btn" id="lay-exag" aria-pressed="false" title="Fixed factors, written below the view. Off = true scale">Enlarge small features</button>
+      </div>
+      <button class="btn" id="analyse" style="margin-left:auto">Analyse surface</button>
     </div>
     <div id="stage">
       <canvas id="cvgrid" aria-hidden="true"></canvas>
@@ -180,11 +248,23 @@
       <span id="lay-kv"></span>
       <label class="chk" style="margin:0"><input type="checkbox" id="lay-focus"> Only points in focus</label>
     </div>
+    <div id="replaybar" hidden>
+      <b id="rp-name"></b>
+      <button class="hbtn" id="rp-prev" title="One back">&#9198;</button><button class="hbtn" id="rp-play">&#9654; Play</button><button class="hbtn" id="rp-next" title="One forward">&#9197;</button>
+      <input type="range" id="rp-k" min="0" value="0" aria-label="Replay position"><span id="rp-pos"></span>
+      <button class="hbtn" id="rp-close">Close replay</button>
+    </div>
+    <div class="drag h" data-drag="log" title="Drag to resize"></div>
+    <div id="log">
+      <div class="loghead"><span>Events and warnings</span><span><button class="x" id="log-save">Save list</button> <button class="x" data-hide="log">&#10005; hide</button></span></div>
+      <div id="loglist" aria-live="polite"></div>
+    </div>
     <div id="foot"><b id="scale-note" style="font-weight:600;color:var(--ink2)"></b><span><span class="swatch" style="background:#EA6A0A"></span>Waveguides and fibre cores</span><span class="mla-only" hidden><span class="swatch" style="background:#C026D3"></span>Lenses</span><span id="grid-note">Grid: 1 mm, faint lines 0.2 mm</span><span>Simulated points</span><span id="status" role="status"></span></div>
   </div>
+  <div class="drag" data-drag="tools" title="Drag to resize"></div>
   <aside id="tools">
+    <div class="asidehead">Axes<button class="x" data-hide="tools">&#10005; hide</button></div>
     <div class="card">
-      <h2>Move part</h2>
       <div class="seg" role="group" aria-label="Part to move">
         <button data-part="pic">PIC</button><button data-part="mla" class="mla-only" hidden>MLA</button><button data-part="fau">FAU</button>
       </div>
@@ -192,7 +272,8 @@
       <div id="posearea">
         <p class="hint" id="posehead" style="margin:0 0 8px"></p>
         <label style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><span id="core-label">Fibre</span><select id="core-sel" style="width:auto"></select><span class="hint">shows its handles</span></label>
-        <div class="pose" id="pose"></div>
+        <div class="pose" id="pose"><span class="th">Axis</span><span class="th" style="grid-column:span 4">Change from start</span><span class="th" id="limhead">Limit</span><span class="th">State</span></div>
+        <p id="axisnote" hidden></p>
         <div class="steps">
           <label>Step, um<select id="step-um"><option>0.1</option><option selected>1</option><option>10</option><option>100</option></select></label>
           <label>Step, deg<select id="step-deg"><option>0.01</option><option selected>0.1</option><option>1</option></select></label>
@@ -211,10 +292,6 @@
     <div class="card">
       <label class="chk" style="margin:0;font-weight:650"><input type="checkbox" id="check-on"> Alignment check</label>
       <div id="check" hidden style="margin-top:8px"></div>
-    </div>
-    <div class="card">
-      <h2>Mouse</h2>
-      <p class="hint" style="margin:0">Wheel: zoom at the pointer. Middle button or left drag: pan. Shift + middle button: orbit around the point you press on, or around the middle of the parts when you press on empty space. Right-click a part: set the orbit centre (green dot). Double-click: fit all. Cube: click a side, edge, corner or arrow, or drag it. Click a blue +Z arrow of a waveguide or fibre, or choose its number under Move part: six handles appear there. Drag an arrow or ring to move or turn the whole part around that core, then Confirm. The handles grow with the parts when you zoom in (zoom out to see the whole rings) and never get smaller than a set size on screen. A click on empty space hides the handles.</p>
     </div>
   </aside>
 </div>
@@ -344,7 +421,7 @@ function renderForms() {
   sel.replaceChildren(...list.map(([v, t]) => new Option(t, v, false, v === now)));
 }
 let genTimer = null;
-function paramsChanged() { clearTimeout(genTimer); genTimer = setTimeout(generate, 350); lensInfo(); draw(); }
+function paramsChanged() { done.dhm = done.find = false; showSteps(); clearTimeout(genTimer); genTimer = setTimeout(generate, 350); lensInfo(); draw(); }
 
 // ---------- server ----------
 const status = t => { $('status').textContent = t; };
@@ -392,7 +469,7 @@ async function generate(first) {
     if (no !== genNo) return;                         // a newer request is on its way
     clouds = j.parts; analysed = false; showPose(); $('resbox').hidden = true;
     status(first === true ? '' : 'Points updated');
-  } catch (e) { status('Points not updated. Check the settings: ' + e.message); }
+  } catch (e) { status('Points not updated. Check the settings: ' + e.message); logEv('ERR', 'Points not updated: ' + e.message); }
   draw();
 }
 
@@ -950,11 +1027,13 @@ for (const k of AXES) {
   inp.addEventListener('input', () => { if (inp.before_) { undo.push([part, inp.before_, { ...CONF[part] }]); inp.before_ = null; } const v = seen(part); v[k] = +inp.value || 0; store(part, v); showPose(inp); draw(); });
   inp.addEventListener('blur', () => showPose());
   const u = document.createElement('span'); u.className = 'u'; u.textContent = isAngle(k) ? 'deg' : 'um';
-  $('pose').append(lab, btn(-1, '\u2212'), inp, btn(1, '+'), u);
+  const lim = document.createElement('span'); lim.className = 'lim'; lim.id = 'lim-' + k;
+  const st = document.createElement('span'); st.className = 'pill'; st.id = 'st-' + k;
+  $('pose').append(lab, btn(-1, '\u2212'), inp, btn(1, '+'), u, lim, st);
 }
-function confirmMove() { if (!pending(part)) return; CONF[part] = { ...POSE[part] }; showPose(); draw(); }
+function confirmMove() { if (rp || !pending(part)) return; CONF[part] = { ...POSE[part] }; if (part === 'fau') done.fau = true; logMoves(); logEv('INFO', part.toUpperCase() + ' position confirmed'); showPose(); draw(); }
 function pushUndo() { undo.push([part, { ...POSE[part] }, { ...CONF[part] }]); if (undo.length > 200) undo.shift(); }
-function undoMove() { const u = undo.pop(); if (!u) return; POSE[u[0]] = u[1]; CONF[u[0]] = u[2]; part = u[0]; showPose(); draw(); }
+function undoMove() { const u = !rp && undo.pop(); if (!u) return; POSE[u[0]] = u[1]; CONF[u[0]] = u[2]; part = u[0]; showPose(); draw(); }
 $('core-sel').addEventListener('change', e => pickCore(part, +e.target.value));
 function showCoreSel() {
   const box = $('core-sel'), n = coreCount(part);
@@ -970,7 +1049,7 @@ function showPose(typing) {
   for (const k of AXES) { if (inputs[k] !== typing) inputs[k].value = +q[k].toFixed(4); inputs[k].classList.toggle('moved', !!q[k]); }
   $('moved').textContent = isZero(POSE[part]) ? 'At the original position' : (dist(q) < 0.005 ? 'Turned around this core, which stays in place' : `Moved ${dist(q).toFixed(2)} um from original`) + (pending(part) ? '' : ', confirmed');
   $('pose-reset').disabled = isZero(POSE[part]); $('pose-ok').disabled = !pending(part); $('pose-undo').disabled = !undo.length;
-  showCheck();
+  showCheck(); showAxes(); movedSoon();
 }
 // Origin of the selected part seen from the global origin, in true scale.
 function globalPos(n) {
@@ -1191,7 +1270,7 @@ cvEl.addEventListener('mousedown', e => {
   const [mx, my] = xy(e), W = cvEl.clientWidth, H = cvEl.clientHeight;
   const cube = e.button === 0 ? cubeHit(mx, my, W) : null, { core, hit } = e.button === 0 && !cube ? underPointer(mx, my, W, H) : {};
   if (core) { pickCore(core.n, core.k); return; }                  // only shows the handles, nothing moves
-  if (hit) { pushUndo(); gizmo = { ...hit, lx: mx, ly: my, raw: seen(part)[hit.key] }; }
+  if (hit && !rp) { pushUndo(); gizmo = { ...hit, lx: mx, ly: my, raw: seen(part)[hit.key] }; }
   else if (e.button <= 1) {
     drag = { x: e.clientX, y: e.clientY, mode: cube ? 'cube' : e.shiftKey ? 'orbit' : 'pan', cube, far: 0, left: e.button === 0 };
     if (drag.mode === 'orbit') drag.c = orbitDot = orbitSet || pickPoint(mx, my, W, H) || partsCentre();
@@ -1269,11 +1348,11 @@ $('dhm-setup').addEventListener('change', e => {
   renderForms(); draw(); status(`DHM ${e.target.selectedOptions[0].text}. Press "DHM images" to see it.`); });
 $('lay-dofsrc').addEventListener('change', lensInfo);
 $('dhm-noise').addEventListener('change', e => { params.dhm.phase_noise_rad.value = Number(e.target.value); status(`DHM phase noise ${e.target.value} rad. Press "DHM images" to use it.`); });
-$('save').addEventListener('click', async () => { try { const j = await api('/api/save', params); status('Settings saved: ' + j.path); } catch (e) { status('Settings not saved: ' + e.message); } });
+$('save').addEventListener('click', async () => { try { const j = await api('/api/save', params); status('Settings saved: ' + j.path); logEv('INFO', 'Part values saved'); } catch (e) { status('Settings not saved: ' + e.message); logEv('ERR', 'Part values not saved: ' + e.message); } });
 $('reset').addEventListener('click', async () => {
   if (!$('reset').dataset.sure) { $('reset').dataset.sure = 1; $('reset').textContent = 'Click again to reset'; setTimeout(() => { delete $('reset').dataset.sure; $('reset').textContent = 'Reset to defaults'; }, 4000); return; }
   delete $('reset').dataset.sure; $('reset').textContent = 'Reset to defaults';
-  try { await api('/api/reset', {}); fitDone = false; $('pic-preset').value = ''; await loadParams(); status('Settings are back to the defaults'); } catch (e) { status('Reset failed: ' + e.message); }
+  try { await api('/api/reset', {}); fitDone = false; $('pic-preset').value = ''; await loadParams(); done.dhm = done.find = false; showSteps(); status('Settings are back to the defaults'); logEv('INFO', 'Part values back to the defaults'); } catch (e) { status('Reset failed: ' + e.message); }
 });
 $('dhm').addEventListener('click', async () => {
   const pose = Object.fromEntries(['pic', 'mla', 'fau'].map(n => [n, activePose(n)])), tilt = ['pic', facingPart()].some(n => pose[n].p || pose[n].r), btn = $('dhm');
@@ -1286,7 +1365,9 @@ $('dhm').addEventListener('click', async () => {
     d.pose_notes.forEach(li);
     li(`Waveguide phase step ${s.wg_step_rad.toFixed(2)} rad, noise ${s.noise_rad} rad. Wavelength ${s.wavelength_nm} nm, pixel ${s.grid_dx_um.toFixed(2)} um, ${s.lens ? `lens ${s.lens.M}x NA ${s.lens.NA}, focus depth ${s.lens.dof_um.toFixed(1)} um` : `sensor at ${s.sensor_distance_um} um (assumed)`}.`);
     li((mlaOn() ? `Grey pixels: lens rim too steep to resolve, ${(100 * s.alias_fraction).toFixed(1)} % of the image. ` : '') + 'One top view cannot separate top and bottom surfaces.');
-  } catch (e) { $('dhmhead').textContent = 'DHM images failed: ' + e.message; }
+    done.dhm = true; showSteps(); logEv('INFO', `DHM image made (${lensOptics() ? 'with lens' : 'lensless'}, noise ${s.noise_rad} rad)`);
+    recFrame({ dhm: { head: $('dhmhead').textContent, images: $('dhmimgs').innerHTML, text: $('dhmtxt').innerHTML } });
+  } catch (e) { $('dhmhead').textContent = 'DHM images failed: ' + e.message; logEv('ERR', 'DHM images failed: ' + e.message); }
   btn.disabled = false;
 });
 $('findwg').addEventListener('click', async () => {
@@ -1298,7 +1379,8 @@ $('findwg').addEventListener('click', async () => {
     for (const n of FOUNDPARTS()) d[n] = await api('/api/waveguides', { params, part: n, pose: { [n]: activePose(n) } });
     found = { d, key, head: Object.entries(d).map(([n, r]) => `${n.toUpperCase()}: ${r.found} of ${r.in_view} found`).join(', ') };
     showFound(d); $('wghead').textContent = found.head; zoomFound();
-  } catch (e) { $('wghead').textContent = 'Find cores failed: ' + e.message; }
+    done.find = true; showSteps(); logEv('INFO', 'Cores found. ' + found.head); recFrame({ found });
+  } catch (e) { $('wghead').textContent = 'Find cores failed: ' + e.message; logEv('ERR', 'Find cores failed: ' + e.message); }
   btn.disabled = false; draw();
 });
 $('analyse').addEventListener('click', async () => {
@@ -1311,13 +1393,260 @@ $('analyse').addEventListener('click', async () => {
       out.push(n.toUpperCase(), `  normal error: median ${m.normals.median_deg.toFixed(2)} deg, 95 % below ${m.normals.p95_deg.toFixed(2)} deg`, `  edges: precision ${m.edges.precision.toFixed(3)}, recall ${m.edges.recall.toFixed(3)}, F1 ${m.edges.f1.toFixed(3)}`);
       for (const [l, r] of Object.entries(d.roughness)) out.push(`  ${l}: Rq ${r.Sq_nm.toFixed(2)} nm, Ra ${r.Sa_nm.toFixed(2)} nm`);
     }
-    $('results').textContent = out.join('\n'); $('resbox').hidden = false; status('');
-  } catch (e) { status('Analysis failed: ' + e.message); }
+    $('results').textContent = out.join('\n'); $('resbox').hidden = false; status(''); logEv('INFO', 'Surface analysis done');
+  } catch (e) { status('Analysis failed: ' + e.message); logEv('ERR', 'Surface analysis failed: ' + e.message); }
   btn.disabled = false; draw();
 });
 
+// ---------- events, steps, axis states ----------
+const done = { values: false, dhm: false, find: false, checked: false, fau: false };
+const events = [];
+let rec = null, rp = null;                                  // recording in progress, replay in progress
+const NEAR_FROM = 0.8;                                      // "NEAR" from 80 % of a limit
+const clock = t => new Date(t).toLocaleTimeString('en-GB');
+function evRow(e) {
+  const r = document.createElement('div'), t = document.createElement('time'), l = document.createElement('span'), x = document.createElement('span');
+  r.className = 'ev'; t.textContent = clock(e.t); l.className = 'lv ' + e.level; l.textContent = e.level; x.textContent = e.text;
+  r.append(t, l, x); return r;
+}
+function showLog(list) { const box = $('loglist'); box.replaceChildren(...list.map(evRow)); box.scrollTop = box.scrollHeight; }
+function logEv(level, text) {
+  if (rp) return;
+  const e = { t: Date.now(), level, text }; events.push(e); if (rec) rec.pending.push(e);
+  if (events.length > 500) events.shift();
+  const box = $('loglist'); box.appendChild(evRow(e)); if (box.children.length > 500) box.firstChild.remove(); box.scrollTop = box.scrollHeight;
+}
+// Limits belong to the part that faces the PIC (the MLA), measured from the PIC, as in "Alignment check".
+function axisStates() {
+  const out = {};
+  if (!checkSpec || !params || !axesSpec) return out;
+  const q = relativePose();
+  for (const c of checkSpec.rows) {
+    const v = Math.hypot(...c.keys.map(k => q[k])), st = v > c.limit + 1e-9 ? 'OUT' : v > NEAR_FROM * c.limit ? 'NEAR' : 'OK';
+    for (const k of c.keys) out[k] = { st, v, c };
+  }
+  return out;
+}
+const outside = () => checkSpec ? checkSpec.rows.filter(c => axisStates()[c.keys[0]] && axisStates()[c.keys[0]].st === 'OUT') : [];
+function showAxes() {
+  if (!checkSpec || !params) return;
+  const has = part === facingPart(), S = axisStates();
+  $('limhead').textContent = has ? 'Limit (1 dB)' : 'Limit';
+  for (const k of AXES) {
+    const s = has && S[k], lim = $('lim-' + k), st = $('st-' + k);
+    lim.textContent = s ? '\u00B1' + s.c.limit + (s.c.keys.length > 1 ? ' *' : '') : '-';
+    lim.title = s ? s.c.from : ''; st.textContent = s ? s.st : part === 'pic' ? '' : 'no limit yet';
+    st.className = 'pill ' + (s ? s.st : 'none'); st.title = s ? `Off by ${+s.v.toFixed(3)} ${s.c.unit} from its place at the PIC` : '';
+    if (!s && part !== 'pic') st.textContent = '-';
+  }
+  const n = $('axisnote'), name = facingPart().toUpperCase(), out = outside();
+  n.hidden = part === 'pic'; n.className = !has ? 'hint' : out.length ? 'bad' : 'ok';
+  n.textContent = !has ? `${part.toUpperCase()}: no limit yet. Limits exist only for the ${name}.`
+    : (out.length ? `${name} not aligned: outside limit in ${out.map(c => c.name).join(', ')}` : `${name}: all axes inside the limits`)
+    + (checkSpec.rows.some(c => c.keys.length > 1) ? '. * X and Y count together.' : '');
+  showSteps();
+}
+function showSteps() {
+  const out = outside(), isDone = { values: done.values, dhm: done.dhm, find: done.find, mla: done.checked && !out.length, fau: done.fau };
+  let cur = null;
+  for (const e of document.querySelectorAll('.step[data-step]')) {
+    if (e.hidden) continue;
+    const ok = isDone[e.dataset.step]; if (!ok && !cur) cur = e;
+    e.classList.toggle('done', !!ok); e.classList.toggle('cur', e === cur);
+    e.querySelector('.n').textContent = ok ? '\u2713' : { values: 1, dhm: 2, find: 3, mla: 4, fau: 5 }[e.dataset.step];
+  }
+  $('st-mla').textContent = out.length ? `${out.length} limit${out.length > 1 ? 's' : ''} not met` : 'Inside all limits' + (done.checked ? '' : '. Press Check MLA');
+}
+// A move is written to the list once it stops (a drag gives one line, not hundreds).
+let moveTimer = null, lastPose = null, lastState = {};
+const poseCopy = () => Object.fromEntries(['pic', 'mla', 'fau'].map(n => [n, { ...POSE[n] }]));
+function movedSoon() { if (rp || !params) return; clearTimeout(moveTimer); moveTimer = setTimeout(logMoves, 600); }
+function logMoves() {
+  clearTimeout(moveTimer);
+  if (rp || !params) return;
+  lastPose = lastPose || Object.fromEntries(['pic', 'mla', 'fau'].map(n => [n, zeroPose()]));
+  let moved = false;
+  for (const n of ['pic', 'mla', 'fau']) {
+    const d = AXES.map(k => [k, +(POSE[n][k] - lastPose[n][k]).toFixed(3)]).filter(x => x[1]);
+    if (!d.length) continue;
+    moved = true; logEv('INFO', `${n.toUpperCase()} moved: ` + d.map(([k, v]) => `${AXNAME[k]} ${v > 0 ? '+' : ''}${v} ${isAngle(k) ? 'deg' : 'um'}`).join(', '));
+  }
+  lastPose = poseCopy();
+  if (checkSpec) {
+    const S = axisStates();
+    for (const c of checkSpec.rows) {
+      const s = S[c.keys[0]]; if (!s) continue;
+      const was = lastState[c.key] || 'OK';
+      if (s.st !== was) logEv(s.st, `${facingPart().toUpperCase()} ${c.name} is off by ${+s.v.toFixed(3)} ${c.unit}, limit ${c.limit} ${c.unit}`);
+      lastState[c.key] = s.st;
+    }
+  }
+  if (moved) recFrame();
+}
+$('check-mla').addEventListener('click', () => {
+  if (part !== 'mla') document.querySelector('[data-part=mla]').click();
+  if (!$('check-on').checked) $('check-on').click();
+  logMoves(); done.checked = true; showPanel('tools', true); showSteps();
+  const out = outside();
+  logEv(out.length ? 'OUT' : 'OK', out.length ? 'MLA check: not aligned (' + out.map(c => c.name).join(', ') + ')' : 'MLA check: all inside the limits');
+  recFrame(); $('check').scrollIntoView({ block: 'nearest' });
+});
+for (const e of document.querySelectorAll('.step[data-step]')) e.addEventListener('click', ev => {
+  const k = e.dataset.step;
+  if (k === 'values') { done.values = true; openSettings(true); showSteps(); ev.stopPropagation(); }
+  if ((k === 'mla' || k === 'fau') && !ev.target.closest('button')) { document.querySelector(`[data-part=${k}]`).click(); showPanel('tools', true); }
+});
+$('startover').addEventListener('click', () => {
+  if (rp) return;
+  for (const n of ['pic', 'mla', 'fau']) { POSE[n] = zeroPose(); CONF[n] = zeroPose(); sel[n] = 0; }
+  undo.length = 0; picked = false; picLocked = true; found = null; lastPose = null; lastState = {}; clearTimeout(moveTimer);
+  Object.assign(done, { values: false, dhm: false, find: false, checked: false, fau: false });
+  for (const id of ['dhmbox', 'wgbox']) $(id).hidden = true;
+  if ($('check-on').checked) $('check-on').click();
+  if (mlaOn()) document.querySelector('[data-part=mla]').click();
+  fitDone = false; showPose(); showSteps(); draw(); clearTimeout(moveTimer); lastPose = poseCopy();
+  logEv('INFO', 'Start over: parts at the start, part values kept'); recFrame();
+});
+$('log-save').addEventListener('click', async () => {
+  const list = rp ? rp.run.frames.slice(0, rp.k + 1).flatMap(f => f.events) : events;
+  try { const j = await api('/api/log', { text: list.map(e => `${clock(e.t)}  ${e.level.padEnd(4)}  ${e.text}`).join('\r\n') + '\r\n' }); status('Event list saved: ' + j.path); }
+  catch (e) { status('Event list not saved: ' + e.message); }
+});
+
+// ---------- panels, pop-ups, settings ----------
+function openSettings(open) { $('side').hidden = !open; $('btn-settings').setAttribute('aria-expanded', open); }
+$('btn-settings').addEventListener('click', () => { const open = $('side').hidden; openSettings(open); if (open) { done.values = true; showSteps(); } });
+$('side-close').addEventListener('click', () => openSettings(false));
+const POPS = { 'btn-panels': 'pop-panels', 'btn-help': 'pop-help', 'btn-view': 'pop-view', replay: 'pop-replay' };
+function closePops(but) { for (const [b, p] of Object.entries(POPS)) if (p !== but) { $(p).hidden = true; $(b).setAttribute('aria-expanded', false); } }
+function openPop(b) {
+  const p = $(POPS[b]), open = p.hidden; closePops(); p.hidden = !open; $(b).setAttribute('aria-expanded', open);
+  if (!open) return;
+  const r = $(b).getBoundingClientRect();
+  p.style.top = r.bottom + 4 + 'px'; p.style.left = Math.max(6, Math.min(r.left, window.innerWidth - p.offsetWidth - 6)) + 'px';
+}
+for (const b of ['btn-panels', 'btn-help', 'btn-view']) $(b).addEventListener('click', () => openPop(b));
+window.addEventListener('mousedown', e => { if (!e.target.closest('.pop') && !Object.keys(POPS).some(b => $(b).contains(e.target))) closePops(); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { closePops(); openSettings(false); } });
+// Layout: which panels show and how big they are. Kept in this browser window only.
+const SIZES = { steps: ['width', 1, 170, 420], tools: ['width', -1, 300, 520], log: ['height', -1, 60, 420] };
+let layout = {};
+try { layout = JSON.parse(localStorage.getItem('layout')) || {}; } catch (e) { layout = {}; }
+function applyLayout() {
+  for (const [n, [dim]] of Object.entries(SIZES)) {
+    const hide = !!(layout[n] && layout[n].hide);
+    $(n).hidden = hide; $(n).style[dim] = layout[n] && layout[n].size ? layout[n].size + 'px' : '';
+    document.querySelector(`[data-drag=${n}]`).hidden = hide;
+    document.querySelector(`[data-panel=${n}]`).checked = !hide;
+  }
+  try { localStorage.setItem('layout', JSON.stringify(layout)); } catch (e) { /* not kept */ }
+}
+function showPanel(n, show) { layout[n] = { ...layout[n], hide: !show }; applyLayout(); }
+for (const b of document.querySelectorAll('[data-hide]')) b.addEventListener('click', () => { showPanel(b.dataset.hide, false); status('Panel hidden. Bring it back with "Panels" at the top.'); });
+for (const c of document.querySelectorAll('[data-panel]')) c.addEventListener('change', () => showPanel(c.dataset.panel, c.checked));
+$('layout-reset').addEventListener('click', () => { layout = {}; applyLayout(); });
+for (const d of document.querySelectorAll('[data-drag]')) d.addEventListener('mousedown', e => {
+  e.preventDefault();
+  const n = d.dataset.drag, [dim, way, min, max] = SIZES[n], xy0 = dim === 'width' ? 'clientX' : 'clientY', from = e[xy0], size = $(n).getBoundingClientRect()[dim];
+  const move = m => { layout[n] = { ...layout[n], size: Math.round(Math.max(min, Math.min(max, size + way * (m[xy0] - from)))) }; applyLayout(); };
+  const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+  window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+});
+applyLayout();
+
+// ---------- record and replay ----------
+const snapshot = () => ({ pose: poseCopy(), conf: Object.fromEntries(['pic', 'mla', 'fau'].map(n => [n, { ...CONF[n] }])), sel: { ...sel }, part, picLocked, done: { ...done }, check: $('check-on').checked });
+function recFrame(extra = {}) {
+  if (!rec || rp) return;
+  rec.run.frames.push({ t: Date.now(), ...snapshot(), events: rec.pending.splice(0), ...extra });
+}
+$('rec').addEventListener('click', async () => {
+  if (rp || !params) return;
+  const btn = $('rec');
+  if (!rec) {
+    logMoves();
+    rec = { run: { format: 1, params: JSON.parse(JSON.stringify(params)), frames: [] }, pending: [] };
+    btn.textContent = '\u25A0 Stop recording'; btn.classList.add('on'); logEv('INFO', 'Recording started'); recFrame();
+    return;
+  }
+  logMoves(); logEv('INFO', 'Recording stopped'); recFrame();
+  btn.disabled = true;
+  try {
+    const j = await api('/api/recordings', rec.run);
+    rec = null; btn.textContent = '\u25CF Record run'; btn.classList.remove('on');
+    status('Run saved: ' + j.path); logEv('INFO', 'Run saved as ' + runTitle(j.name));
+  } catch (e) { status('Run not saved: ' + e.message); logEv('ERR', 'Run not saved: ' + e.message + '. Press Stop recording again'); }
+  btn.disabled = false;
+});
+const runTitle = n => n.replace(/^run-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)(-\d+)?$/, (m, y, mo, d, h, mi, s, i) => `run of ${d}/${mo}/${y} ${h}:${mi}:${s}${i ? ' (' + i.slice(1) + ')' : ''}`);
+$('replay').addEventListener('click', async () => {
+  const box = $('pop-replay');
+  if (!box.hidden) { closePops(); return; }
+  box.textContent = 'Loading'; openPop('replay');
+  try {
+    const names = (await api('/api/recordings')).names;
+    box.textContent = names.length ? '' : 'No saved runs yet. Press "Record run", move the parts, then "Stop recording".';
+    for (const n of names) { const b = document.createElement('button'); b.className = 'item'; b.textContent = runTitle(n); b.addEventListener('click', () => openRun(n)); box.appendChild(b); }
+  } catch (e) { box.textContent = 'Saved runs not loaded: ' + e.message; }
+});
+async function openRun(name) {
+  closePops();
+  if (rec) { status('Stop the recording before a replay'); logEv('INFO', 'Stop the recording before a replay'); return; }
+  try {
+    const run = await api('/api/recordings/' + name);
+    if (!run.frames || !run.frames.length) throw new Error('empty run');
+    logMoves();
+    const back = rp ? rp.back : { ...snapshot(), found, dhm: { head: $('dhmhead').textContent, images: $('dhmimgs').innerHTML, text: $('dhmtxt').innerHTML }, dhmOpen: !$('dhmbox').hidden, wgOpen: !$('wgbox').hidden };
+    stopPlay(); rp = { run, name, back, k: 0, timer: null, same: JSON.stringify(run.params.mla) + JSON.stringify(run.params.pic) + JSON.stringify(run.params.fau) === JSON.stringify(params.mla) + JSON.stringify(params.pic) + JSON.stringify(params.fau) };
+    document.body.classList.add('replaying'); openSettings(false);
+    $('replaybar').hidden = false; $('rp-name').textContent = 'Replay: ' + runTitle(name); $('rp-k').max = run.frames.length - 1;
+    status(rp.same ? 'Replay. Your settings are not changed.' : 'Replay: part values differ from the ones in this run. The moves are shown on today\'s parts.');
+    showFrame(0);
+  } catch (e) { status('Run not opened: ' + e.message); }
+}
+function putState(f) {
+  for (const n of ['pic', 'mla', 'fau']) { POSE[n] = { ...f.pose[n] }; CONF[n] = { ...f.conf[n] }; }
+  Object.assign(sel, f.sel); part = f.part; picLocked = f.picLocked; Object.assign(done, f.done); picked = false;
+  $('check-on').checked = f.check;
+}
+function showDhm(d) { $('dhmhead').textContent = d.head; $('dhmimgs').innerHTML = d.images; $('dhmtxt').innerHTML = d.text; }
+// the saved run is a file: show only our own image tags and list lines from it, never other markup
+function cleanDhm(d) {
+  const doc = h => new DOMParser().parseFromString(String(h), 'text/html');
+  const img = [...doc(d.images).querySelectorAll('img')].filter(i => i.src.startsWith('data:image/png;base64,')).map(i => { const e = document.createElement('img'); e.src = i.src; e.alt = e.title = i.title; return e.outerHTML; }).join('');
+  const li = [...doc(d.text).querySelectorAll('li')].map(x => { const e = document.createElement('li'); e.textContent = x.textContent; return e.outerHTML; }).join('');
+  return { head: String(d.head), images: img, text: li };
+}
+function showFrame(k) {
+  const F = rp.run.frames; rp.k = Math.max(0, Math.min(F.length - 1, k));
+  putState(F[rp.k]);
+  const upTo = F.slice(0, rp.k + 1), dhm = [...upTo].reverse().find(f => f.dhm), fnd = [...upTo].reverse().find(f => f.found);
+  $('dhmbox').hidden = !F[rp.k].dhm; if (dhm) showDhm(cleanDhm(dhm.dhm));
+  $('wgbox').hidden = !F[rp.k].found;
+  if (fnd && F[rp.k].found) { found = fnd.found; $('wgbody').textContent = ''; showFound(found.d); $('wghead').textContent = found.head; } else found = null;
+  showLog(upTo.flatMap(f => f.events));
+  $('rp-k').value = rp.k; $('rp-pos').textContent = `step ${rp.k + 1} of ${F.length}`;
+  showPose(); showSteps(); draw();
+}
+function stopPlay() { if (rp) { clearInterval(rp.timer); rp.timer = null; } $('rp-play').textContent = '\u25B6 Play'; }
+$('rp-play').addEventListener('click', () => {
+  if (rp.timer) return stopPlay();
+  if (rp.k >= rp.run.frames.length - 1) showFrame(0);
+  $('rp-play').textContent = '\u23F8 Pause';
+  rp.timer = setInterval(() => { showFrame(rp.k + 1); if (rp.k >= rp.run.frames.length - 1) stopPlay(); }, 1000);
+});
+$('rp-prev').addEventListener('click', () => { stopPlay(); showFrame(rp.k - 1); });
+$('rp-next').addEventListener('click', () => { stopPlay(); showFrame(rp.k + 1); });
+$('rp-k').addEventListener('input', e => { stopPlay(); showFrame(+e.target.value); });
+$('rp-close').addEventListener('click', () => {
+  stopPlay(); const b = rp.back; putState(b); found = b.found; showDhm(b.dhm); $('dhmbox').hidden = !b.dhmOpen; $('wgbox').hidden = !b.wgOpen;
+  if (found) { $('wgbody').textContent = ''; showFound(found.d); }
+  rp = null; document.body.classList.remove('replaying'); $('replaybar').hidden = true;
+  showLog(events); showPose(); showSteps(); draw(); status('Replay closed');
+});
+
 showPose();
-api('/api/alignment-check').then(j => { checkSpec = j; showCheck(); }).catch(() => {});
+api('/api/alignment-check').then(j => { checkSpec = j; showCheck(); showAxes(); }).catch(() => {});
 loadParams().catch(e => status('Settings not loaded: ' + e.message));
 </script>
 </body>

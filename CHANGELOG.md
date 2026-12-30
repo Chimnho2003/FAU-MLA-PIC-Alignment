@@ -2,6 +2,16 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.36 (2026-12-30 17:35 Taipei)
+
+- New screen. Alignment steps on the left, the 3D view in the middle, all six axes on the right, events and warnings
+  at the bottom.
+- The axis table shows each limit and says OK, NEAR (from 80 % of the limit) or OUT. Only the MLA has limits.
+- "Record run" saves a run and "Replay" plays it again. Replay does not change your part values.
+- "Start over" puts the parts back and resets the steps. Part values stay.
+- Settings and mouse help open with a button. Panels can be hidden and resized ("Panels" at the top).
+- "DHM images" and "Find cores" are now in steps 2 and 3. The simulation and its numbers are unchanged.
+
 ## v1.35 (2026-12-29 20:38 Taipei)
 
 - The GitHub page shows the MLA again: new pictures, a new moving picture and new text for PIC, MLA and FAU.

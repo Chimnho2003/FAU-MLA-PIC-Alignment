@@ -8,6 +8,8 @@ import argparse
 import copy
 import json
 import os
+import re
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -26,6 +28,26 @@ VERSION = "v" + VERSION_FILE.read_text(encoding="utf-8").strip() if VERSION_FILE
 # the desktop app sets these to a per-user folder (settings and status survive updates)
 USER_PATH = Path(os.environ.get("FAU_PIC_USER_FILE") or ROOT / "params" / "user.json")
 RUNTIME_DIR = Path(os.environ.get("FAU_PIC_RUNTIME_DIR") or ROOT / "runtime")
+# recorded runs (run-YYYYmmdd-HHMMSS.json) and saved event lists; in the program's per-user folder, so updates keep them
+RUN_NAME = re.compile(r"run-\d{8}-\d{6}(-\d+)?")
+
+
+def recordings_dir():
+    return RUNTIME_DIR / "recordings"
+
+
+def save_new(folder, stem, suffix, text):
+    """Write a new file, never over an old one. Returns its path."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for i in range(1, 1000):
+        path = folder / f"{stem}{suffix}" if i == 1 else folder / f"{stem}-{i}{suffix}"
+        try:
+            with open(path, "x", encoding="utf-8") as f:
+                f.write(text)
+            return path
+        except FileExistsError:
+            continue
+    raise ValueError("too many files with the same time")
 
 # Old default values that a saved file may still carry. A saved value equal to one of these was not a
 # choice of the user, so the new default replaces it.
@@ -180,6 +202,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, json.loads(allowed[name].read_text(encoding="utf-8")))
             else:
                 self._send(404, "not found", "text/plain")
+        elif self.path == "/api/recordings":
+            names = sorted((p.stem for p in recordings_dir().glob("run-*.json") if RUN_NAME.fullmatch(p.stem)), reverse=True)
+            self._json(200, {"names": names})
+        elif self.path.startswith("/api/recordings/"):
+            name = self.path[len("/api/recordings/"):]
+            path = recordings_dir() / f"{name}.json"
+            if RUN_NAME.fullmatch(name) and path.is_file():
+                self._send(200, path.read_bytes(), "application/json")
+            else:
+                self._send(404, "not found", "text/plain")
         elif self.path == "/api/axes":
             self._json(200, axes.for_viewer())
         elif self.path == "/api/alignment-check":
@@ -220,6 +252,16 @@ class Handler(BaseHTTPRequestHandler):
                 with open(USER_PATH, "w", encoding="utf-8") as f:
                     json.dump(data, f, indent=2, ensure_ascii=False)
                 self._json(200, {"path": str(USER_PATH)})
+            elif self.path == "/api/recordings":
+                body = self._body()
+                if not isinstance(body.get("frames"), list):
+                    raise ValueError("no frames")
+                path = save_new(recordings_dir(), time.strftime("run-%Y%m%d-%H%M%S"), ".json", json.dumps(body))
+                self._json(200, {"name": path.stem, "path": str(path)})
+            elif self.path == "/api/log":
+                path = save_new(RUNTIME_DIR / "event lists", time.strftime("events-%Y%m%d-%H%M%S"), ".txt",
+                                str(self._body()["text"]))
+                self._json(200, {"path": str(path)})
             elif self.path == "/api/reset":
                 if USER_PATH.exists():
                     USER_PATH.unlink()
@@ -251,8 +293,7 @@ def main(argv=None):
     ap.add_argument("--commit", default=None, help="commit this server runs (set by launcher.py)")
     args = ap.parse_args(argv)
     RUNNING_COMMIT = args.commit or _git_head()
-    import time as _time
-    STARTED = _time.strftime("%Y-%m-%d %H:%M:%S")
+    STARTED = time.strftime("%Y-%m-%d %H:%M:%S")
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = f"http://127.0.0.1:{args.port}/"
     print(f"Serving {url}  (Ctrl+C to stop)")

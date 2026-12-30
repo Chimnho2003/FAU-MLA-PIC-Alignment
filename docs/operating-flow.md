@@ -11,7 +11,7 @@ The app runs a small web server on your own computer. The page in `web/index.htm
 | Open the app, change a setting | `/api/generate` | `geometry.py` | 3D points of the PIC, the two MLAs and the FAU |
 | **DHM images** | `/api/dhm` | `dhm.py` | Simulated amplitude and phase images of the PIC and the first MLA |
 | **Find cores** | `/api/waveguides`, once for each part | `waveguide_find.py`, `waveguide_fit.py` | 3D positions of waveguides and fibres, and their errors |
-| **Move part**: type a value, drag a handle, or choose a fibre or waveguide by its number | none, runs in the page | `web/index.html` | The part moves on six axes, around the chosen core |
+| **Axes** panel: type a value, drag a handle, or choose a fibre or waveguide by its number | none, runs in the page | `web/index.html` | The part moves on six axes, around the chosen core |
 | **Analyse surface** | `/api/analyze` | `analysis.py` | Surface normals, roughness and edges |
 | **Alignment check** | `/api/alignment-check` | limits in `dhm.py` | Position of the first MLA compared with its limits |
 
