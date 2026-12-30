@@ -13,7 +13,7 @@ def rep(old, new):
 
 rep('FROM_REF = "1e6cd40"', 'FROM_REF = "3a64742"')
 rep('return self.js(f"(() => {{ const e = document.querySelector(\'{selector}\'); if (!e) return null;"',
-    'return self.js(f"(() => {{ const e = document.querySelector(\'{selector}\'); if (!e) return null; e.scrollIntoView({{block: \'nearest\'}});"')
+    'return self.js(f"(() => {{ const e = document.querySelector(\'{selector}\'); if (!e) return null; e.scrollIntoView({{block: \'center\'}});"')
 rep('''            r["5_dhm_images"] = dhm_check(page, lambda name: desktop_shot(out / f"window_{name}.png"))
 ''', '''            r["5_dhm_images"] = dhm_check(page, lambda name: desktop_shot(out / f"window_{name}.png"))
             r["5_new_screen"] = ui_check(page, lambda name: desktop_shot(out / f"window_{name}.png"), data5 / "PML CPO")
@@ -29,16 +29,16 @@ rep('''def serve_release(setup, manifest):''', '''def ui_check(page, shot, base)
     click("#rec")
     click("[data-part=mla]")
     page.js("$('step-um').value = '10'")
-    click("#pose button[aria-label='Y plus one step']")
+    click('#pose button[aria-label="Y plus one step"]')
     res["past_limit"] = page.js("({y: $('st-y').textContent, z: $('st-z').textContent, note: $('axisnote').textContent})")
     assert res["past_limit"]["y"] == "OUT" and res["past_limit"]["z"] == "OK", res
     click("#check-mla")
     assert page.js("$('check-on').checked && !document.querySelector('[data-step=mla]').classList.contains('done')"), "check"
     shot("new_past_limit")
-    click("#pose button[aria-label='Y minus one step']")
+    click('#pose button[aria-label="Y minus one step"]')
     click("#check-mla")
     assert page.js("document.querySelector('[data-step=mla]').classList.contains('done')"), "step 4 not done"
-    click("#pose button[aria-label='Z plus one step']")
+    click('#pose button[aria-label="Z plus one step"]')
     click("#rec")
     res["saved"] = wait("the saved run", lambda: sorted(x.name for x in (base / "runtime" / "recordings").glob("run-*.json")), 30)
     # hide, show and resize panels

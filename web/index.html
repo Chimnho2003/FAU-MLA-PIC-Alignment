@@ -1489,7 +1489,7 @@ $('check-mla').addEventListener('click', () => {
   logMoves(); done.checked = true; showPanel('tools', true); showSteps();
   const out = outside();
   logEv(out.length ? 'OUT' : 'OK', out.length ? 'MLA check: not aligned (' + out.map(c => c.name).join(', ') + ')' : 'MLA check: all inside the limits');
-  recFrame(); $('check').scrollIntoView({ block: 'nearest' });
+  recFrame();
 });
 for (const e of document.querySelectorAll('.step[data-step]')) e.addEventListener('click', ev => {
   const k = e.dataset.step;
