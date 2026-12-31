@@ -274,6 +274,7 @@
         <label style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><span id="core-label">Fibre</span><select id="core-sel" style="width:auto"></select><span class="hint">shows its handles</span></label>
         <div class="pose" id="pose"><span class="th">Axis</span><span class="th" style="grid-column:span 4">Change from start</span><span class="th" id="limhead">Limit</span><span class="th">State</span></div>
         <p id="axisnote" hidden></p>
+        <p class="hint" id="limused"></p>
         <div class="steps">
           <label>Step, um<select id="step-um"><option>0.1</option><option selected>1</option><option>10</option><option>100</option></select></label>
           <label>Step, deg<select id="step-deg"><option>0.01</option><option selected>0.1</option><option>1</option></select></label>
@@ -301,7 +302,7 @@ const $ = id => document.getElementById(id);
 let params = null;
 let clouds = null;         // { pic, mla, fau }: points in each part's own frame
 let analysed = false;      // clouds come from "Analyse surface" (edge and normal error per point)
-let checkSpec = null;
+let chk = null;            // alignment check from the server (alignment.py): limits, how far off, states
 const HOME = { yaw: 50, elev: 28, roll: 0 };           // the lens side faces the viewer, the global origin stands clear at the right
 const view = { ox: 0, oy: 0, scale: 0.1, persp: true, ...HOME };
 let fitDone = false, touched = false;                 // touched: the user zoomed or panned, so a resize keeps the view
@@ -335,6 +336,7 @@ const on = { 'show-pic': true, 'show-mla': false, 'show-fau': true, 'lay-grid': 
 // ---------- settings form ----------
 const isLeaf = o => o && typeof o === 'object' && 'value' in o && 'tag' in o;
 const LAB = {
+  mode_field_um: 'Light spot at the facet (um)', lens_focal_length_1550_um: 'Lens focal length (um)',
   waveguide_facet_width_um: 'Waveguide width at facet (um)', waveguide_taper_length_um: 'Taper length, facet to channel (um)',
   waveguide_width_um: 'Waveguide width (um)', waveguide_height_um: 'Waveguide height (um)',
   core_height_um: 'Core centre depth below top (um)', lower_cladding_um: 'Lower cladding (um)',
@@ -421,13 +423,16 @@ function renderForms() {
   sel.replaceChildren(...list.map(([v, t]) => new Option(t, v, false, v === now)));
 }
 let genTimer = null;
-function paramsChanged() { done.dhm = done.find = false; showSteps(); clearTimeout(genTimer); genTimer = setTimeout(generate, 350); lensInfo(); draw(); }
+function paramsChanged() { done.dhm = done.find = false; refreshCheck(); clearTimeout(genTimer); genTimer = setTimeout(generate, 350); lensInfo(); draw(); }
 
 // ---------- server ----------
 const status = t => { $('status').textContent = t; };
 async function api(path, body) {
-  const r = await fetch(path, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json();
+  let j;
+  try {
+    const r = await fetch(path, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    j = await r.json();
+  } catch (e) { throw new Error('The app did not answer. Close it and open it again.'); }
   if (j.error) throw new Error(j.error);
   return j;
 }
@@ -823,6 +828,7 @@ function showFound(res) {
   const one = n === 'fau' ? 'Fibre core' : 'Waveguide';
   el('h3', `${n === 'fau' ? 'FAU fibre cores' : 'PIC waveguides'}: found ${d.found} of ${d.in_view} in view (${d.count} in total)`);
   el('div', d.setup + (d.false ? `. ${d.false} false detection(s)` : ''));
+  if (d.message) el('div', d.message).className = 'bad';
   last = d;
   if (d.found) el('div', `Typical error: sideways ${d.rms_sideways_um.toFixed(3)} um, height ${d.rms_height_um.toFixed(2)} um (simulation, ideal).`);
   const t = el('table'), head = el('tr', undefined, t);
@@ -1031,7 +1037,11 @@ for (const k of AXES) {
   const st = document.createElement('span'); st.className = 'pill'; st.id = 'st-' + k;
   $('pose').append(lab, btn(-1, '\u2212'), inp, btn(1, '+'), u, lim, st);
 }
-function confirmMove() { if (rp || !pending(part)) return; CONF[part] = { ...POSE[part] }; if (part === 'fau') done.fau = true; logMoves(); logEv('INFO', part.toUpperCase() + ' position confirmed'); showPose(); draw(); }
+async function confirmMove() {
+  if (rp || !pending(part)) return;
+  const n = part; CONF[n] = { ...POSE[n] }; if (n === 'fau') done.fau = true; showPose(); draw();
+  await logMoves(); logEv('INFO', n.toUpperCase() + ' position confirmed'); recFrame();
+}
 function pushUndo() { undo.push([part, { ...POSE[part] }, { ...CONF[part] }]); if (undo.length > 200) undo.shift(); }
 function undoMove() { const u = !rp && undo.pop(); if (!u) return; POSE[u[0]] = u[1]; CONF[u[0]] = u[2]; part = u[0]; showPose(); draw(); }
 $('core-sel').addEventListener('change', e => pickCore(part, +e.target.value));
@@ -1049,7 +1059,7 @@ function showPose(typing) {
   for (const k of AXES) { if (inputs[k] !== typing) inputs[k].value = +q[k].toFixed(4); inputs[k].classList.toggle('moved', !!q[k]); }
   $('moved').textContent = isZero(POSE[part]) ? 'At the original position' : (dist(q) < 0.005 ? 'Turned around this core, which stays in place' : `Moved ${dist(q).toFixed(2)} um from original`) + (pending(part) ? '' : ', confirmed');
   $('pose-reset').disabled = isZero(POSE[part]); $('pose-ok').disabled = !pending(part); $('pose-undo').disabled = !undo.length;
-  showCheck(); showAxes(); movedSoon();
+  renderCheck(); refreshCheck(); movedSoon();
 }
 // Origin of the selected part seen from the global origin, in true scale.
 function globalPos(n) {
@@ -1062,36 +1072,48 @@ function showGlobal() {
   globalPos(part).forEach((v, i) => { const s = document.createElement('span'), l = document.createElement('b'); l.textContent = AXNAME[AXK[i]] + ' '; l.style.color = GCOL[AXK[i]]; s.append(l, (Math.abs(v) < 0.005 ? 0 : v).toFixed(2).replace('-', '\u2212')); row.append(s); });
   box.append(head, row);
 }
-// Pose of the facing part (FAU, or MLA when shown) seen from the PIC: equals its own change when the PIC has not moved.
+// The alignment check is calculated by the program (alignment.py), in true scale. The page only shows it.
 const facingPart = () => mlaOn() ? 'mla' : 'fau';
-function relativePose() {
-  const n = facingPart(), own = POSE[n];
-  const a = activePose('pic'), b = modelPose(n, POSE[n]); if (isZero(a)) return own;
-  const G = geom(), Ra = rotM(a), Rb = rotM(b), RT = Ra[0].map((_, i) => Ra.map(r => r[i])), pa = pivot('pic', G), pb = pivot(n, G);
-  const w = mulV(RT, [0, 1, 2].map(i => pb[i] + [b.x, b.y, b.z][i] - pa[i] - [a.x, a.y, a.z][i])), R = RT.map(r => [0, 1, 2].map(j => r[0] * Rb[0][j] + r[1] * Rb[1][j] + r[2] * Rb[2][j]));
-  const d = 180 / Math.PI;
-  return userPose(n, { x: w[0] + pa[0] - pb[0], y: w[1] + pa[1] - pb[1], z: w[2] + pa[2] - pb[2], p: -Math.asin(R[2][0]) * d, yw: Math.atan2(R[1][0], R[0][0]) * d, r: Math.atan2(R[2][1], R[2][2]) * d });
+let chkBusy = null, chkDirty = false;
+function refreshCheck() {                  // ask again; one request at a time, the last change always gets its answer
+  if (!params) return Promise.resolve();
+  chkDirty = true;
+  if (!chkBusy) chkBusy = (async () => {
+    while (chkDirty) {
+      chkDirty = false;
+      const pose = { pic: picLocked ? zeroPose() : { ...POSE.pic }, mla: { ...POSE.mla }, fau: { ...POSE.fau } };
+      try { chk = await api('/api/check', { params, pose }); } catch (e) { chk = { rows: [], error: e.message }; }
+      renderCheck();
+    }
+    chkBusy = null;
+  })();
+  return chkBusy;
 }
+function renderCheck() { showCheck(); showAxes(); }
+const usedText = () => chk && chk.used && chk.used.length ? chk.used.map(([k, v]) => `${k} ${v}`).join(', ') : '';
 let checkFrom = false;                                    // the list of sources stays open while the table redraws
 function showCheck() {
   const box = $('check'); box.hidden = !$('check-on').checked;
-  if (box.hidden || !checkSpec || !params) return;
-  const q = relativePose(), tb = document.createElement('table'); tb.className = 'check';
-  const hr = tb.insertRow(); for (const t of [checkSpec.title || 'MLA to PIC', 'Off by', 'Allowed', 'Result']) { const th = document.createElement('th'); th.textContent = t; hr.appendChild(th); }
+  if (box.hidden || !chk) return;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  if (chk.error) { box.replaceChildren(el('p', 'bad', 'Check not possible. ' + chk.error)); return; }
+  const tb = el('table', 'check'), hr = tb.insertRow(); for (const t of [chk.title, 'Off by', 'Allowed', 'Result']) hr.appendChild(el('th', '', t));
   let bad = 0;
-  for (const c of checkSpec.rows) {
-    const v = Math.hypot(...c.keys.map(k => q[k])), ok = v <= c.limit, r = tb.insertRow(), dg = c.unit === 'deg' ? 3 : 2;
-    r.insertCell().textContent = c.name; r.insertCell().textContent = v.toFixed(dg); r.insertCell().textContent = `${c.limit.toFixed(dg)} ${c.unit}`;
+  for (const c of chk.rows) {
+    const ok = c.state !== 'OUT', r = tb.insertRow(), dg = c.unit === 'deg' ? 3 : 2;
+    r.insertCell().textContent = c.name; r.insertCell().textContent = c.value.toFixed(dg); r.insertCell().textContent = `${c.limit} ${c.unit}`;
     const e = r.insertCell(); e.textContent = ok ? '\u2713 OK' : '\u2715 Too far'; e.className = ok ? 'ok' : 'bad'; bad += !ok;
   }
-  const s = document.createElement('p'); s.style.margin = '0 0 6px'; s.className = bad ? 'bad' : 'ok'; s.textContent = bad ? `${bad} of ${checkSpec.rows.length} outside the limit` : 'All inside the limits';
-  const n = document.createElement('p'); n.className = 'hint'; n.textContent = checkSpec.note;
-  const src = document.createElement('details'), sm = document.createElement('summary'), ul = document.createElement('ul');
-  sm.textContent = 'Where each limit comes from'; ul.style.paddingLeft = '16px'; src.className = 'hint'; src.open = checkFrom;
+  const s = el('p', bad ? 'bad' : 'ok', bad ? `${bad} of ${chk.rows.length} outside the limit` : 'All inside the limits'); s.style.margin = '0 0 6px';
+  const parts = [s, tb];
+  if (chk.used.length) parts.push(el('p', 'hint', 'Limits calculated from: ' + usedText() + '. Change them in Settings.'));
+  for (const w of chk.warnings) parts.push(el('p', 'bad', w));
+  const src = el('details', 'hint'), ul = el('ul'); ul.style.paddingLeft = '16px'; src.open = checkFrom;
   src.addEventListener('toggle', () => { checkFrom = src.open; });
-  for (const c of checkSpec.rows) { const li = document.createElement('li'); li.textContent = `${c.name}: ${c.from}`; ul.appendChild(li); }
-  src.append(sm, ul);
-  box.replaceChildren(s, tb, n, src);
+  for (const c of chk.rows) ul.appendChild(el('li', '', `${c.name}: ${c.from}`));
+  src.append(el('summary', '', 'Where each limit comes from'), ul);
+  parts.push(el('p', 'hint', chk.note), src);
+  box.replaceChildren(...parts);
 }
 
 // ---------- view cube with turn arrows ----------
@@ -1328,7 +1350,7 @@ document.querySelectorAll('[data-part]').forEach(b => b.addEventListener('click'
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { $(b.dataset.close).hidden = true; if (b.dataset.close === 'resbox') generate(true); if (b.dataset.close === 'wgbox') draw(); }));
 for (const id of ['lay-mode', 'lay-dofsrc', 'lay-focus', 'mode', 'ghost']) $(id).addEventListener('change', draw);
 $('lay-k').addEventListener('input', draw);
-$('check-on').addEventListener('change', showCheck);
+$('check-on').addEventListener('change', () => { showCheck(); refreshCheck(); });
 $('pose-undo').addEventListener('click', undoMove);
 $('pose-reset').addEventListener('click', () => { pushUndo(); POSE[part] = zeroPose(); CONF[part] = zeroPose(); showPose(); draw(); });
 for (const id of ['pose-ok', 'move-ok']) $(id).addEventListener('click', confirmMove);
@@ -1377,9 +1399,9 @@ $('findwg').addEventListener('click', async () => {
   try {
     const d = {};
     for (const n of FOUNDPARTS()) d[n] = await api('/api/waveguides', { params, part: n, pose: { [n]: activePose(n) } });
-    found = { d, key, head: Object.entries(d).map(([n, r]) => `${n.toUpperCase()}: ${r.found} of ${r.in_view} found`).join(', ') };
+    found = { d, key, head: Object.entries(d).map(([n, r]) => `${n.toUpperCase()}: ` + (r.in_view ? `${r.found} of ${r.in_view} found` : 'not in the camera view')).join(', ') };
     showFound(d); $('wghead').textContent = found.head; zoomFound();
-    done.find = true; showSteps(); logEv('INFO', 'Cores found. ' + found.head); recFrame({ found });
+    done.find = Object.values(d).every(r => r.found > 0); showSteps(); logEv('INFO', 'Cores found. ' + found.head); recFrame({ found });
   } catch (e) { $('wghead').textContent = 'Find cores failed: ' + e.message; logEv('ERR', 'Find cores failed: ' + e.message); }
   btn.disabled = false; draw();
 });
@@ -1419,35 +1441,36 @@ function logEv(level, text) {
 // Limits belong to the part that faces the PIC (the MLA), measured from the PIC, as in "Alignment check".
 function axisStates() {
   const out = {};
-  if (!checkSpec || !params || !axesSpec) return out;
-  const q = relativePose();
-  for (const c of checkSpec.rows) {
-    const v = Math.hypot(...c.keys.map(k => q[k])), st = v > c.limit + 1e-9 ? 'OUT' : v > NEAR_FROM * c.limit ? 'NEAR' : 'OK';
-    for (const k of c.keys) out[k] = { st, v, c };
-  }
+  if (!chk) return out;
+  for (const c of chk.rows) for (const k of c.keys) out[k] = { st: c.state, v: c.value, c };
   return out;
 }
-const outside = () => checkSpec ? checkSpec.rows.filter(c => axisStates()[c.keys[0]] && axisStates()[c.keys[0]].st === 'OUT') : [];
+const outside = () => chk ? chk.rows.filter(c => c.state === 'OUT') : [];
+const checked = () => !!(chk && !chk.error && chk.rows.length);
 function showAxes() {
-  if (!checkSpec || !params) return;
+  if (!params) return;
   const has = part === facingPart(), S = axisStates();
   $('limhead').textContent = has ? 'Limit (1 dB)' : 'Limit';
   for (const k of AXES) {
     const s = has && S[k], lim = $('lim-' + k), st = $('st-' + k);
     lim.textContent = s ? '\u00B1' + s.c.limit + (s.c.keys.length > 1 ? ' *' : '') : '-';
-    lim.title = s ? s.c.from : ''; st.textContent = s ? s.st : part === 'pic' ? '' : 'no limit yet';
+    lim.title = s ? s.c.from : ''; st.textContent = s ? s.st : part === 'pic' ? '' : '-';
     st.className = 'pill ' + (s ? s.st : 'none'); st.title = s ? `Off by ${+s.v.toFixed(3)} ${s.c.unit} from its place at the PIC` : '';
-    if (!s && part !== 'pic') st.textContent = '-';
   }
   const n = $('axisnote'), name = facingPart().toUpperCase(), out = outside();
-  n.hidden = part === 'pic'; n.className = !has ? 'hint' : out.length ? 'bad' : 'ok';
+  n.hidden = part === 'pic'; n.className = !has ? 'hint' : !checked() || out.length ? 'bad' : 'ok';
   n.textContent = !has ? `${part.toUpperCase()}: no limit yet. Limits exist only for the ${name}.`
+    : !checked() ? (chk && chk.error ? 'Check not possible. ' + chk.error : 'Checking')
     : (out.length ? `${name} not aligned: outside limit in ${out.map(c => c.name).join(', ')}` : `${name}: all axes inside the limits`)
-    + (checkSpec.rows.some(c => c.keys.length > 1) ? '. * X and Y count together.' : '');
+    + (chk.rows.some(c => c.keys.length > 1) ? '. * X and Y count together.' : '');
+  $('limused').textContent = has && usedText() ? 'Limits from: ' + usedText() + '.' : '';
   showSteps();
 }
 function showSteps() {
-  const out = outside(), isDone = { values: done.values, dhm: done.dhm, find: done.find, mla: done.checked && !out.length, fau: done.fau };
+  const out = outside(), confirmed = done.fau && !pending('fau');
+  // the FAU gets a tick only when it is confirmed AND a check says it is inside its limits; behind the MLAs it has none yet
+  const isDone = { values: done.values, dhm: done.dhm, find: done.find, mla: done.checked && checked() && !out.length,
+    fau: confirmed && !mlaOn() && checked() && !out.length };
   let cur = null;
   for (const e of document.querySelectorAll('.step[data-step]')) {
     if (e.hidden) continue;
@@ -1455,13 +1478,15 @@ function showSteps() {
     e.classList.toggle('done', !!ok); e.classList.toggle('cur', e === cur);
     e.querySelector('.n').textContent = ok ? '\u2713' : { values: 1, dhm: 2, find: 3, mla: 4, fau: 5 }[e.dataset.step];
   }
-  $('st-mla').textContent = out.length ? `${out.length} limit${out.length > 1 ? 's' : ''} not met` : 'Inside all limits' + (done.checked ? '' : '. Press Check MLA');
+  $('st-mla').textContent = !checked() ? 'Check not possible, see Alignment check' : out.length ? `${out.length} limit${out.length > 1 ? 's' : ''} not met` : 'Inside all limits' + (done.checked ? '' : '. Press Check MLA');
+  $('st-fau').textContent = !confirmed ? 'Move it, then press Confirm' : mlaOn() ? 'Confirmed. Not checked: no FAU limits yet'
+    : !checked() || out.length ? 'Confirmed, outside the limits' : 'Confirmed, inside the limits';
 }
 // A move is written to the list once it stops (a drag gives one line, not hundreds).
 let moveTimer = null, lastPose = null, lastState = {};
 const poseCopy = () => Object.fromEntries(['pic', 'mla', 'fau'].map(n => [n, { ...POSE[n] }]));
 function movedSoon() { if (rp || !params) return; clearTimeout(moveTimer); moveTimer = setTimeout(logMoves, 600); }
-function logMoves() {
+async function logMoves() {
   clearTimeout(moveTimer);
   if (rp || !params) return;
   lastPose = lastPose || Object.fromEntries(['pic', 'mla', 'fau'].map(n => [n, zeroPose()]));
@@ -1472,23 +1497,21 @@ function logMoves() {
     moved = true; logEv('INFO', `${n.toUpperCase()} moved: ` + d.map(([k, v]) => `${AXNAME[k]} ${v > 0 ? '+' : ''}${v} ${isAngle(k) ? 'deg' : 'um'}`).join(', '));
   }
   lastPose = poseCopy();
-  if (checkSpec) {
-    const S = axisStates();
-    for (const c of checkSpec.rows) {
-      const s = S[c.keys[0]]; if (!s) continue;
-      const was = lastState[c.key] || 'OK';
-      if (s.st !== was) logEv(s.st, `${facingPart().toUpperCase()} ${c.name} is off by ${+s.v.toFixed(3)} ${c.unit}, limit ${c.limit} ${c.unit}`);
-      lastState[c.key] = s.st;
-    }
+  await refreshCheck();
+  for (const c of chk ? chk.rows : []) {
+    const was = lastState[c.key] || 'OK';
+    if (c.state !== was) logEv(c.state, `${facingPart().toUpperCase()} ${c.name} is off by ${+c.value.toFixed(3)} ${c.unit}, limit ${c.limit} ${c.unit}`);
+    lastState[c.key] = c.state;
   }
   if (moved) recFrame();
 }
-$('check-mla').addEventListener('click', () => {
+$('check-mla').addEventListener('click', async () => {
   if (part !== 'mla') document.querySelector('[data-part=mla]').click();
   if (!$('check-on').checked) $('check-on').click();
-  logMoves(); done.checked = true; showPanel('tools', true); showSteps();
+  showPanel('tools', true); await logMoves(); done.checked = true; showSteps();
   const out = outside();
-  logEv(out.length ? 'OUT' : 'OK', out.length ? 'MLA check: not aligned (' + out.map(c => c.name).join(', ') + ')' : 'MLA check: all inside the limits');
+  if (!checked()) logEv('ERR', 'MLA check not possible: ' + (chk && chk.error || 'no answer'));
+  else logEv(out.length ? 'OUT' : 'OK', out.length ? 'MLA check: not aligned (' + out.map(c => c.name).join(', ') + ')' : 'MLA check: all inside the limits');
   recFrame();
 });
 for (const e of document.querySelectorAll('.step[data-step]')) e.addEventListener('click', ev => {
@@ -1564,12 +1587,12 @@ $('rec').addEventListener('click', async () => {
   if (rp || !params) return;
   const btn = $('rec');
   if (!rec) {
-    logMoves();
+    await logMoves();
     rec = { run: { format: 1, params: JSON.parse(JSON.stringify(params)), frames: [] }, pending: [] };
     btn.textContent = '\u25A0 Stop recording'; btn.classList.add('on'); logEv('INFO', 'Recording started'); recFrame();
     return;
   }
-  logMoves(); logEv('INFO', 'Recording stopped'); recFrame();
+  await logMoves(); logEv('INFO', 'Recording stopped'); recFrame();
   btn.disabled = true;
   try {
     const j = await api('/api/recordings', rec.run);
@@ -1595,7 +1618,7 @@ async function openRun(name) {
   try {
     const run = await api('/api/recordings/' + name);
     if (!run.frames || !run.frames.length) throw new Error('empty run');
-    logMoves();
+    await logMoves();
     const back = rp ? rp.back : { ...snapshot(), found, dhm: { head: $('dhmhead').textContent, images: $('dhmimgs').innerHTML, text: $('dhmtxt').innerHTML }, dhmOpen: !$('dhmbox').hidden, wgOpen: !$('wgbox').hidden };
     stopPlay(); rp = { run, name, back, k: 0, timer: null, same: JSON.stringify(run.params.mla) + JSON.stringify(run.params.pic) + JSON.stringify(run.params.fau) === JSON.stringify(params.mla) + JSON.stringify(params.pic) + JSON.stringify(params.fau) };
     document.body.classList.add('replaying'); openSettings(false);
@@ -1646,7 +1669,6 @@ $('rp-close').addEventListener('click', () => {
 });
 
 showPose();
-api('/api/alignment-check').then(j => { checkSpec = j; showCheck(); showAxes(); }).catch(() => {});
 loadParams().catch(e => status('Settings not loaded: ' + e.message));
 </script>
 </body>

@@ -66,6 +66,12 @@
     }
   },
   "pic": {
+    "mode_field_um": {
+      "value": 6.0,
+      "unit": "um",
+      "source": "ASSUMED light spot (mode field diameter) at the PIC facet, from the 6 um core of paper 18; not measured. Used for the alignment limits.",
+      "tag": "assumed"
+    },
     "core_error_um": {
       "value": 0.5,
       "unit": "um",

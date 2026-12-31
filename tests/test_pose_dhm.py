@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from fau_pic_sim import dhm
+from fau_pic_sim import alignment, dhm
 from fau_pic_sim.params import DEFAULT_PATH, Params
 
 
@@ -43,9 +43,10 @@ class ViewerDhmMap(unittest.TestCase):
 
     def test_alignment_check_uses_app_axes(self):
         """CD, round 32: the 1 dB limits of the lens relay, each with its source."""
-        rows = {r["key"]: r["limit"] for r in dhm.ALIGNMENT_CHECK["rows"]}
+        check = alignment.limits(_params())
+        rows = {r["key"]: r["limit"] for r in check["rows"]}
         self.assertEqual(rows, {"z": 22.0, "xy": 1.44, "p": 0.24, "yw": 0.24, "r": 0.043})
-        self.assertTrue(all(r["from"] for r in dhm.ALIGNMENT_CHECK["rows"]))
+        self.assertTrue(all(r["from"] for r in check["rows"]))
 
 
 class ObjectWithPose(unittest.TestCase):

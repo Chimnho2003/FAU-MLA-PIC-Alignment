@@ -5,11 +5,11 @@ Binds to 127.0.0.1 only. Saves edits to params/user.json (defaults stay in param
 """
 
 import argparse
-import copy
 import json
 import os
 import re
 import time
+import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from . import axes, geometry
-from .params import DEFAULT_PATH, Params
+from .params import DEFAULT_PATH, InputError, Params
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB_INDEX = ROOT / "web" / "index.html"
@@ -94,8 +94,15 @@ def current_params():
     return data, "params/default.json"
 
 
-def generate(data, noise, max_points):
+def checked(data):
+    """Part values as Params, refused with a plain message if one of them cannot work."""
     p = Params(data)
+    p.validate()
+    return p
+
+
+def generate(data, noise, max_points):
+    p = checked(data)
     rng = np.random.default_rng(p.value("sampling", "seed"))
     density = p.value("sampling", "points_per_um2")
     clouds = {
@@ -126,7 +133,7 @@ def analyse(data, noise, max_points):
     """Run surface analysis on every part; return stats and downsampled per-point fields."""
     from . import analysis
 
-    p = Params(data)
+    p = checked(data)
     rng = np.random.default_rng(p.value("sampling", "seed"))
     density = p.value("sampling", "points_per_um2")
     builders = {"pic": geometry.pic_cloud, "fau": geometry.fau_cloud}
@@ -214,10 +221,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(404, "not found", "text/plain")
         elif self.path == "/api/axes":
             self._json(200, axes.for_viewer())
-        elif self.path == "/api/alignment-check":
-            from . import dhm
-            on = geometry.mla_on(Params(current_params()[0]))
-            self._json(200, dhm.ALIGNMENT_CHECK if on else dhm.ALIGNMENT_CHECK_FAU)
+        elif self.path == "/api/alignment-check":      # limits of the saved values (a page from before v1.38 asks this)
+            from . import alignment
+            self._json(200, alignment.limits(Params(current_params()[0])))
         elif self.path == "/api/params":
             data, src = current_params()
             data["_source"] = src
@@ -236,18 +242,23 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/dhm":
                 from . import dhm
                 body = self._body()
-                self._json(200, dhm.dhm_bundle(Params(body["params"]), pose=body.get("pose")))
+                self._json(200, dhm.dhm_bundle(checked(body["params"]), pose=body.get("pose")))
             elif self.path == "/api/waveguides":
                 from . import waveguide_find
                 body = self._body()
-                self._json(200, waveguide_find.find(Params(body["params"]), pose=body.get("pose"),
+                self._json(200, waveguide_find.find(checked(body["params"]), pose=body.get("pose"),
                                                     part=body.get("part", "pic")))
+            elif self.path == "/api/check":
+                from . import alignment
+                body = self._body()
+                self._json(200, alignment.check(checked(body["params"]), body.get("pose") or {}))
             elif self.path == "/api/analyze":
                 body = self._body()
                 self._json(200, analyse(body["params"], bool(body.get("noise", True)), int(body.get("max_points", 12000))))
             elif self.path == "/api/save":
                 data = self._body()
                 data.pop("_source", None)
+                checked(data)                                # never save values that cannot work
                 USER_PATH.parent.mkdir(parents=True, exist_ok=True)
                 with open(USER_PATH, "w", encoding="utf-8") as f:
                     json.dump(data, f, indent=2, ensure_ascii=False)
@@ -268,8 +279,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"ok": True})
             else:
                 self._send(404, "not found", "text/plain")
+        except InputError as e:
+            self._json(400, {"error": str(e)})
         except (KeyError, ValueError, TypeError) as e:
             self._json(400, {"error": f"{type(e).__name__}: {e}"})
+        except Exception as e:                  # always answer, so the page can say what went wrong
+            traceback.print_exc()
+            self._json(500, {"error": f"The calculation failed ({type(e).__name__}: {e})"})
 
 
 def _git_head():

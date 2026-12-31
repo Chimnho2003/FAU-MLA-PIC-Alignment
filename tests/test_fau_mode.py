@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from fau_pic_sim import app, axes, dhm, geometry, waveguide_find
+from fau_pic_sim import alignment, app, axes, dhm, geometry, waveguide_find
 from fau_pic_sim.params import Params
 
 REAL = Path(__file__).resolve().parents[1] / "params" / "default.json"
@@ -35,7 +35,7 @@ class FauMode(unittest.TestCase):
         self.assertAlmostEqual(hi[2], 1000, delta=5)
 
     def test_check_uses_the_2_db_case(self):
-        rows = {r["key"]: r["limit"] for r in dhm.ALIGNMENT_CHECK_FAU["rows"]}
+        rows = {r["key"]: r["limit"] for r in alignment.limits(Params(data()))["rows"]}
         self.assertEqual((rows["z"], rows["p"], rows["yw"]), (2.36, 0.271, 0.139))
 
     def test_fibre_cores_are_found(self):

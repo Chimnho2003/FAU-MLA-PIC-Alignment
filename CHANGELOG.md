@@ -2,6 +2,18 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.38 (not published yet)
+
+- The alignment limits now follow your part values: light spot at the PIC, lens focal length, channel count, channel
+  pitch and wavelength. The app shows which values it used. With the default values the limits are the same as before.
+- New setting: "Light spot at the facet (um)" in the PIC values (assumed 6 um).
+- The alignment check is now calculated by the program, not by the screen. "Enlarge small features" no longer changes
+  its numbers.
+- The FAU step no longer gets a tick just because you pressed Confirm. The FAU has no limits behind the MLAs yet.
+- "Find cores" no longer reports cores when the image holds only noise or the part is out of view.
+- A value that cannot work (for example wavelength 0 or an empty box) is now refused with a plain message.
+- Tests run automatically on GitHub for every change.
+
 ## v1.37 (2026-12-30 19:35 Taipei)
 
 - The GitHub page no longer names an auto collimator. The SWIR DHM image gives the position of the MLA on all six axes.

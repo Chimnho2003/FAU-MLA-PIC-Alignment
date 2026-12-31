@@ -914,45 +914,6 @@ ACCEPTANCE_V5 = {
 }
 
 
-# The check while the MLA is hidden: FAU facing the PIC. Limits of the 2 dB coarse case (CD, round 58).
-ALIGNMENT_CHECK_FAU = {
-    "title": "2 dB coarse",
-    "rows": [
-        {"key": "z", "keys": ["z"], "name": "Z (gap)", "limit": 2.36, "unit": "um",
-         "from": "project coupling loss calculation: gap 17.6 +/- 2.36 um"},
-        {"key": "xy", "keys": ["x", "y"], "name": "X and Y (side)", "limit": 9.2, "unit": "um",
-         "from": "slide 14: first light only. This is not a 2 dB limit; 9.2 um sideways alone loses about 17 dB"},
-        {"key": "p", "keys": ["p"], "name": "Pitch", "limit": 0.271, "unit": "deg", "from": "slide 14"},
-        {"key": "yw", "keys": ["yw"], "name": "Yaw", "limit": 0.139, "unit": "deg", "from": "slide 14"},
-        {"key": "r", "keys": ["r"], "name": "Roll", "limit": 0.082, "unit": "deg", "from": "slide 14"},
-    ],
-    "note": ("Coarse alignment, 2 dB, one axis at a time (errors together add up). The deck assumes a standard fibre "
-             "(9.2 um spot) glued straight to the chip edge, 1310 nm, 16 channels, no lens array. Our PIC has an "
-             "assumed 6 um spot, so the real loss is larger. X and Y count together."),
-}
-
-
-# The app's alignment check (CD, round 32): limits for 1 dB loss in the relay PIC core -> lens -> lens -> fibre,
-# calculated in CPO\\Software\\Plan\\2026-12-24-Alignment_Plan_After_DHM.md, section 8, in the APP axes
-# (Z = light, Y = along the row, X = up). They replace the limits of the 2026-12-15 report, which were for a fibre array facing the PIC.
-ALIGNMENT_CHECK = {
-    "rows": [
-        {"key": "z", "keys": ["z"], "name": "Z (light)", "limit": 22.0, "unit": "um",
-         "from": "how far the core may be from the lens focus: about the Rayleigh length of a 6 um spot at 1310 nm (21.6 um)"},
-        {"key": "xy", "keys": ["x", "y"], "name": "X and Y (side)", "limit": 1.44, "unit": "um",
-         "from": "0.24 x the 6 um spot; agrees with Gradkowski 2025 (paper 23)"},
-        {"key": "p", "keys": ["p"], "name": "Pitch", "limit": 0.24, "unit": "deg",
-         "from": "a tilt moves the spot by focal length (350 um) x angle, up to 1.44 um"},
-        {"key": "yw", "keys": ["yw"], "name": "Yaw", "limit": 0.24, "unit": "deg", "from": "as pitch"},
-        {"key": "r", "keys": ["r"], "name": "Roll", "limit": 0.043, "unit": "deg",
-         "from": "16 channels at 127 um span 1905 um: the end channel moves 1.44 um"},
-    ],
-    "note": ("Calculated for 1 dB loss, one axis at a time (errors together add up). Assumed: a 6 um light spot "
-             "(from the 6 um core, not measured), two equal ideal lenses of f = 350 um, core and fibre at their focus, "
-             "1310 nm. Not vendor or standard values. X and Y count together, as distance from the light axis."),
-}
-
-
 def dhm_bundle(p, pose=None):
     """Everything the app panel needs: summary, reconstructed images (PNG bytes, base64) and notes.
     pose is in the model frame."""

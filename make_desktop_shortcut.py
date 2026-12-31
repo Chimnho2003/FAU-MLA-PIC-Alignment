@@ -3,7 +3,7 @@
 
 Run it by double-clicking "Create desktop shortcut.bat" in this folder.
 The logo is read from your PC at run time and is not stored in git:
-  - default: D:\\0. Google Drive Local\\0_Master_PhD\\Reports\\Template\\PML_logo.png
+  - default: PML_logo.png in this folder
   - another file: pass its path, e.g. python make_desktop_shortcut.py "C:\\path\\logo.png"
 Writes runtime\\app.ico (git-ignored). Needs Pillow (in requirements.txt).
 """
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_LOGO = Path(r"D:\0. Google Drive Local\0_Master_PhD\Reports\Template\PML_logo.png")
+DEFAULT_LOGO = ROOT / "PML_logo.png"
 ICON = ROOT / "runtime" / "app.ico"
 NAME = "FAU MLA PIC Simulator"
 

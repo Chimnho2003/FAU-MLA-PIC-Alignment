@@ -18,6 +18,9 @@ Z_HALF_UM = 150.0     # the finder searches the focus this far above and below t
 SENSOR_PX_UM = 5.0    # without a lens: a SWIR sensor pixel, as in the 1310 nm simulation report
 BLOCK_UM = 64.0       # one 3D point per waveguide for each 64 um of its length
 MAX_TILT_DEG = 2.0    # the method was tested for tilts below this
+# How much of the recorded signal the fitted cores must explain (1 = all) to be reported. Measured in this simulation:
+# 0.4 or more with cores in view (also at 0.2 rad phase noise), below 0.2 on noise alone.
+MIN_EXPLAINED = 0.4
 
 SOURCES = [
     ("Complex image (amplitude and phase)", "DHM team thesis (S. Valderrama Quintero), sections 3.4 and 4.3; paper 72"),
@@ -175,6 +178,10 @@ def find(p, pose=None, seed=None, part="pic"):
     else:
         pts, info = waveguide_fit.reconstruct(field, px, m["lam_um"], m["na"], z_range, rows, pitch / 2,
                                               max_dx=max_dx)
+    quality = (np.median([r["explained"] for r in pts]) if part == "fau" else info["explained"]) if pts else 0.0
+    empty = not quality >= MIN_EXPLAINED                    # only noise was fitted
+    if empty:
+        pts = []
     for r in pts:                                           # image coordinates -> model frame
         r["x"] = m["along0_um"] + r["along_um"]
         r["y"] = m["across0_um"] + r["across_um"]
@@ -195,7 +202,8 @@ def find(p, pose=None, seed=None, part="pic"):
         best = min(free, key=lambda w: abs(free[w] - Y[k, mid]), default=None)
         if in_view:
             row["status"] = "not found"
-        if best is not None and abs(free[best] - Y[k, mid]) < pitch / 4:
+        seen = bool(on[k].any() and lo - 10.0 <= Y[k, mid] <= hi + 10.0)     # a core outside the picture cannot be found
+        if seen and best is not None and abs(free[best] - Y[k, mid]) < pitch / 4:
             free.pop(best)
             mine = [r for r in pts if r["wg"] == best]
             ey = [gy * (r["y"] - np.interp(r["x"], m["along"], Y[k])) for r in mine]
@@ -229,8 +237,10 @@ def find(p, pose=None, seed=None, part="pic"):
         notes.append(f"Turned by more than {MAX_TILT_DEG:g} deg: the method is not tested there, do not trust it.")
     if abs(q["z"]) > Z_HALF_UM - 20:
         notes.append("Moved too far up or down: outside the height the finder searches.")
+    message = (f"No clear {'fibre core' if part == 'fau' else 'waveguide'} in the camera image, so nothing is "
+               f"reported. Move the {part.upper()} back into view.") if empty else ""
     how = f"lens {lens['M']:g}x NA {lens['NA']:g}" if lens else "no lens"
-    return {"table": table, "points": points, "truth": truth, "sources": SOURCES, "notes": notes,
+    return {"table": table, "message": message, "points": points, "truth": truth, "sources": SOURCES, "notes": notes,
             "found": len(good), "in_view": sum(r["status"] != "out of view" for r in table), "count": n,
             "false": len(free), "rms_sideways_um": rms("sideways_um"), "rms_height_um": rms("height_um"),
             "setup": f"{how}, pixel {px:.2f} um, phase noise {p.value('dhm', 'phase_noise_rad'):g} rad"}
