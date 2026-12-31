@@ -10,8 +10,6 @@ CHECK_SECONDS = 300                   # how often the app checks GitHub for new 
 RELEASES_URL = f"https://github.com/{REPO}/releases"
 ICON_RELATIVE = "assets/app.ico"      # placeholder icon, replaced when the logo is approved
 # old settings file from the browser version, copied once if the new folder has no settings yet
-LEGACY_USER_FILES = [
-    r"D:\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment\params\user.json",
-]
+LEGACY_USER_FILES = []               # filled only by tests
 RELEASE_TAG = "desktop-latest"        # GitHub release with the Setup, build.json
 SETUP_NAME = "PML-CPO-Setup.exe"      # file name of the installer on that release

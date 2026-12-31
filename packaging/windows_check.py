@@ -30,10 +30,10 @@ PORT = 8765
 CDP = 9333
 OLD_REF = "9a588ad4d0260bdd27cf2a72cc9570c9e1066a1b"   # older commit of the update branch: forces a download
 FROM_REF = "1e6cd40"        # the version before the newest one that was tested: self-update starts here
-UPGRADE = Path(r"D:\upgrade\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
+UPGRADE = Path(r"D:\upgrade\0. My Folder\1. Notes\Project\Software\FAU-MLA-PIC-Alignment")
 # the version folders on the user's PC when the cleanup arrived, v1.1 to v1.9 without v1.3
 OLD_SET = ["edd4d6a", "b408e2b", "a36d841", "a63c195", "95faa16", "8420f9c", "e6da41a", "eb55280"]
-INSTALL = Path(r"D:\check\0. Google Drive Local\4. Obsidian\CPO\Software\FAU-MLA-PIC-Alignment")
+INSTALL = Path(r"D:\check\0. My Folder\1. Notes\Project\Software\FAU-MLA-PIC-Alignment")
 
 
 def ps(script):

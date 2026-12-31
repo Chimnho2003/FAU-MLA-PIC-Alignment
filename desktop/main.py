@@ -199,6 +199,8 @@ def update_step(srv, bundled, data, window, reload=True):
                          updater.commit_name(code))
             if not srv.healthy() and window is not None:
                 window.load_html(f"<h2>The viewer did not start.</h2><p>See {data / 'server.log'}</p>")
+    elif kind == "held":
+        write_status(data, "waiting for tests", value, sha[:7])
     elif kind == "needs_exe":
         write_status(data, "needs new program", value, updater.commit_name(
             updater.choose_code(bundled, data, config.EXE_BUILD, build_id())))

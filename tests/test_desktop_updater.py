@@ -74,6 +74,8 @@ class TestUpdater(unittest.TestCase):
                     zf.write(p, p.relative_to(self.td / "zipsrc"))
 
         def get(url, accept=None, timeout=0):
+            if "check-runs" in url:
+                return PASSED
             if "api.github.com" in url:
                 return json.dumps({"sha": sha}).encode()
             return buf.getvalue()
@@ -81,6 +83,37 @@ class TestUpdater(unittest.TestCase):
         self.assertEqual(kind, "needs_exe")
         self.assertIn("newer program", msg)
         self.assertIn("releases", msg)
+
+
+class TestOnlyTestedVersions(unittest.TestCase):
+    """A new version is taken only when GitHub's automatic test passed for it."""
+
+    def setUp(self):
+        self.td = Path(tempfile.mkdtemp())
+        self.bundled = make_code(self.td, "bundled", exe_build=1)
+        self.data = self.td / "data"
+        self.data.mkdir()
+
+    def check(self, runs):
+        def get(url, accept=None, timeout=0):
+            if "check-runs" in url:
+                return json.dumps({"check_runs": runs}).encode()
+            if "codeload" in url:
+                raise OSError("download reached")
+            return json.dumps({"sha": "f" * 40}).encode()
+        return updater.check(self.bundled, self.data, 1, get=get)
+
+    def run_of(self, status, conclusion):
+        return {"name": "tests", "status": status, "conclusion": conclusion, "app": {"slug": "github-actions"}}
+
+    def test_held_until_the_tests_pass(self):
+        for runs in ([], [self.run_of("in_progress", None)], [self.run_of("completed", "failure")],
+                     [self.run_of("completed", "success"), self.run_of("completed", "failure")]):
+            self.assertEqual(self.check(runs)[0], "held", runs)
+
+    def test_taken_when_the_tests_passed(self):
+        kind, message, _ = self.check([self.run_of("completed", "success")])
+        self.assertIn("download reached", message)
 
 
 class TestSettingsMigration(unittest.TestCase):
@@ -218,6 +251,10 @@ class TestProgramUpdate(unittest.TestCase):
 OLD_SET = ["edd4d6a", "b408e2b", "a36d841", "a63c195", "95faa16", "8420f9c", "e6da41a", "eb55280"]
 
 
+PASSED = json.dumps({"check_runs": [{"name": "tests", "status": "completed", "conclusion": "success",
+                                  "app": {"slug": "github-actions"}}]}).encode()
+
+
 def zip_get(sha, number=None, fail=False):
     """A fake GitHub: the branch is at `sha`, its zip holds code with version.txt `number`."""
     import io
@@ -229,6 +266,8 @@ def zip_get(sha, number=None, fail=False):
             zf.writestr(f"REPO-{sha}/version.txt", number + "\n")
 
     def get(url, accept=None, timeout=0):
+        if "check-runs" in url:
+            return PASSED
         if "api.github.com" in url:
             return json.dumps({"sha": sha}).encode()
         if fail:

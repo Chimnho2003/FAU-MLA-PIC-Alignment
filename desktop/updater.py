@@ -80,6 +80,15 @@ def remote_commit(branch=None, get=_get):
     return data["sha"]
 
 
+def tests_passed(sha, get=_get):
+    """True when GitHub's automatic test (.github/workflows/tests.yml, job "tests") passed for this commit."""
+    data = json.loads(get(f"https://api.github.com/repos/{config.REPO}/commits/{sha}/check-runs?check_name=tests",
+                          accept="application/vnd.github+json").decode("utf-8"))
+    runs = [r for r in data.get("check_runs", [])
+            if r.get("name") == "tests" and (r.get("app") or {}).get("slug") == "github-actions"]
+    return bool(runs) and all(r.get("status") == "completed" and r.get("conclusion") == "success" for r in runs)
+
+
 def required_exe_build(code_dir):
     try:
         return int((Path(code_dir) / "exe_build.txt").read_text(encoding="utf-8").strip())
@@ -160,7 +169,7 @@ def download_code(sha, data_dir, get=_get):
 
 def check(bundled, data_dir, exe_build, build_id=0, get=_get):
     """One code check. Returns (kind, value, sha):
-    kind 'offline' (value = message), 'current' (value = None),
+    kind 'offline' (value = message), 'current' (value = None), 'held' (value = message: not tested yet or failed),
     'needs_exe' (value = message), 'update' (value = code dir)."""
     current = choose_code(bundled, data_dir, exe_build, build_id)
     try:
@@ -170,6 +179,13 @@ def check(bundled, data_dir, exe_build, build_id=0, get=_get):
     st = load_state(data_dir)
     if sha[:7] == commit_name(current) or sha[:7] in st.get("bad", []):
         return "current", None, sha
+    if not os.environ.get("FAU_PIC_UPDATE_REF"):          # tests of the program use old commits that had no test run
+        try:
+            passed = tests_passed(sha, get=get)
+        except (OSError, ValueError, AttributeError) as e:
+            return "offline", f"could not read the test result ({e}); running {version_name(current)}", sha
+        if not passed:
+            return "held", f"a new version has not passed its tests yet; running {version_name(current)}", sha
     try:
         cand = download_code(sha, data_dir, get=get)
     except (OSError, zipfile.BadZipFile, StopIteration) as e:
