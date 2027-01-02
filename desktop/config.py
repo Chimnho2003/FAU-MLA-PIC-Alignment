@@ -2,7 +2,7 @@
 
 APP_NAME = "PML CPO"
 APP_FOLDER = "PML CPO"        # folder under %APPDATA% for settings and downloaded code
-REPO = "Chimnho2003/FAU-MLA-PIC-Alignment"
+REPO = "Chimnho2003/FAU-MLA-PIC-Alignment-in-CPO"
 UPDATE_BRANCH = "claude/project-thread-xga2wo"   # branch the app checks for new Python code
 EXE_BUILD = 1                         # build number of this .exe; new code may need a higher one
 PORT = 8765                           # same port as the browser version (run one at a time)
