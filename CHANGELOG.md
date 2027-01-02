@@ -2,7 +2,7 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
-## v1.38 (not published yet)
+## v1.38 (2027-01-02 13:07 Taipei)
 
 - The alignment limits now follow your part values: light spot at the PIC, lens focal length, channel count, channel
   pitch and wavelength. The app shows which values it used. With the default values the limits are the same as before.
