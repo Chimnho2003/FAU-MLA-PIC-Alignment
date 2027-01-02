@@ -2,6 +2,15 @@
 
 Newest on top. Times are Taipei time (when the version was saved to GitHub).
 
+## v1.39 (2027-01-02 16:30 Taipei)
+
+- New button "Find MLA in 3D" in step 4. From one DHM image it finds the first lens array on all six axes, with the
+  uncertainty, PASS or FAIL against the limits, and the move that would be needed. The app does not move the MLA yet.
+- It works on a simulated example (the MLA where you moved it in the app, shown next to the true values) or on a
+  Matlab image file with amplitude, phase, pixel size and wavelength.
+- Glass index and thickness of the lens array are marked as assumed until you tick that they are measured.
+- All results are from simulation: there is no real image of a lens array yet.
+
 ## v1.38 (2027-01-02 13:07 Taipei)
 
 - The alignment limits now follow your part values: light spot at the PIC, lens focal length, channel count, channel

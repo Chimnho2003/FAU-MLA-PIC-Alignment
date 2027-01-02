@@ -66,6 +66,11 @@
   #menu button { display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 4px; padding: 5px 12px; cursor: pointer; } #menu button:hover:enabled { background: var(--accent-soft); } #menu button:disabled { color: var(--ink3); cursor: default; }
   .float { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); max-height: 68%; overflow: auto; background: #fff; border: 1px solid var(--line2); border-radius: 8px; padding: 9px 12px; box-shadow: 0 4px 14px rgba(15,23,42,.14); }
   #wgbox { max-width: min(470px, calc(100% - 20px)); }
+  #mlabox { width: min(560px, calc(100% - 20px)); max-height: 92%; z-index: 4; }
+  .mlabtns { display: flex; flex-wrap: wrap; gap: 6px; margin: 7px 0; } #mlabox img { width: 100%; image-rendering: auto; margin-top: 6px; }
+  #mlabox table { border-collapse: collapse; margin: 6px 0; font-variant-numeric: tabular-nums; } #mlabox th, #mlabox td { padding: 2px 7px; text-align: right; border-bottom: 1px solid var(--line); }
+  #mlabox th:first-child, #mlabox td:first-child { text-align: left; } #mlabox ul { margin: 4px 0; padding-left: 18px; }
+  .verdict { font-weight: 700; font-size: 15px; margin: 6px 0; } .pass { color: #15803D; } .fail { color: #B91C1C; } .warnbox { background: #FEF3C7; border: 1px solid #F59E0B; border-radius: 6px; padding: 5px 8px; margin: 5px 0; }
   #wgbox table { border-collapse: collapse; margin: 6px 0; } #wgbox th, #wgbox td { padding: 1px 8px; text-align: right; }
   #wgbox ul, #wgbox ol { margin: 4px 0; padding-left: 18px; }
   .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: baseline; }
@@ -199,7 +204,7 @@
       <div class="step" data-step="values"><span class="n">1</span><span class="t"><b>Check part values</b><small>PIC, MLA, FAU. Opens Settings</small></span></div>
       <div class="step" data-step="dhm"><span class="n">2</span><span class="t"><b>Take the DHM image</b><small>One image for the whole run</small><button class="btn" id="dhm">DHM images</button></span></div>
       <div class="step" data-step="find"><span class="n">3</span><span class="t"><b>Find cores</b><small>Waveguides and fibres in 3D</small><button class="btn" id="findwg" title="Find the PIC waveguides and the FAU fibre cores in 3D from simulated DHM images">Find cores</button></span></div>
-      <div class="step mla-only" data-step="mla" hidden><span class="n">4</span><span class="t"><b>Coarse: move the MLA</b><small id="st-mla"></small><button class="btn" id="check-mla">Check MLA</button></span></div>
+      <div class="step mla-only" data-step="mla" hidden><span class="n">4</span><span class="t"><b>Coarse: move the MLA</b><small id="st-mla"></small><button class="btn primary" id="find-mla" title="Find the position and angles of the first MLA from one DHM image">Find MLA in 3D</button> <button class="btn" id="check-mla">Check MLA</button></span></div>
       <div class="step" data-step="fau"><span class="n">5</span><span class="t"><b>Connector: move the FAU</b><small id="st-fau">Move it, then press Confirm</small></span></div>
       <div class="step later"><span class="n">6</span><span class="t"><b>Fine search with light</b><small>Not built yet</small></span></div>
       <div class="step later"><span class="n">7</span><span class="t"><b>UV glue</b><small>Not built yet</small></span></div>
@@ -235,6 +240,13 @@
       <div class="float" id="wgbox" hidden>
         <div class="top"><b id="wghead">Cores</b><button class="btn" data-close="wgbox">Close</button></div>
         <div id="wgbody"></div>
+      </div>
+      <div class="float" id="mlabox" hidden>
+        <div class="top"><b id="mlahead">Find MLA in 3D</b><button class="btn" data-close="mlabox">Close</button></div>
+        <div class="mlabtns"><button class="btn" id="mla-sim" title="Makes the one DHM image of the parts where they are now, then finds the MLA in it">Simulated example</button>
+          <button class="btn" id="mla-load">Load image file...</button><button class="btn" id="mla-save" disabled>Save image file</button><input type="file" id="mla-file" accept=".mat" hidden></div>
+        <label class="chk" title="Tick only after the index and thickness in Settings, MLA, are measured values"><input type="checkbox" id="mla-measured"> Glass index and thickness are measured on the real MLA</label>
+        <div id="mlabody"></div>
       </div>
       <div class="float" id="resbox" hidden>
         <div class="top"><b>Surface analysis (simulated data)</b>
@@ -351,7 +363,7 @@ const LAB = {
   lens_share: 'Share on lenses', side_share: 'Share on sides and edges', middle_share: 'Share in the middle',
   points_per_um2: 'Analysis density (1/um2)', seed: 'Random seed', core_error_um: 'Position error of each core (um)'
 };
-const SKIP = new Set(['min_visible_px', 'enabled']);
+const SKIP = new Set(['min_visible_px', 'enabled', 'glass_measured']);
 const labelFor = (k, v) => LAB[k] || (s => s.charAt(0).toUpperCase() + s.slice(1))(k.replace(/_(um|nm|deg|px|pct)$/, '').replace(/_/g, ' ')) + (v.unit ? ` (${v.unit})` : '');
 
 function buildForm(node, box) {
@@ -418,6 +430,7 @@ function renderForms() {
   buildForm({ lens_magnification: d.lens_magnification, lens_na: d.lens_na, lens_camera_pixel_um: d.lens_camera_pixel_um,
     lens_camera_px_wide: d.lens_camera_px_wide, lens_camera_px_high: d.lens_camera_px_high }, box);
   lensInfo();
+  $('mla-measured').checked = !!(params.mla.glass_measured && params.mla.glass_measured.value);
   const sel = $('dhm-noise'), now = params.dhm.phase_noise_rad.value, list = [[0.05, '0.05 rad (default)'], [0.03, '0.03 rad (best case)']];
   if (!list.some(o => o[0] === now)) list.push([now, now + ' rad (saved)']);
   sel.replaceChildren(...list.map(([v, t]) => new Option(t, v, false, v === now)));
@@ -1378,7 +1391,7 @@ $('reset').addEventListener('click', async () => {
 });
 $('dhm').addEventListener('click', async () => {
   const pose = Object.fromEntries(['pic', 'mla', 'fau'].map(n => [n, activePose(n)])), tilt = ['pic', facingPart()].some(n => pose[n].p || pose[n].r), btn = $('dhm');
-  $('dhmbox').hidden = false; $('wgbox').hidden = true; $('dhmimgs').textContent = ''; $('dhmtxt').textContent = ''; btn.disabled = true;
+  $('dhmbox').hidden = false; $('wgbox').hidden = $('mlabox').hidden = true; $('dhmimgs').textContent = ''; $('dhmtxt').textContent = ''; btn.disabled = true;
   $('dhmhead').textContent = tilt ? 'Calculating DHM images with tilt, about 2 minutes' : lensOptics() ? 'Calculating DHM images with the lens, about 30 seconds' : 'Calculating DHM images, about 15 seconds';
   try {
     const d = await api('/api/dhm', { params, pose }), s = d.summary, li = t => { const e = document.createElement('li'); e.textContent = t; $('dhmtxt').appendChild(e); };
@@ -1394,7 +1407,7 @@ $('dhm').addEventListener('click', async () => {
 });
 $('findwg').addEventListener('click', async () => {
   const btn = $('findwg'), key = foundKey(); btn.disabled = true; found = null;
-  $('dhmbox').hidden = true; $('wgbox').hidden = false; $('wgbody').textContent = '';
+  $('dhmbox').hidden = $('mlabox').hidden = true; $('wgbox').hidden = false; $('wgbody').textContent = '';
   $('wghead').textContent = `Making the DHM images and searching them, about ${lensOptics() ? '1 minute' : '3 minutes'}`; draw();
   try {
     const d = {};
@@ -1405,6 +1418,67 @@ $('findwg').addEventListener('click', async () => {
   } catch (e) { $('wghead').textContent = 'Find cores failed: ' + e.message; logEv('ERR', 'Find cores failed: ' + e.message); }
   btn.disabled = false; draw();
 });
+// ---------- find the MLA from one image ----------
+let mlaBusy = false;
+const mlaEl = (tag, text, parent = $('mlabody')) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function mlaButtons(busy) { mlaBusy = busy; for (const id of ['find-mla', 'mla-sim', 'mla-load']) $(id).disabled = busy; if (busy) $('mla-save').disabled = true; }
+async function buildMlaModel(run) {                          // part values changed: the wave model is computed once
+  for (;;) {
+    const m = await api('/api/mla-model', { params: run });
+    if (m.state === 'ready') return;
+    if (m.state === 'failed') throw new Error(m.error);
+    $('mlahead').textContent = `New part values: computing the wave model once, step ${m.done + 1} of ${m.total} (a few minutes)`;
+    await wait(3000);
+  }
+}
+async function findMla(file) {
+  if (mlaBusy) return;
+  if (!mlaOn()) { status('The MLA is switched off.'); return; }
+  $('mlabox').hidden = false; $('wgbox').hidden = $('dhmbox').hidden = $('resbox').hidden = true; $('mlabody').textContent = ''; mlaButtons(true);
+  const run = JSON.parse(JSON.stringify(params)), pose = { pic: activePose('pic'), mla: activePose('mla') };
+  try {
+    await buildMlaModel(run);
+    $('mlahead').textContent = file ? 'Reading the image and searching it, about 1 minute' : 'Making the DHM image and searching it, about 1 minute';
+    const d = await api('/api/mla-find', file ? { params: run, file } : { params: run, pose });
+    showMla(d);
+    $('mla-save').disabled = !d.simulated;
+    logEv(d.verdict === 'PASS' ? 'OK' : 'OUT', `MLA found from ${d.simulated ? 'a simulated' : 'a loaded'} image: ${d.verdict}` + (d.rows.length ? ' (' + d.rows.map(r => `${r.name} ${r.found.toFixed(3)} ${r.unit}`).join(', ') + ')' : ''));
+    recFrame();
+  } catch (e) { $('mlahead').textContent = 'Find MLA failed'; mlaEl('div', e.message).className = 'bad'; logEv('ERR', 'Find MLA failed: ' + e.message); }
+  mlaButtons(false);
+}
+function showMla(d) {
+  $('mlahead').textContent = d.simulated ? 'MLA found in 3D (SIMULATED image)' : 'MLA found in 3D (image from file)';
+  $('mlabody').textContent = '';
+  mlaEl('div', d.verdict === 'PASS' ? 'PASS: every checked number is inside its limit. Light-on step may start.' : d.verdict === 'FAIL' ? 'FAIL: light-on step must not start yet.' : 'NOT FOUND: light-on step must not start. ' + d.message).className = 'verdict ' + (d.verdict === 'PASS' ? 'pass' : 'fail');
+  if (d.warnings.length) { const w = mlaEl('div'); w.className = 'warnbox'; for (const t of d.warnings) mlaEl('div', t, w); }
+  if (d.rows.length) {
+    const t = mlaEl('table'), head = mlaEl('tr', undefined, t), f = (v, u) => (v >= 0 ? '+' : '') + v.toFixed(u === 'um' ? 2 : 3);
+    for (const h of ['Off by (MLA axes)', 'Found', '+/- (2 sigma)', 'Limit', 'State', ...(d.simulated ? ['True'] : []), 'Move needed']) mlaEl('th', h, head);
+    for (const r of d.rows) {
+      const tr = mlaEl('tr', undefined, t);
+      const cells = [`${r.name}, ${r.unit}`, f(r.found, r.unit), (2 * r.sd).toFixed(r.unit === 'um' ? 2 : 3), r.limit === null ? '-' : (r.key === 'x' || r.key === 'y' ? `${r.limit} (X+Y)` : String(r.limit)), r.state + (r.light_on ? '' : ' (light on)'), ...(d.simulated ? [f(r.true, r.unit)] : []), f(r.move, r.unit)];
+      cells.forEach((c, i) => { const td = mlaEl('td', c, tr); if (i === 4) td.className = r.state === 'PASS' ? 'pass' : r.light_on ? 'fail' : ''; });
+    }
+    mlaEl('div', 'Move needed is shown only. The app does not move the MLA yet.').className = 'hint';
+  }
+  const im = mlaEl('img'); im.src = 'data:image/png;base64,' + d.image; im.alt = 'Amplitude of the DHM image (across: light direction, down: along the lens row)';
+  mlaEl('div', `Amplitude of the one image. Left: PIC and its waveguides. Right: lenses and MLA plate. Lenses recognised: ${d.lenses}.`).className = 'hint';
+  const ul = mlaEl('ul'); for (const n of d.notes) mlaEl('li', n, ul);
+}
+$('find-mla').addEventListener('click', () => findMla());
+$('mla-sim').addEventListener('click', () => findMla());
+$('mla-load').addEventListener('click', () => $('mla-file').click());
+$('mla-file').addEventListener('change', () => {
+  const f = $('mla-file').files[0]; $('mla-file').value = ''; if (!f) return;
+  if (f.size > 60e6) { status('The file is too large (more than 60 MB).'); return; }
+  const r = new FileReader(); r.onload = () => findMla(String(r.result).split(',')[1]); r.readAsDataURL(f);
+});
+$('mla-save').addEventListener('click', async () => {
+  try { const j = await api('/api/mla-save', {}); mlaEl('div', 'Image file saved: ' + j.path).className = 'hint'; logEv('INFO', 'MLA image file saved: ' + j.path); } catch (e) { status('Not saved: ' + e.message); }
+});
+$('mla-measured').addEventListener('change', e => { params.mla.glass_measured.value = e.target.checked; status('Press "Save settings" to keep this. Run "Find MLA in 3D" again.'); });
 $('analyse').addEventListener('click', async () => {
   const btn = $('analyse'); btn.disabled = true; status('Analysing the surfaces, about 10 seconds');
   try {
@@ -1524,7 +1598,7 @@ $('startover').addEventListener('click', () => {
   for (const n of ['pic', 'mla', 'fau']) { POSE[n] = zeroPose(); CONF[n] = zeroPose(); sel[n] = 0; }
   undo.length = 0; picked = false; picLocked = true; found = null; lastPose = null; lastState = {}; clearTimeout(moveTimer);
   Object.assign(done, { values: false, dhm: false, find: false, checked: false, fau: false });
-  for (const id of ['dhmbox', 'wgbox']) $(id).hidden = true;
+  for (const id of ['dhmbox', 'wgbox', 'mlabox']) $(id).hidden = true;
   if ($('check-on').checked) $('check-on').click();
   if (mlaOn()) document.querySelector('[data-part=mla]').click();
   fitDone = false; showPose(); showSteps(); draw(); clearTimeout(moveTimer); lastPose = poseCopy();

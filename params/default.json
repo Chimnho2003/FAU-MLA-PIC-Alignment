@@ -171,6 +171,7 @@
   },
   "mla": {
     "enabled": {"value": true, "unit": "", "source": "CD 2026-12-29: MLA back in the app (false = FAU facing the PIC directly)", "tag": "our choice"},
+    "glass_measured": {"value": false, "unit": "", "source": "CD 2027-01-02: glass index and thickness are measured once on the first real MLA. Until then they are assumed.", "tag": "our choice"},
     "pair_gap_um": {"value": 1000, "unit": "um", "source": "assumed: distance between the facing sides of the two MLAs; asked CD, not answered", "tag": "assumed"},
     "second_curved_to_fibres": {"value": 1, "unit": "", "source": "assumed: the second MLA's lenses face the fibres (1). 0 = they face the first MLA. With this 760 um thick lens (f 350 um) the fibres cannot be at the focus through the glass; paper 63 uses a thinner optical path and turns it the other way", "tag": "assumed"},
     "core_error_um": {

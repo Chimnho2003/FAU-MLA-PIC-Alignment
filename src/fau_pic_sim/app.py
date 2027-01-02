@@ -5,9 +5,11 @@ Binds to 127.0.0.1 only. Saves edits to params/user.json (defaults stay in param
 """
 
 import argparse
+import base64
 import json
 import os
 import re
+import threading
 import time
 import traceback
 import webbrowser
@@ -172,6 +174,68 @@ def analyse(data, noise, max_points):
     return {"report": report, "parts": parts}
 
 
+# ---- find the MLA from one image (mla_pose.py) ----
+_MLA = {"lock": threading.Lock(), "models": {}, "job": None, "example": None}
+
+
+def mla_model_state(p):
+    """Is the wave model for these values there? If not, compute it in the background and report how far it is."""
+    from . import mla_wave
+    s = mla_wave.spec(p)
+    key = mla_wave.key(s)
+    with _MLA["lock"]:
+        job = _MLA["job"]
+        if mla_wave.load(s) is not None:
+            return {"state": "ready"}
+        if job and job["key"] == key and job["error"]:
+            _MLA["job"] = None
+            return {"state": "failed", "error": job["error"]}
+        if not job or job["error"]:
+            job = _MLA["job"] = {"key": key, "done": 0, "total": 9, "error": None}
+
+            def work():
+                try:
+                    mla_wave.save(mla_wave.build(s, progress=lambda i, n: job.update(done=i, total=n)))
+                except Exception as e:                      # shown on the page
+                    traceback.print_exc()
+                    job["error"] = f"The wave model could not be computed ({type(e).__name__}: {e})"
+                    return
+                with _MLA["lock"]:
+                    if _MLA["job"] is job:
+                        _MLA["job"] = None
+
+            threading.Thread(target=work, daemon=True).start()
+        return {"state": "building", "done": job["done"], "total": job["total"]}
+
+
+def mla_find(body):
+    from . import mla_pose
+    p = checked(body["params"])
+    if not geometry.mla_on(p):
+        raise ValueError("the MLA is switched off")
+    mod = mla_pose.load_model(p)
+    if mod is None:
+        raise ValueError("the wave model for these part values is not computed yet")
+    if body.get("file"):
+        field, y, x = mla_pose.from_mat(p, base64.b64decode(body["file"]))
+        return mla_pose.solve(p, mod, field, y, x)
+    pose = body.get("pose") or {}
+    truth = {k: {**mla_pose.ZERO, **(pose.get(k) or {})} for k in ("mla", "pic")}
+    field, y, x = mla_pose.example(p, mod, truth["mla"], truth["pic"])
+    _MLA["example"] = mla_pose.to_mat(p, field, y, x)
+    return mla_pose.solve(p, mod, field, y, x, true_pose=truth)
+
+
+def mla_save():
+    if _MLA["example"] is None:
+        raise ValueError("no simulated image yet")
+    folder = RUNTIME_DIR / "DHM images"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / time.strftime("mla-example-%Y%m%d-%H%M%S.mat")
+    path.write_bytes(_MLA["example"])
+    return {"path": str(path)}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # keep console quiet
         pass
@@ -248,6 +312,13 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._body()
                 self._json(200, waveguide_find.find(checked(body["params"]), pose=body.get("pose"),
                                                     part=body.get("part", "pic")))
+            elif self.path == "/api/mla-model":
+                self._json(200, mla_model_state(checked(self._body()["params"])))
+            elif self.path == "/api/mla-find":
+                self._json(200, mla_find(self._body()))
+            elif self.path == "/api/mla-save":
+                self._body()
+                self._json(200, mla_save())
             elif self.path == "/api/check":
                 from . import alignment
                 body = self._body()

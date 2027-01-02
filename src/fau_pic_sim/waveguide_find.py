@@ -101,10 +101,13 @@ def _fibre_light(c, x, dx, lam, kgl, step):
     return u
 
 
-def camera_field(p, pose, seed=None, part="pic"):
-    """The simulated image: complex field divided by the bare chip or block, [rows along the core, pixels across]."""
+def camera_field(p, pose, seed=None, part="pic", view=None):
+    """The simulated image: complex field divided by the bare chip or block, [rows along the core, pixels across].
+
+    view: (pixel, NA, recorded plane above the nominal core, (along0, along1), (across0, across1)) in um, for a camera
+    other than the one of "Find cores". No noise is added for it: the caller adds its own."""
     c = _describe(p, part)
-    px, na, D0, (a0, a1), (b0, b1) = _optics(p, part)
+    px, na, D0, (a0, a1), (b0, b1) = view or _optics(p, part)
     lam = p.value("wavelength_nm") / 1000.0
     n0 = c["n0"]
     w, h = c["w"], c["h"]
@@ -116,7 +119,7 @@ def camera_field(p, pose, seed=None, part="pic"):
     if along.size < 16:
         raise ValueError(f"The camera does not see enough of the {part.upper()} to look for cores.")
     ncam = int(round((b1 - b0) / px))
-    os_ = max(1, int(np.ceil(px / (0.2 if dhm.lens_setup(p) else 0.5))))
+    os_ = max(1, int(np.ceil(px / (0.2 if view or dhm.lens_setup(p) else 0.5))))
     dx, pad = px / os_, 1024.0
     M = int(2 ** np.ceil(np.log2((ncam * px + 2 * pad) / dx)))
     P = (M - ncam * os_) // 2
@@ -147,6 +150,8 @@ def camera_field(p, pose, seed=None, part="pic"):
                 V += core * np.exp(-2j * np.pi * f * (Y[k, row] - x[M // 2]) + 1j * kair * D[k, row])
         out = 1 + np.fft.ifft(V * pas)
         field[row] = out[P:P + ncam * os_].reshape(ncam, os_).mean(1)
+    if view:
+        return field, dict(px_um=px, lam_um=lam, na=na, D0_um=D0, along0_um=a0, across0_um=b0, along=along, near=near)
     rng = np.random.default_rng(p.value("sampling", "seed") if seed is None else seed)
     amp = 1 + p.value("dhm", "amp_noise_frac") * rng.standard_normal(field.shape, dtype=np.float32)
     ph = p.value("dhm", "phase_noise_rad") * rng.standard_normal(field.shape, dtype=np.float32)
